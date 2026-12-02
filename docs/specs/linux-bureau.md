@@ -100,11 +100,17 @@ affichée en direct pendant la frappe. Puis il renomme le compte d'uid 1000
 ## 5. GrenPlace et son catalogue
 
 GrenPlace **ne connaît aucune application**. Au lancement il demande le
-catalogue à notre backend :
+catalogue, publié par la CI depuis `main` dans la pré-version GitHub
+`depot-apt`, à côté du dépôt des mises à jour (§ 6) :
 
 ```
-https://tpqzhzuoyqpfairatdrw.supabase.co/storage/v1/object/public/catalogue/magasin.json
+https://github.com/Grenofar/grenOS/releases/download/depot-apt/magasin.json
 ```
+
+`linux/tools/publier-catalogue.py` le vérifie (chaque paquet existe, aucune
+application n'a disparu) et l'écrit ; `linux.yml` le dépose. Il vivait dans le
+bucket Supabase `catalogue` jusqu'au 2 décembre 2026 (voir § 6). grenget, le
+pont de l'interface et le site lisent la même adresse.
 
 Trois sources, dans cet ordre : en ligne → la copie gardée dans
 `~/.cache/grenos/catalogue.json` → celle livrée dans
@@ -158,16 +164,36 @@ machines, plus aucune mise à jour pour personne. Une clé neuve a été faite
 
 **Les machines installées avant le 2 décembre** lisent encore la source
 Supabase et ne connaissent que l'ancienne clé : elles ne voient rien du dépôt
-GitHub. Une seule commande les y fait passer :
+GitHub par elles-mêmes. Deux chemins les y font passer.
+
+*La passerelle, automatique.* Le paquet grenOS emporte la nouvelle clé
+publique (`/usr/share/grenos/grenos-apt.gpg`), et `appliquer-systeme` — lancé
+à chaque installation du paquet — pose ensemble cette clé et la source GitHub
+**si la machine lit encore Supabase** (une autre source ne bouge pas).
+`.github/workflows/passerelle-supabase.yml` essaie toutes les six heures : tant
+que Supabase répond 402 il ne fait rien ; dès qu'il répond, il prend les
+derniers paquets publiés sur GitHub, en fait un dépôt à l'ancienne forme signé
+par l'**ancienne** clé (lue dans le bucket `signing`), **vide le bucket `apt`**
+de ses vieux paquets, dépose ce dépôt-là, puis pose `passerelle.json` et ne
+revient plus (`linux/tools/passerelle-supabase.py`). Une machine qui se met à
+jour reçoit cette version, qui la fait passer sur GitHub ; les suivantes
+viennent de GitHub. `--a-blanc` (case « a_blanc » du lancement à la main) dit
+ce qui serait fait sans rien toucher.
+
+*La commande, tout de suite.* Sans attendre Supabase, une seule commande fait
+passer une machine :
 
 ```
 sudo sh -c 'curl -fsSL https://github.com/Grenofar/grenOS/releases/download/depot-apt/grenos-apt.gpg -o /usr/share/keyrings/grenos-apt.gpg && echo "deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] https://github.com/Grenofar/grenOS/releases/download/depot-apt ./" > /etc/apt/sources.list.d/grenos.list && apt-get update'
 ```
 
-Quand le blocage Supabase sera levé, une dernière version « passerelle »,
-publiée sur Supabase et signée par l'**ancienne** clé, posera cette source et
-la nouvelle clé sur les machines qui n'ont pas lancé la commande. D'ici là, la
-clé privée du bucket `signing` ne doit pas être supprimée.
+La clé privée du bucket `signing` ne doit pas être supprimée avant la
+passerelle : c'est la seule que ces machines acceptent.
+
+Les essais : `essai-depot-apt.sh` (les deux formes du dépôt lues par apt, et
+une signature étrangère refusée, 8 cas), `passerelle-supabase.py --essai`
+(7 cas), et `essai-maj.sh`, qui remet une machine dans l'état d'avant
+(source Supabase, ancienne clé) et vérifie que le paquet la fait passer.
 
 Le paquet `grenos-desktop` contient exactement les fichiers de l'image : les
 programmes `grenos-*`, les modules de `/usr/lib/grenos/`, le thème des

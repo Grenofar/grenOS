@@ -253,6 +253,13 @@ install -m 0644 "$DEDANS/usr/share/grenos/jeux.json" "$BUILD/usr/share/grenos/je
 # Les nouveautés que cette version apporte : la fenêtre Mises à jour les montre
 # après l'installation, et grenos-maj-nouveautes les retire de « ce qui vient ».
 install -m 0644 "$DEDANS/usr/share/grenos/nouveautes.json" "$BUILD/usr/share/grenos/nouveautes.json"
+# La clé publique du dépôt GitHub (2 décembre), exportée du secret
+# APT_SIGNING_KEY par la CI. La version « passerelle » publiée une dernière
+# fois sur Supabase l'emporte : appliquer-systeme la pose et rebranche la
+# source des machines qui lisent encore Supabase.
+if [ -s "$HERE/grenos-apt.gpg" ]; then
+    install -m 0644 "$HERE/grenos-apt.gpg" "$BUILD/usr/share/grenos/grenos-apt.gpg"
+fi
 # grensh : l'invite et les commandes Verbe-Nom du terminal (gren, grenget
 # partent avec usr/bin/*).
 install -d "$BUILD/usr/share/grenos/grensh"

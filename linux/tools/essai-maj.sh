@@ -79,6 +79,41 @@ for fichier in /usr/bin/grenos-shell /usr/bin/grenos-maj /usr/bin/grenos-jeux \
 done
 dpkg-query -W -f='${Package} ${Version} ${Status}\n' grenos-desktop grenos-systeme
 
+# ---- Une machine d'avant le 2 decembre passe sur GitHub ----------------------
+# Elle lit la source Supabase et ne connait que l'ancienne cle. La version
+# « passerelle » publiee la-bas est CE paquet : il emporte la nouvelle cle, et
+# appliquer-systeme doit poser cle et source ensemble. On met la machine dans
+# cet etat, on rejoue appliquer-systeme comme le fait le postinst, et on
+# regarde.
+echo "--- une machine d'avant le 2 decembre passe sur GitHub ---"
+if [ -s /usr/share/grenos/grenos-apt.gpg ]; then
+    cp /etc/apt/sources.list.d/grenos.list /tmp/grenos.list.essai
+    cp /usr/share/keyrings/grenos-apt.gpg /tmp/grenos-apt.gpg.essai
+    echo "deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] https://tpqzhzuoyqpfairatdrw.supabase.co/storage/v1/object/public/apt stable main" \
+        > /etc/apt/sources.list.d/grenos.list
+    echo "ancienne cle" > /usr/share/keyrings/grenos-apt.gpg
+    /usr/lib/grenos/appliquer-systeme >/dev/null 2>&1 || true
+    if ! grep -qx 'deb \[signed-by=/usr/share/keyrings/grenos-apt.gpg\] https://github.com/Grenofar/grenOS/releases/download/depot-apt \./' \
+            /etc/apt/sources.list.d/grenos.list; then
+        echo "la source n'a pas ete rebranchee sur GitHub :" >&2
+        cat /etc/apt/sources.list.d/grenos.list >&2
+        exit 1
+    fi
+    if ! cmp -s /usr/share/grenos/grenos-apt.gpg /usr/share/keyrings/grenos-apt.gpg; then
+        echo "la nouvelle cle n'a pas ete posee avec la source" >&2
+        exit 1
+    fi
+    echo "passerelle : source GitHub et nouvelle cle poses ensemble"
+    # Une source deja sur GitHub ne bouge pas.
+    /usr/lib/grenos/appliquer-systeme >/dev/null 2>&1 || true
+    grep -q "releases/download/depot-apt" /etc/apt/sources.list.d/grenos.list || { echo "une source GitHub a ete touchee" >&2; exit 1; }
+    cp /tmp/grenos.list.essai /etc/apt/sources.list.d/grenos.list
+    cp /tmp/grenos-apt.gpg.essai /usr/share/keyrings/grenos-apt.gpg
+else
+    echo "le paquet n'emporte pas la cle du depot GitHub : il ne ferait passer personne" >&2
+    exit 1
+fi
+
 # ---- Et maintenant, une vraie mise a jour -----------------------------------
 #
 # Ce qui precede prouve une installation neuve. Ce qu'on nous demande est
