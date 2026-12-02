@@ -22,8 +22,9 @@ dans le coin en haut à gauche de l'écran, et plus aucune action souris ni
 clavier n'est faite tant que Claude n'a pas été relancé. Rien de ce que
 Claude envoie ne peut lever cet arrêt.
 
-Sans dépendance hors de l'image : Python, PyGObject (Gdk, pour la capture)
-et xdotool (souris, clavier, fenêtres).
+Sans dépendance hors de l'image : Python, PyGObject (Gdk, pour la capture),
+xdotool (souris, clavier, fenêtres) et xkbcomp (la disposition du clavier ;
+il vient avec le serveur X, qui s'en sert lui-même).
 """
 import base64
 import json
@@ -238,6 +239,31 @@ class X:
             self.cache = 0
         self.x11.XFlush(self.d)
 
+    def claviers(self):
+        """Les claviers que X connaît : [(numéro, nom, maître ?)], le clavier
+        virtuel « Virtual core XTEST keyboard » compris (libXi)."""
+        c = self.c
+        if not hasattr(self, "xi"):
+            class Info(c.Structure):         # XDeviceInfo
+                _fields_ = [("id", c.c_ulong), ("type", c.c_ulong), ("name", c.c_char_p),
+                            ("num_classes", c.c_int), ("use", c.c_int), ("classes", c.c_void_p)]
+            xi = c.CDLL("libXi.so.6")
+            xi.XListInputDevices.restype = c.POINTER(Info)
+            xi.XListInputDevices.argtypes = [c.c_void_p, c.POINTER(c.c_int)]
+            xi.XFreeDeviceList.argtypes = [c.POINTER(Info)]
+            self.xi = xi
+        n = c.c_int()
+        liste = self.xi.XListInputDevices(self.d, c.byref(n))
+        if not liste:
+            return []
+        try:
+            # use : 1 le clavier maître (IsXKeyboard), 3 un clavier qui lui est
+            # rattaché (IsXExtensionKeyboard) ; les souris sont 0 et 4.
+            return [(int(liste[i].id), (liste[i].name or b"").decode("utf-8", "replace"), liste[i].use == 1)
+                    for i in range(n.value) if liste[i].use in (1, 3)]
+        finally:
+            self.xi.XFreeDeviceList(liste)
+
 
 _X = {}
 
@@ -360,6 +386,111 @@ def verifier_arret():
             verifier_arret()
     except (RuntimeError, ValueError, subprocess.TimeoutExpired):
         pass
+
+
+# ---- Le clavier de Claude, à la disposition de la personne -------------------
+#
+# 2 décembre, Opera, Search Console : « sitemap.xml » tapé par Claude est
+# arrivé « site;qp<x », et une adresse en https:// tout aussi brouillée ; les
+# touches nommées (Return, BackSpace, ctrl+a) passaient. Claude n'a plus pu
+# que cliquer sur des suggestions.
+#
+# xdotool ne tape pas sur le vrai clavier : X lui prête un clavier virtuel,
+# « Virtual core XTEST keyboard », qui a SA PROPRE disposition. grenOS donne
+# la française aux vrais claviers (/etc/default/keyboard, lu quand un clavier
+# apparaît), mais le clavier virtuel naît avec le serveur X, avant eux, et
+# reste américain. Or xdotool choisit ses touches dans la carte du clavier
+# « maître », qui est celle du DERNIER clavier utilisé : le vrai, dès que la
+# personne a tapé quoi que ce soit. Il appuie donc sur la touche française du
+# « m » (à droite du L), que le clavier virtuel lit en américain : « ; ». Le
+# « a » devient « q », le « . » devient « < ». Et le hasard décidait : juste
+# après un envoi de Claude, le maître est le virtuel, et tout tombait juste.
+# « ctrl+a » pouvait devenir « ctrl+q », qui ferme le navigateur.
+#
+# Avant chaque frappe, le clavier virtuel reçoit donc la carte du vrai
+# clavier, copiée telle quelle par xkbcomp : disposition, variante, options.
+# Les deux claviers sont identiques, et xdotool tombe juste quel que soit le
+# dernier utilisé — AZERTY, QWERTY, belge, suisse, accents et AltGr compris.
+# Le clavier de la personne garde sa carte, et le presse-papiers n'est pas
+# touché : coller le texte aurait écrasé ce qu'elle y avait mis, et ctrl+v ne
+# colle pas dans un terminal.
+VIRTUEL = "XTEST keyboard"
+POSE = {}       # numéro du clavier virtuel -> (carte voulue, carte relue après la pose)
+
+
+def carte_clavier(numero):
+    """La carte XKB d'un clavier de X, en texte ; None si elle ne se lit pas."""
+    try:
+        r = subprocess.run(["xkbcomp", "-w", "0", "-xkb", "-i", str(numero), os.environ["DISPLAY"], "-"],
+                           capture_output=True, timeout=5)
+    except (OSError, KeyError, subprocess.SubprocessError):
+        return None
+    return sans_les_mots_de_x(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
+
+
+def sans_les_mots_de_x(carte):
+    """Une carte posée, X la relit avec d'autres mots, pour le même clavier
+    (relevé sur le PC de Grenofar le 2 décembre) : « pc+fr+inet(evdev) »
+    devient « pc_fr_inet(evdev) », et « map[Shift]= Level1; » disparaît —
+    le niveau 1 est celui qu'on a sans rien dire. Comparées telles quelles,
+    les deux cartes différaient, et chaque relance de grenos-mcp reposait la
+    même. On les compare donc sans ces mots."""
+    lignes = []
+    for ligne in carte.splitlines(keepends=True):
+        nue = ligne.strip()
+        if nue.startswith(b"map[") and nue.endswith(b"= Level1;"):
+            continue
+        if nue.startswith(b"xkb_") and b'"' in nue:
+            ligne = ligne.replace(b"+", b"_")
+        lignes.append(ligne)
+    return b"".join(lignes)
+
+
+def poser_carte(numero, carte):
+    r = subprocess.run(["xkbcomp", "-w", "0", "-i", str(numero), "-", os.environ["DISPLAY"]],
+                       input=carte, capture_output=True, timeout=10)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.decode("utf-8", "replace").strip() or "xkbcomp a échoué")
+
+
+def nom_disposition(carte):
+    """« pc+fr+inet(evdev) », pour le journal."""
+    _, _, reste = carte.partition(b'xkb_symbols "')
+    return reste.partition(b'"')[0].decode("utf-8", "replace").replace("_", "+") or "?"
+
+
+def aligner_clavier():
+    """Le clavier virtuel prend la carte du vrai clavier. N'échoue jamais : au
+    pire, on tape comme avant."""
+    try:
+        if not os.environ.get("DISPLAY") or not shutil.which("xkbcomp"):
+            return
+        claviers = x_natif().claviers()
+        maitre = next((n for n, _, m in claviers if m), None)
+        virtuel = next((n for n, nom, m in claviers if not m and nom.endswith(VIRTUEL)), None)
+        vrais = [carte_clavier(n) for n, nom, m in claviers if not m and not nom.endswith(VIRTUEL)]
+        vrais = [c for c in vrais if c]
+        if virtuel is None or not vrais:
+            return
+        avant = carte_clavier(virtuel)
+        du_maitre = carte_clavier(maitre) if maitre is not None else None
+        # Le dernier vrai clavier dont la personne s'est servie ; sinon la
+        # carte que portent le plus de ses claviers (le bouton d'alimentation
+        # en est un, et a la même que les autres).
+        voulue = du_maitre if du_maitre in vrais else max(vrais, key=vrais.count)
+        if avant is None or avant == voulue or POSE.get(virtuel) == (voulue, avant):
+            return
+        poser_carte(virtuel, voulue)
+        POSE[virtuel] = (voulue, carte_clavier(virtuel))
+        # Le maître recopie le dernier clavier utilisé. Si c'était le virtuel,
+        # il en garde peut-être l'ANCIENNE carte, et c'est là que xdotool
+        # cherche ses touches : on la lui pose aussi.
+        if du_maitre == avant:
+            poser_carte(maitre, voulue)
+        journal("clavier virtuel : %s, comme le vrai clavier (il était en %s)"
+                % (nom_disposition(voulue), nom_disposition(avant)))
+    except Exception as souci:      # une frappe ne doit jamais échouer pour ça
+        journal("clavier virtuel laissé tel quel : %s" % souci)
 
 
 BOUTONS = {"left": 1, "gauche": 1, "middle": 2, "milieu": 2, "right": 3, "droit": 3}
@@ -496,12 +627,14 @@ def outil_defiler(a):
 
 def outil_taper(a):
     verifier_arret()
+    aligner_clavier()
     xdotool("type", "--delay", 8, "--", a.get("texte", ""))
     return texte("Texte tapé.")
 
 
 def outil_touches(a):
     verifier_arret()
+    aligner_clavier()
     xdotool("key", "--", *touches_xdotool(a.get("touches", "")))
     return texte("Touches pressées : %s" % a.get("touches", ""))
 
@@ -572,7 +705,7 @@ OUTILS = {
     "souris_defiler": (outil_defiler, "Fait défiler sous (x, y). direction : haut, bas, gauche, droite.",
                        schema({"x": NOMBRE, "y": NOMBRE, "direction": {"type": "string", "enum": ["haut", "bas", "gauche", "droite"]},
                                "quantite": {"type": "integer"}}, ["x", "y"])),
-    "clavier_taper": (outil_taper, "Tape un texte, comme au clavier, dans la fenêtre qui a le focus.", schema({"texte": {"type": "string"}}, ["texte"])),
+    "clavier_taper": (outil_taper, "Tape un texte, comme au clavier, dans la fenêtre qui a le focus : accents et symboles compris, quelle que soit la disposition du clavier (AZERTY…). Le presse-papiers n'est pas touché.", schema({"texte": {"type": "string"}}, ["texte"])),
     "clavier_touches": (outil_touches, "Presse des touches : « ctrl+c », « super », « alt+tab », « Return ». Plusieurs, séparées par des espaces.",
                         schema({"touches": {"type": "string"}}, ["touches"])),
     "lister_fenetres": (outil_fenetres, "Liste les fenêtres visibles : identifiant et titre.", schema({})),
