@@ -1,5 +1,11 @@
 # grenOS
 
+**grenOS is a free Linux system built on Debian: a desktop written for it, a one-click app store, all your games in one place.**
+
+Website: **[grenos.vercel.app](https://grenos.vercel.app)** · [Everything inside grenOS](https://grenos.vercel.app/about) · [Download](https://grenos.vercel.app/download) · [Documentation](https://grenos.vercel.app/documentation)
+
+> Le site de grenOS, en anglais et en français : [grenos.vercel.app](https://grenos.vercel.app) — [tout ce qu'il y a dans grenOS](https://grenos.vercel.app/about).
+
 Un système d'exploitation x86_64 en Rust, écrit par une équipe d'agents IA
 supervisée depuis un site web.
 

@@ -375,6 +375,14 @@ if [ -x /usr/lib/grenos/grenos-maj-notifier ]; then
     nice -n 10 /usr/lib/grenos/grenos-maj-notifier &
 fi
 
+# ALT + LE PAVÉ NUMÉRIQUE, COMME SOUS WINDOWS (28 novembre). Grenofar :
+# « Alt+123 accolade ouvrante et 125 fermante ». Alt gauche tenu, le code sur
+# le pavé, Alt lâché : le caractère arrive dans la fenêtre active. AltGr
+# n'est pas touché. Les codes sont ceux de Windows (page 850, 0xxx = 1252).
+if [ -x /usr/lib/grenos/grenos-alt-codes ]; then
+    grenos-veilleur nice -n 5 /usr/lib/grenos/grenos-alt-codes &
+fi
+
 # L'historique du presse-papier (Win+V, todo G31) : il doit écouter dès le
 # début de la session, sinon les premières copies manqueraient. En mémoire
 # seulement — rien de ce qui est copié n'est écrit sur le disque.

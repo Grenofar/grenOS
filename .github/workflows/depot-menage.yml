@@ -25,8 +25,12 @@ on:
         type: boolean
         default: false
 
+# Le meme groupe que passerelle-supabase.yml : les deux touchent au bucket
+# `apt`, et la passerelle y efface puis y depose. A tour de role, jamais en
+# meme temps ; la version qu'elle publie est celle que l'index annonce, donc
+# ce menage la garde toujours.
 concurrency:
-  group: depot-menage
+  group: supabase-apt
   cancel-in-progress: false
 
 permissions:

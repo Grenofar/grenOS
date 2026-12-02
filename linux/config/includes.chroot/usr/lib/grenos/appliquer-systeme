@@ -17,6 +17,24 @@ set -e
 
 echo "grenos: branchement du systeme"
 
+# ---- La source des mises à jour (2 décembre) ---------------------------------
+# Le dépôt quitte Supabase, bloqué (HTTP 402 : 545 vieux paquets, stockage
+# plein), pour une pré-version GitHub. Une machine installée avant lit encore
+# Supabase et ne connaît que l'ancienne clé : la version « passerelle », publiée
+# une dernière fois là-bas et signée par cette ancienne clé, arrive avec la
+# nouvelle (/usr/share/grenos/grenos-apt.gpg). On pose la clé et la source
+# ensemble — seulement si la machine lit Supabase : une source déjà sur GitHub,
+# ou choisie par la personne, ne bouge pas. EN TÊTE du script : `set -e`
+# l'arrête à la première erreur, et rien ne doit empêcher ce passage.
+SOURCE_GRENOS=/etc/apt/sources.list.d/grenos.list
+CLE_GITHUB=/usr/share/grenos/grenos-apt.gpg
+if [ -s "$CLE_GITHUB" ] && grep -qs "supabase.co/storage/v1/object/public/apt" "$SOURCE_GRENOS"; then
+    install -D -m 0644 "$CLE_GITHUB" /usr/share/keyrings/grenos-apt.gpg
+    printf '%s\n' "deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] https://github.com/Grenofar/grenOS/releases/download/depot-apt ./" \
+        > "$SOURCE_GRENOS"
+    echo "grenos: les mises a jour viennent desormais de GitHub"
+fi
+
 # ---- Les services -----------------------------------------------------------
 # `daemon-reload` d'abord : sans lui, systemd ne voit pas un service nouveau.
 systemctl daemon-reload >/dev/null 2>&1 || true
