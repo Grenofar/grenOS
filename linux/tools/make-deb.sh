@@ -551,6 +551,10 @@ fournis = set(sys.builtin_module_names) | {
     # recherche du PC en parallele. Tous dans la bibliotheque standard : c est
     # ce qui lui permet de marcher copie seul sur un PC pas encore a jour.
     "ssl", "ipaddress", "secrets", "selectors", "codecs", "concurrent",
+    # grenshell (28 novembre) : la suggestion d une commande mal tapee, les
+    # mots entre guillemets, la taille d un fichier, et le clavier brut de
+    # son editeur de ligne. Tous dans la bibliotheque standard.
+    "difflib", "shlex", "stat", "termios",
 }
 
 modules = {n[:-3] for n in os.listdir(os.path.join(racine, "usr/lib/grenos"))
