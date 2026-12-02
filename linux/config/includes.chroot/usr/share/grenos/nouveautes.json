@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-02-claude-clavier-azerty",
+      "date": "2026-12-02",
+      "genre": "correctif",
+      "titre": "Claude tape enfin juste sur un clavier AZERTY",
+      "texte": "Quand Claude écrivait à ta place, « sitemap.xml » arrivait « site;qp<x » : il tapait comme sur un clavier américain. Il prend maintenant la disposition de ton clavier, accents et symboles compris (é, à, ç, @, :, /). Ton clavier ne change pas, et ce que tu as copié reste dans le presse-papiers."
+    },
+    {
       "id": "2026-12-02-depot-github",
       "date": "2026-12-02",
       "genre": "correctif",

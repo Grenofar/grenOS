@@ -1,0 +1,64 @@
+# Le menage du depot APT, toutes les six heures et a la demande (2 decembre).
+#
+# Le 2 decembre, Supabase a bloque le projet : le bucket `apt` gardait chaque
+# version de grenOS jamais publiee (286 versions, 2,3 Go) pour un stockage
+# gratuit de 1 Go, et toutes les adresses repondaient 402 — plus aucune mise a
+# jour possible. Le depot part sur GitHub (PR #3, pre-version `depot-apt`) :
+# linux.yml ne depose plus rien dans ce bucket. Mais un blocage ne se leve
+# qu'au debut du cycle de facturation suivant, et ce jour-la il faut effacer
+# AVANT que le quota soit de nouveau depasse, sans attendre une construction
+# sur `main`. D'ou ce flux, toutes les six heures.
+#
+# Le bucket n'est pas vide : l'index et les deux dernieres versions restent
+# (17 Mo). Les machines deja installees y cherchent encore leurs mises a jour.
+#
+# passerelle-supabase.yml vide aussi le bucket, avant d'y publier la version
+# qui fait passer ces machines sur GitHub. Ce menage-ci reste le filet : si la
+# passerelle ne peut pas se faire (ancienne cle illisible, depot GitHub vide),
+# il libere quand meme la place, sans toucher a la version que l'index annonce.
+#
+# Vert tant que Supabase repond 402, avec un avertissement, comme la
+# passerelle : un echec signale toutes les six heures jusqu'a la fin du
+# blocage n'apprendrait rien de plus. Sans cle, ou si le depot est incoherent,
+# il reste rouge.
+name: depot-menage
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      essai:
+        description: "Dire ce qui serait efface, sans rien effacer"
+        type: boolean
+        default: false
+
+# Le meme groupe que passerelle-supabase.yml : les deux touchent au bucket
+# `apt`, et la passerelle y efface puis y depose. A tour de role, jamais en
+# meme temps ; la version qu'elle publie est celle que l'index annonce, donc
+# ce menage la garde toujours.
+concurrency:
+  group: supabase-apt
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  menage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Effacer les paquets qu aucun index n annonce
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ESSAI: ${{ inputs.essai && '--essai' || '' }}
+        run: |
+          code=0
+          python3 linux/tools/elaguer-depot.py $ESSAI || code=$?
+          if [ "$code" = 3 ]; then
+            exit 0      # 402 : Supabase bloque encore, on reessaie dans six heures
+          fi
+          exit "$code"
