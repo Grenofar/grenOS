@@ -181,6 +181,10 @@ jobs:
       # jamais sur un portable, et toujours 0 (LightDM).
       - name: Verr Num allume tout seul, 7 cas
         run: sh linux/tools/essai-verr-num.sh
+      # 28 novembre : GrenShell, le petit langage du terminal en francais et
+      # en anglais (supprimer seulement ici, Tab), et Alt + le pave numerique.
+      - name: GrenShell et les codes Alt, 86 cas
+        run: python3 linux/tools/essai-grenshell.py
       # 21 novembre, 20 h 29 : un second clic sur « Installer grenOS » a
       # rendu la cle au premier Calamares, qui l a prise pour partition EFI.
       - name: Le lanceur de l installateur, 27 cas

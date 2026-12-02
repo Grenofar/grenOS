@@ -1,0 +1,2058 @@
+#!/usr/bin/env python3
+"""grenshell — GrenShell, le petit langage du terminal grenOS.
+
+Grenofar, le 28 novembre : « créer une nouvelle langue, comme PowerShell
+version grenOS, des commandes soit en français soit en anglais, il y a les
+deux » — puis, aussitôt : « ne remplace pas les commandes shell de base,
+c'est juste un petit bash supplémentaire et accessible à tout le monde, ne
+remplace rien, juste créer ».
+
+CE QUE C'EST : un programme À PART. On l'ouvre (GrenShell dans le menu, ou
+`grenshell` dans n'importe quel terminal), on le quitte (`quitter`), et rien
+d'autre n'a bougé : bash, ~/.bashrc, grensh, ls, cd… restent exactement ce
+qu'ils étaient. Dans GrenShell même, une commande Linux marche encore telle
+quelle (`git status`, `python3 x.py`) ; un `!` devant la force quand elle
+porte le nom d'une commande GrenShell (`!find . -name x`).
+
+LES DEUX LANGUES : chaque commande a un nom français et un nom anglais, et les
+deux marchent toujours (`citer` = `list`). Les messages suivent la langue de
+grenOS (~/.config/grenos/langue, sinon $LANG), comme gren et grenget. Les
+accents et les majuscules ne comptent pas : `Créer` = `creer`.
+
+LA TABULATION : Tab complète le mot (commande, type, dossier, fichier) ; Tab
+encore passe au suivant, comme dans PowerShell. Rien à compléter : Tab montre,
+sous la ligne, comment la commande s'écrit. Pendant la frappe, la suite
+probable s'affiche en gris (→ ou Tab l'accepte).
+
+Python seul, sans GTK ni readline : l'éditeur de ligne est ici, parce que
+readline ne sait afficher ni la suite en gris ni la ligne d'aide.
+
+Tout est expliqué sur grenos.vercel.app/grenshell.
+"""
+import codecs
+import difflib
+import os
+import re
+import select
+import shlex
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import time
+import unicodedata
+from urllib.parse import quote
+
+try:
+    import termios
+except ImportError:  # pas un système Unix : le mode simple suffira
+    termios = None
+
+VERSION = "1"
+SITE = "grenos.vercel.app/grenshell"
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "grenos")
+ETAT = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "grenshell")
+
+
+# ---- La langue -------------------------------------------------------------------
+# La même règle que gren et grenget : le réglage de grenOS, puis $LANG, puis
+# l'anglais. `langue en` la change pour cette fenêtre seulement.
+def _langue_choisie():
+    try:
+        with open(os.path.join(CONFIG, "langue"), encoding="utf-8") as f:
+            v = f.read().strip()
+        if v in ("en", "fr"):
+            return v
+    except OSError:
+        pass
+    return "fr" if os.environ.get("LANG", "").startswith("fr") else "en"
+
+
+LANGUE = _langue_choisie()
+
+
+def _(en, fr):
+    return fr if LANGUE == "fr" else en
+
+
+# ---- Les couleurs (palette « nuit » de grenOS, celle de gren) ---------------------
+COULEUR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
+BLEU, VIOLET, GRIS, VERT, ROUGE, BLANC, JAUNE = (
+    "96;165;250", "167;139;250", "148;161;186", "43;196;138", "239;77;94", "238;242;250", "250;204;21")
+
+
+def c(rvb, texte, gras=False):
+    if not COULEUR:
+        return texte
+    return f"\033[{'1;' if gras else ''}38;2;{rvb}m{texte}\033[0m"
+
+
+def pale(texte, penche=False):
+    """La suite proposée, en gris estompé (et en italique pour un modèle)."""
+    if not COULEUR:
+        return texte
+    return f"\033[2;{'3;' if penche else ''}38;2;{GRIS}m{texte}\033[0m"
+
+
+def cmd(texte):
+    return c(BLEU, texte)
+
+
+def ok(message):
+    print(c(VERT, "✓ ") + message, flush=True)
+
+
+def erreur(message):
+    sys.stdout.flush()
+    print(c(ROUGE, "✗ ") + message, file=sys.stderr, flush=True)
+
+
+def conseil(message):
+    print("  " + c(GRIS, "") + message if COULEUR else "  " + message, flush=True)
+
+
+def gris(texte):
+    return c(GRIS, texte)
+
+
+def entete(texte):
+    print(c(VIOLET, "● ") + c(BLANC, texte, gras=True))
+
+
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07")
+
+
+def largeur(texte):
+    """La place que prend un texte à l'écran (sans les couleurs)."""
+    n = 0
+    for ch in ANSI.sub("", texte):
+        if unicodedata.combining(ch) or ord(ch) < 32 or ord(ch) == 127:
+            continue
+        n += 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+    return n
+
+
+def tronquer(texte, place):
+    """Couper un texte coloré pour qu'il tienne sur `place` colonnes."""
+    if largeur(texte) <= place:
+        return texte
+    sortie, n, i = "", 0, 0
+    while i < len(texte):
+        m = ANSI.match(texte, i)
+        if m:
+            sortie += m.group(0)
+            i = m.end()
+            continue
+        ch = texte[i]
+        w = largeur(ch)
+        if n + w > place - 1:
+            break
+        sortie += ch
+        n += w
+        i += 1
+    return sortie + ("\033[0m" if COULEUR else "") + "…"
+
+
+def propre(nom):
+    """Un nom de fichier affichable : un caractère de contrôle ne doit pas
+    pouvoir piloter le terminal."""
+    return "".join(ch if ch.isprintable() else "?" for ch in nom)
+
+
+def normal(texte):
+    """Sans accents ni majuscules : « Téléchargements » = « telechargements »."""
+    t = unicodedata.normalize("NFD", texte.casefold())
+    return "".join(ch for ch in t if unicodedata.category(ch) != "Mn")
+
+
+def pluriel(n, en1, enn, fr1, frn):
+    if LANGUE == "fr":
+        return f"{n} {fr1 if n < 2 else frn}"
+    return f"{n} {en1 if n == 1 else enn}"
+
+
+def taille(octets):
+    unites = (("B", "o"), ("KB", "Ko"), ("MB", "Mo"), ("GB", "Go"), ("TB", "To"))
+    x, i = float(octets), 0
+    while x >= 1024 and i < len(unites) - 1:
+        x /= 1024
+        i += 1
+    if i == 0:
+        return f"{int(x)} {_(*unites[0])}"
+    texte = f"{x:.1f}"
+    if LANGUE == "fr":
+        texte = texte.replace(".", ",")
+    return f"{texte} {_(*unites[i])}"
+
+
+def date(secondes):
+    return time.strftime(_("%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M"), time.localtime(secondes))
+
+
+def graphique():
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+class Quitter(Exception):
+    pass
+
+
+# ---- Les types de `creer` ---------------------------------------------------------
+MODELE_HTML = """<!DOCTYPE html>
+<html lang="{lang}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{titre}</title>
+</head>
+<body>
+
+</body>
+</html>
+"""
+
+
+class Type:
+    def __init__(self, fr, en, ext, nom_en, nom_fr, modele="", alias=(), executable=False):
+        self.fr, self.en, self.ext = fr, en, ext
+        self.nom_en, self.nom_fr = nom_en, nom_fr
+        self.modele, self.alias, self.executable = modele, alias, executable
+
+    def noms(self):
+        return (self.fr, self.en) + self.alias
+
+
+# Le type donne l'extension : `creer python bonjour` fait bonjour.py. Un
+# modèle seulement là où un fichier vide ne marcherait pas tel quel.
+TYPES = [
+    Type("fichier", "file", "", "file", "fichier"),
+    Type("dossier", "folder", None, "folder", "dossier", alias=("repertoire", "directory", "dir")),
+    Type("texte", "text", ".txt", "text", "texte", alias=("txt",)),
+    Type("python", "python", ".py", "Python", "Python", alias=("py",)),
+    Type("html", "html", ".html", "HTML page", "page HTML", MODELE_HTML, alias=("page", "web", "htm")),
+    Type("css", "css", ".css", "CSS", "CSS"),
+    Type("javascript", "javascript", ".js", "JavaScript", "JavaScript", alias=("js",)),
+    Type("typescript", "typescript", ".ts", "TypeScript", "TypeScript", alias=("ts",)),
+    Type("json", "json", ".json", "JSON", "JSON", "{\n}\n"),
+    Type("markdown", "markdown", ".md", "Markdown", "Markdown", "# {titre}\n", alias=("md",)),
+    Type("bash", "bash", ".sh", "bash script", "script bash", "#!/usr/bin/env bash\n\n",
+         alias=("script", "sh", "shell"), executable=True),
+    Type("c", "c", ".c", "C", "C"),
+    Type("cpp", "cpp", ".cpp", "C++", "C++", alias=("c++",)),
+    Type("rust", "rust", ".rs", "Rust", "Rust", alias=("rs",)),
+    Type("java", "java", ".java", "Java", "Java"),
+    Type("php", "php", ".php", "PHP", "PHP", "<?php\n\n"),
+    Type("sql", "sql", ".sql", "SQL", "SQL"),
+    Type("go", "go", ".go", "Go", "Go"),
+    Type("lua", "lua", ".lua", "Lua", "Lua"),
+    Type("csv", "csv", ".csv", "CSV table", "tableau CSV"),
+    Type("yaml", "yaml", ".yaml", "YAML", "YAML", alias=("yml",)),
+    Type("xml", "xml", ".xml", "XML", "XML", '<?xml version="1.0" encoding="UTF-8"?>\n'),
+]
+TYPE_FICHIER = TYPES[0]
+
+
+def trouver_type(mot):
+    n = normal(mot)
+    for t in TYPES:
+        if n in t.noms():
+            return t
+    # `creer .toml config` : n'importe quelle extension, si on met le point.
+    if re.fullmatch(r"\.[a-z0-9]{1,10}", n):
+        return Type(n, n, n, f"{n} file", f"fichier {n}")
+    return None
+
+
+def noms_des_types(tous=False):
+    """Les noms à proposer : ceux de la langue choisie, puis (tous) les autres."""
+    premiers = [t.fr if LANGUE == "fr" else t.en for t in TYPES]
+    if not tous:
+        return premiers
+    autres = [n for t in TYPES for n in t.noms() if n not in premiers]
+    return premiers + autres
+
+
+# Ce qui s'ouvre dans VS Code plutôt que dans l'éditeur de texte.
+CODE = {
+    ".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".html", ".htm", ".css", ".scss", ".sass",
+    ".json", ".sh", ".bash", ".zsh", ".c", ".h", ".cpp", ".hpp", ".cc", ".rs", ".java", ".kt",
+    ".php", ".sql", ".go", ".lua", ".rb", ".pl", ".swift", ".cs", ".xml", ".yaml", ".yml",
+    ".toml", ".ini", ".cfg", ".conf", ".md", ".vue", ".svelte", ".dart", ".r", ".ps1", ".bat",
+    ".gd", ".glsl", ".vert", ".frag", ".asm", ".s", ".make", ".cmake", ".gradle", ".ipynb",
+}
+GENRES = {
+    ".png": ("image", "image"), ".jpg": ("image", "image"), ".jpeg": ("image", "image"),
+    ".gif": ("image", "image"), ".webp": ("image", "image"), ".svg": ("SVG image", "image SVG"),
+    ".bmp": ("image", "image"), ".mp3": ("music", "musique"), ".ogg": ("sound", "son"),
+    ".flac": ("music", "musique"), ".wav": ("sound", "son"), ".m4a": ("music", "musique"),
+    ".mp4": ("video", "vidéo"), ".mkv": ("video", "vidéo"), ".webm": ("video", "vidéo"),
+    ".avi": ("video", "vidéo"), ".mov": ("video", "vidéo"), ".pdf": ("PDF document", "document PDF"),
+    ".odt": ("text document", "document texte"), ".docx": ("Word document", "document Word"),
+    ".ods": ("spreadsheet", "classeur"), ".xlsx": ("Excel spreadsheet", "classeur Excel"),
+    ".odp": ("presentation", "présentation"), ".pptx": ("presentation", "présentation"),
+    ".zip": ("archive", "archive"), ".tar": ("archive", "archive"), ".gz": ("archive", "archive"),
+    ".xz": ("archive", "archive"), ".7z": ("archive", "archive"), ".rar": ("archive", "archive"),
+    ".deb": ("Debian package", "paquet Debian"), ".iso": ("disk image", "image disque"),
+    ".exe": ("Windows program", "programme Windows"), ".appimage": ("AppImage", "AppImage"),
+}
+
+
+def est_code(chemin):
+    ext = os.path.splitext(chemin)[1].lower()
+    if ext in CODE:
+        return True
+    if not ext:
+        try:
+            with open(chemin, "rb") as f:
+                return f.read(2) == b"#!"
+        except OSError:
+            return False
+    return False
+
+
+def est_binaire(chemin):
+    try:
+        with open(chemin, "rb") as f:
+            return b"\0" in f.read(4096)
+    except OSError:
+        return False
+
+
+def genre_de(chemin):
+    if os.path.islink(chemin):
+        return _("link", "lien")
+    if os.path.isdir(chemin):
+        return _("folder", "dossier")
+    ext = os.path.splitext(chemin)[1].lower()
+    for t in TYPES:
+        if t.ext and t.ext == ext:
+            return _(t.nom_en if t.ext != ".txt" else "text file",
+                     t.nom_fr if t.ext != ".txt" else "fichier texte")
+    if ext in GENRES:
+        return _(*GENRES[ext])
+    if os.access(chemin, os.X_OK):
+        return _("program", "programme")
+    return _(f"{ext} file", f"fichier {ext}") if ext else _("file", "fichier")
+
+
+# ---- Les chemins --------------------------------------------------------------------
+def resoudre(texte, base=None):
+    """Le chemin que désigne `texte`, en pardonnant majuscules et accents :
+    `aller telechargements` trouve « Téléchargements ». None s'il n'y a rien,
+    ou si deux noms se ressemblent trop pour choisir."""
+    base = base or os.getcwd()
+    texte = os.path.expanduser(texte)
+    exact = os.path.join(base, texte)
+    if os.path.lexists(exact):
+        return os.path.normpath(exact)
+    chemin = "/" if texte.startswith("/") else base
+    for morceau in texte.split("/"):
+        if morceau in ("", "."):
+            continue
+        if morceau == "..":
+            chemin = os.path.dirname(chemin) or "/"
+            continue
+        essai = os.path.join(chemin, morceau)
+        if os.path.lexists(essai):
+            chemin = essai
+            continue
+        try:
+            noms = os.listdir(chemin)
+        except OSError:
+            return None
+        pareils = [n for n in noms if normal(n) == normal(morceau)]
+        if len(pareils) != 1:
+            return None
+        chemin = os.path.join(chemin, pareils[0])
+    return chemin
+
+
+def proches(nom, dossiers_seulement=False):
+    """Les noms de ce dossier qui ressemblent à `nom` (pour « tu voulais dire »)."""
+    try:
+        noms = os.listdir(".")
+    except OSError:
+        return []
+    if dossiers_seulement:
+        noms = [n for n in noms if os.path.isdir(n)]
+    par_normal = {normal(n): n for n in noms}
+    trouves = difflib.get_close_matches(normal(nom), list(par_normal), n=3, cutoff=0.6)
+    debut = [n for n in noms if normal(n).startswith(normal(nom)) and par_normal.get(normal(n)) not in trouves]
+    return [par_normal[t] for t in trouves] + sorted(debut, key=normal)[:3 - len(trouves)]
+
+
+def couper(args):
+    """Deux noms sans guillemets, même avec des espaces : `renommer Mes notes.txt
+    notes.txt` coupe là où la partie gauche existe vraiment."""
+    for i in range(len(args) - 1, 0, -1):
+        gauche = " ".join(args[:i])
+        if resoudre(gauche) is not None:
+            return gauche, " ".join(args[i:])
+    return args[0], " ".join(args[1:])
+
+
+def ici_court():
+    ou = os.getcwd()
+    maison = os.path.expanduser("~")
+    if ou == maison:
+        return "~"
+    if ou.startswith(maison + "/"):
+        return "~" + ou[len(maison):]
+    return ou
+
+
+# ---- La Corbeille ------------------------------------------------------------------
+def corbeille(chemin):
+    """Mettre `chemin` à la Corbeille, celle que montre Fichiers (la règle
+    freedesktop : ~/.local/share/Trash/files et son .trashinfo). Rien n'est
+    effacé : on le retrouve dans la Corbeille. Faux si c'est impossible."""
+    donnees = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    poubelle = os.path.join(donnees, "Trash")
+    fichiers, infos_dir = os.path.join(poubelle, "files"), os.path.join(poubelle, "info")
+    try:
+        os.makedirs(fichiers, exist_ok=True)
+        os.makedirs(infos_dir, exist_ok=True)
+        meme_disque = os.stat(fichiers).st_dev == os.lstat(chemin).st_dev
+    except OSError:
+        meme_disque = False
+    if meme_disque:
+        nom = os.path.basename(chemin)
+        racine, ext = os.path.splitext(nom)
+        cible, i = nom, 1
+        while True:
+            fiche = os.path.join(infos_dir, cible + ".trashinfo")
+            if not os.path.lexists(os.path.join(fichiers, cible)):
+                try:
+                    fd = os.open(fiche, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    break
+                except FileExistsError:
+                    pass
+            i += 1
+            cible = f"{racine}.{i}{ext}"
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("[Trash Info]\nPath=%s\nDeletionDate=%s\n"
+                    % (quote(os.path.abspath(chemin)), time.strftime("%Y-%m-%dT%H:%M:%S")))
+        try:
+            os.rename(chemin, os.path.join(fichiers, cible))
+            return True
+        except OSError:
+            os.unlink(fiche)
+    # Un autre disque (une clé USB…) : gio sait trouver la corbeille de ce disque.
+    if shutil.which("gio"):
+        return subprocess.run(["gio", "trash", "--", chemin], capture_output=True).returncode == 0
+    return False
+
+
+def confirmer(question):
+    """Oui seulement si quelqu'un a répondu oui. Sans clavier (un script), non."""
+    if not sys.stdin.isatty():
+        return False
+    try:
+        reponse = input(c(JAUNE, "? ") + question + gris(_(" (y/N) ", " (o/N) ")))
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return False
+    return normal(reponse.strip()) in ("o", "oui", "y", "yes")
+
+
+# ---- Lancer d'autres programmes ------------------------------------------------------
+def _sigint_par_defaut():
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
+def attendre(commande, shell=False):
+    """Lancer un programme du terminal et l'attendre. Ctrl+C l'arrête, lui, et
+    pas GrenShell."""
+    ancien = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        if shell:
+            return subprocess.run(["bash", "-c", commande], preexec_fn=_sigint_par_defaut).returncode
+        return subprocess.run(commande, preexec_fn=_sigint_par_defaut).returncode
+    except OSError as souci:
+        erreur(str(souci))
+        return 126
+    finally:
+        signal.signal(signal.SIGINT, ancien)
+
+
+def lancer(commande):
+    """Une application graphique : elle part de son côté, sans rien écrire ici."""
+    try:
+        subprocess.Popen(commande, start_new_session=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except OSError:
+        return False
+
+
+def vscode():
+    for programme in ("code", "codium", "code-oss"):
+        chemin = shutil.which(programme)
+        if chemin:
+            return [chemin]
+    if shutil.which("flatpak"):
+        for appli in ("com.visualstudio.code", "com.vscodium.codium"):
+            if subprocess.run(["flatpak", "info", appli], capture_output=True).returncode == 0:
+                return ["flatpak", "run", appli]
+    return None
+
+
+def editeur_texte():
+    for programme in ("mousepad", "gnome-text-editor", "gedit", "xed", "kate", "pluma", "featherpad"):
+        chemin = shutil.which(programme)
+        if chemin:
+            return [chemin], programme.capitalize() if programme != "gnome-text-editor" else "Text Editor"
+    return None, ""
+
+
+def editeur_terminal():
+    choix = os.environ.get("VISUAL") or os.environ.get("EDITOR")
+    if choix:
+        return shlex.split(choix)
+    for programme in ("nano", "vim", "vi"):
+        if shutil.which(programme):
+            return [programme]
+    return None
+
+
+# ---- Les commandes ----------------------------------------------------------------------
+PRECEDENT = {"dossier": None}
+
+
+def manque(nom_fr):
+    """Il manque un morceau : dire comment la commande s'écrit."""
+    commande = PAR_NOM[nom_fr]
+    erreur(_("Something is missing.", "Il manque quelque chose.") + " "
+           + _("It's written: ", "Ça s'écrit : ") + cmd(commande.syntaxe()))
+    if commande.exemples:
+        conseil(_("For example: ", "Par exemple : ") + cmd(_(*commande.exemples[0])))
+    return 2
+
+
+def aller(args):
+    ancien = os.getcwd()
+    if not args:
+        cible = os.path.expanduser("~")
+    elif args == ["-"]:
+        return retour([])
+    else:
+        nom = " ".join(args)
+        cible = resoudre(nom)
+        if cible is None:
+            erreur(_(f"No folder called “{propre(nom)}” here.", f"Aucun dossier « {propre(nom)} » ici."))
+            semblables = proches(nom, dossiers_seulement=True)
+            if semblables:
+                conseil(_("Did you mean ", "Tu voulais dire ") + " · ".join(cmd(f"{nom_de('aller')} {propre(s)}") for s in semblables) + " ?")
+            else:
+                conseil(cmd(nom_de("citer")) + _(" shows what's here.", " montre ce qu'il y a ici."))
+            return 1
+        if not os.path.isdir(cible):
+            erreur(_(f"“{propre(nom)}” is a file, not a folder.", f"« {propre(nom)} » est un fichier, pas un dossier."))
+            conseil(_("To open it: ", "Pour l'ouvrir : ") + cmd(f"{nom_de('ouvrir')} {propre(nom)}"))
+            return 1
+    try:
+        os.chdir(cible)
+    except OSError:
+        erreur(_("You're not allowed into this folder.", "Tu n'as pas le droit d'entrer dans ce dossier."))
+        return 1
+    PRECEDENT["dossier"] = ancien
+    os.environ["PWD"] = os.getcwd()
+    if not sys.stdin.isatty():
+        print(ici_court())
+    return 0
+
+
+def retour(_args):
+    avant = PRECEDENT["dossier"]
+    if not avant or not os.path.isdir(avant):
+        erreur(_("No previous folder yet.", "Pas encore de dossier d'avant."))
+        return 1
+    ancien = os.getcwd()
+    try:
+        os.chdir(avant)
+    except OSError:
+        erreur(_("You're not allowed into this folder.", "Tu n'as pas le droit d'entrer dans ce dossier."))
+        return 1
+    PRECEDENT["dossier"] = ancien
+    os.environ["PWD"] = os.getcwd()
+    print(gris(_("Back in ", "De retour dans ")) + c(BLEU, ici_court(), True))
+    return 0
+
+
+def ici(_args):
+    print(os.getcwd())
+    return 0
+
+
+def citer(args):
+    tout, reste = False, []
+    for a in args:
+        if normal(a) in ("tout", "all", "-a", "--tout", "--all"):
+            tout = True
+        else:
+            reste.append(a)
+    dossier = "."
+    if reste:
+        nom = " ".join(reste)
+        dossier = resoudre(nom)
+        if dossier is None or not os.path.isdir(dossier):
+            erreur(_(f"No folder called “{propre(nom)}” here.", f"Aucun dossier « {propre(nom)} » ici."))
+            return 1
+    try:
+        noms = os.listdir(dossier)
+    except OSError:
+        erreur(_("You're not allowed to read this folder.", "Tu n'as pas le droit de lire ce dossier."))
+        return 1
+    caches = [n for n in noms if n.startswith(".")]
+    if not tout:
+        noms = [n for n in noms if not n.startswith(".")]
+    dossiers, fichiers = [], []
+    for n in sorted(noms, key=normal):
+        (dossiers if os.path.isdir(os.path.join(dossier, n)) else fichiers).append(n)
+    if not noms:
+        print(gris(_("This folder is empty.", "Ce dossier est vide.")))
+        if caches and not tout:
+            conseil(gris(pluriel(len(caches), "hidden item", "hidden items", "élément caché", "éléments cachés") + " — ") + cmd(f"{nom_de('citer')} {_('all', 'tout')}"))
+        else:
+            conseil(_("To add something: ", "Pour y ajouter quelque chose : ") + cmd(PAR_NOM["creer"].syntaxe()))
+        return 0
+    place = min(max(largeur(propre(n)) for n in noms) + 3, 46)
+    for n in dossiers:
+        chemin = os.path.join(dossier, n)
+        try:
+            dedans = pluriel(len(os.listdir(chemin)), "item", "items", "élément", "éléments")
+        except OSError:
+            dedans = _("locked", "verrouillé")
+        affiche = propre(n) + "/"
+        print("  " + c(BLEU, affiche, True) + " " * max(1, place - largeur(affiche)) + gris(dedans))
+    for n in fichiers:
+        chemin = os.path.join(dossier, n)
+        try:
+            st = os.stat(chemin)
+            detail = taille(st.st_size).rjust(9) + "   " + date(st.st_mtime)
+        except OSError:
+            detail = _("broken link", "lien cassé")
+        if est_code(chemin):
+            teinte = VIOLET
+        elif os.access(chemin, os.X_OK):
+            teinte = VERT
+        else:
+            teinte = BLANC
+        print("  " + c(teinte, propre(n)) + " " * max(1, place - largeur(propre(n))) + gris(detail))
+    bilan = (pluriel(len(dossiers), "folder", "folders", "dossier", "dossiers") + " · "
+             + pluriel(len(fichiers), "file", "files", "fichier", "fichiers"))
+    if caches and not tout:
+        bilan += " · " + pluriel(len(caches), "hidden", "hidden", "caché", "cachés") + " (" + nom_de("citer") + " " + _("all", "tout") + ")"
+    print(gris("  " + bilan))
+    return 0
+
+
+def creer(args):
+    if not args:
+        return manque("creer")
+    if len(args) == 1:
+        seul = args[0]
+        if os.path.splitext(seul)[1]:
+            # `creer notes.txt` : le nom dit déjà le type.
+            t, nom = TYPE_FICHIER, seul
+        elif trouver_type(seul) is not None:
+            erreur(_("The name is missing.", "Il manque le nom.") + " " + _("It's written: ", "Ça s'écrit : ")
+                   + cmd(f"{nom_de('creer')} {seul} <{_('name', 'nom')}>"))
+            return 2
+        else:
+            erreur(_("The type is missing: a file, a folder, Python code…?",
+                     "Il manque le type : un fichier, un dossier, du code Python… ?"))
+            conseil(_("It's written: ", "Ça s'écrit : ") + cmd(f"{nom_de('creer')} <type> {propre(seul)}")
+                    + gris(_("  — for example ", "  — par exemple ")) + cmd(f"{nom_de('creer')} {_('folder', 'dossier')} {propre(seul)}"))
+            conseil(_("Types: ", "Types : ") + gris(", ".join(noms_des_types())))
+            return 2
+    else:
+        t = trouver_type(args[0])
+        nom = " ".join(args[1:])
+        if t is None:
+            erreur(_(f"“{propre(args[0])}” isn't a type I know.", f"« {propre(args[0])} » n'est pas un type que je connais."))
+            semblable = difflib.get_close_matches(normal(args[0]), noms_des_types(tous=True), n=1, cutoff=0.6)
+            if semblable:
+                conseil(_("Did you mean ", "Tu voulais dire ") + cmd(f"{nom_de('creer')} {semblable[0]} {propre(nom)}") + " ?")
+            conseil(_("Types: ", "Types : ") + gris(", ".join(noms_des_types())))
+            conseil(_("Or any extension, with its dot: ", "Ou n'importe quelle extension, avec son point : ") + cmd(f"{nom_de('creer')} .toml config"))
+            return 2
+    if "/" in nom or nom.strip() in ("", ".", ".."):
+        erreur(_("A name can't contain “/”: create makes things here, in this folder.",
+                 "Un nom ne peut pas contenir « / » : creer fabrique ici, dans ce dossier."))
+        conseil(_("Go to the right folder first: ", "Va d'abord dans le bon dossier : ") + cmd(f"{nom_de('aller')} <{_('folder', 'dossier')}>"))
+        return 2
+    if t.ext is None:
+        if os.path.lexists(nom):
+            erreur(_(f"“{propre(nom)}” already exists here.", f"« {propre(nom)} » existe déjà ici."))
+            return 1
+        try:
+            os.mkdir(nom)
+        except OSError as souci:
+            erreur(_("The folder couldn't be created: ", "Le dossier n'a pas pu être créé : ") + souci.strerror)
+            return 1
+        ok(_(f"Folder “{propre(nom)}” created.", f"Dossier « {propre(nom)} » créé."))
+        conseil(_("To go in: ", "Pour y entrer : ") + cmd(f"{nom_de('aller')} {propre(nom)}"))
+        return 0
+    if t.ext and not nom.lower().endswith(t.ext):
+        nom += t.ext
+    if os.path.lexists(nom):
+        erreur(_(f"“{propre(nom)}” already exists here.", f"« {propre(nom)} » existe déjà ici."))
+        conseil(_("To change it: ", "Pour le changer : ") + cmd(f"{nom_de('modifier')} {propre(nom)}"))
+        return 1
+    contenu = t.modele.replace("{titre}", os.path.splitext(nom)[0]).replace("{lang}", LANGUE)
+    try:
+        with open(nom, "x", encoding="utf-8") as f:
+            f.write(contenu)
+        if t.executable:
+            os.chmod(nom, 0o755)
+    except OSError as souci:
+        erreur(_("The file couldn't be created: ", "Le fichier n'a pas pu être créé : ") + souci.strerror)
+        return 1
+    genre = _(t.nom_en, t.nom_fr) if t is not TYPE_FICHIER else genre_de(nom)
+    ok(_(f"“{propre(nom)}” created ({genre}).", f"« {propre(nom)} » créé ({genre})."))
+    if est_code(nom):
+        conseil(_("To write it in VS Code: ", "Pour l'écrire dans VS Code : ") + cmd(f"{nom_de('modifier')} {propre(nom)}"))
+    else:
+        conseil(_("To write in it: ", "Pour écrire dedans : ") + cmd(f"{nom_de('modifier')} {propre(nom)}"))
+    return 0
+
+
+def _introuvable(nom):
+    erreur(_(f"Nothing called “{propre(nom)}” here.", f"Rien ne s'appelle « {propre(nom)} » ici."))
+    semblables = proches(nom)
+    if semblables:
+        conseil(_("Did you mean: ", "Tu voulais dire : ") + ", ".join(cmd(propre(s)) for s in semblables) + " ?")
+    else:
+        conseil(cmd(nom_de("citer")) + _(" shows what's here.", " montre ce qu'il y a ici."))
+    return 1
+
+
+def ouvrir(args):
+    if not args:
+        return manque("ouvrir")
+    nom = " ".join(args)
+    if re.match(r"^(https?://|www\.)", nom):
+        adresse = nom if "://" in nom else "https://" + nom
+        if graphique() and lancer(["xdg-open", adresse]):
+            ok(_(f"{adresse} is opening in the browser.", f"{adresse} s'ouvre dans le navigateur."))
+            return 0
+        erreur(_("No browser can open here.", "Aucun navigateur ne peut s'ouvrir ici."))
+        return 1
+    chemin = resoudre(nom)
+    if chemin is not None:
+        if not graphique():
+            erreur(_("No graphical screen here: nothing can open in a window.",
+                     "Pas d'écran graphique ici : rien ne peut s'ouvrir en fenêtre."))
+            if os.path.isdir(chemin):
+                conseil(cmd(f"{nom_de('aller')} {propre(nom)}"))
+            else:
+                conseil(_("To see the text: ", "Pour voir le texte : ") + cmd(f"{nom_de('lire')} {propre(nom)}"))
+            return 1
+        if lancer(["xdg-open", chemin]):
+            ok(_(f"“{propre(os.path.basename(chemin))}” is opening.", f"« {propre(os.path.basename(chemin))} » s'ouvre."))
+            return 0
+        erreur(_("No app knows how to open it.", "Aucune application ne sait l'ouvrir."))
+        return 1
+    # Pas un fichier d'ici : peut-être une application (`ouvrir firefox`) —
+    # gren la trouve par son nom, dans le menu.
+    if shutil.which("gren") and graphique():
+        fin = subprocess.run(["gren", "ouvrir"] + args, capture_output=True, text=True)
+        if fin.returncode == 0:
+            print(fin.stdout.rstrip())
+            return 0
+    erreur(_(f"“{propre(nom)}” is neither a file of this folder nor an app.",
+             f"« {propre(nom)} » n'est ni un fichier de ce dossier, ni une application."))
+    semblables = proches(nom)
+    if semblables:
+        conseil(_("Did you mean ", "Tu voulais dire ") + " · ".join(cmd(f"{nom_de('ouvrir')} {propre(s)}") for s in semblables) + " ?")
+    return 1
+
+
+def modifier(args):
+    if not args:
+        return manque("modifier")
+    nom = " ".join(args)
+    chemin = resoudre(nom)
+    if chemin is None:
+        ext = os.path.splitext(nom)[1]
+        if ext and "/" not in nom and confirmer(
+                _(f"“{propre(nom)}” doesn't exist yet. Create it?", f"« {propre(nom)} » n'existe pas encore. Le créer ?")):
+            if creer([nom]) != 0:
+                return 1
+            chemin = os.path.abspath(nom)
+        else:
+            erreur(_(f"“{propre(nom)}” doesn't exist here.", f"« {propre(nom)} » n'existe pas ici."))
+            semblables = proches(nom)
+            if semblables:
+                conseil(_("Did you mean ", "Tu voulais dire ") + " · ".join(cmd(f"{nom_de('modifier')} {propre(s)}") for s in semblables) + " ?")
+            conseil(_("To create it: ", "Pour le créer : ") + cmd(f"{nom_de('creer')} <type> {propre(nom)}"))
+            return 1
+    court = propre(os.path.basename(chemin.rstrip("/")) or chemin)
+    if os.path.isdir(chemin):
+        code = vscode() if graphique() else None
+        if code and lancer(code + [chemin]):
+            ok(_(f"The folder “{court}” is opening in VS Code.", f"Le dossier « {court} » s'ouvre dans VS Code."))
+            return 0
+        erreur(_(f"“{court}” is a folder.", f"« {court} » est un dossier."))
+        conseil(_("To go in: ", "Pour y entrer : ") + cmd(f"{nom_de('aller')} {propre(nom)}"))
+        return 1
+    if est_binaire(chemin):
+        erreur(_(f"“{court}” isn't a text file: it can't be edited here.",
+                 f"« {court} » n'est pas un fichier texte : il ne se modifie pas ici."))
+        conseil(_("To look at it: ", "Pour le voir : ") + cmd(f"{nom_de('ouvrir')} {propre(nom)}"))
+        return 1
+    if graphique():
+        code_vs = vscode()
+        texte, nom_editeur = editeur_texte()
+        if est_code(chemin):
+            if code_vs and lancer(code_vs + [chemin]):
+                ok(_(f"“{court}” is opening in VS Code.", f"« {court} » s'ouvre dans VS Code."))
+                return 0
+            if texte and lancer(texte + [chemin]):
+                ok(_(f"“{court}” is opening in {nom_editeur}.", f"« {court} » s'ouvre dans {nom_editeur}."))
+                conseil(gris(_("VS Code isn't installed. ", "VS Code n'est pas installé. "))
+                        + (cmd(_("grenget install vscode", "grenget installer vscode")) + gris(_(" installs it.", " l'installe."))
+                           if shutil.which("grenget") else ""))
+                return 0
+        else:
+            if texte and lancer(texte + [chemin]):
+                ok(_(f"“{court}” is opening in {nom_editeur}.", f"« {court} » s'ouvre dans {nom_editeur}."))
+                return 0
+            if code_vs and lancer(code_vs + [chemin]):
+                ok(_(f"“{court}” is opening in VS Code.", f"« {court} » s'ouvre dans VS Code."))
+                return 0
+    editeur = editeur_terminal()
+    if editeur:
+        return attendre(editeur + [chemin])
+    erreur(_("No editor found on this machine.", "Aucun éditeur trouvé sur cette machine."))
+    return 1
+
+
+LIGNES_MAX = 400
+
+
+def lire(args):
+    if not args:
+        return manque("lire")
+    nom = " ".join(args)
+    chemin = resoudre(nom)
+    if chemin is None:
+        return _introuvable(nom)
+    if os.path.isdir(chemin):
+        erreur(_(f"“{propre(nom)}” is a folder.", f"« {propre(nom)} » est un dossier."))
+        conseil(_("What's inside: ", "Ce qu'il contient : ") + cmd(f"{nom_de('citer')} {propre(nom)}"))
+        return 1
+    if est_binaire(chemin):
+        erreur(_(f"“{propre(nom)}” isn't a text file.", f"« {propre(nom)} » n'est pas un fichier texte."))
+        conseil(_("To look at it: ", "Pour le voir : ") + cmd(f"{nom_de('ouvrir')} {propre(nom)}"))
+        return 1
+    try:
+        with open(chemin, encoding="utf-8", errors="replace") as f:
+            lignes = f.read().splitlines()
+    except OSError as souci:
+        erreur(_("It can't be read: ", "Il ne se lit pas : ") + souci.strerror)
+        return 1
+    if not lignes:
+        print(gris(_("The file is empty.", "Le fichier est vide.")))
+        return 0
+    marge = len(str(min(len(lignes), LIGNES_MAX)))
+    for numero, ligne in enumerate(lignes[:LIGNES_MAX], 1):
+        visible = "".join(ch if ch.isprintable() or ch == "\t" else "?" for ch in ligne)
+        print(gris(str(numero).rjust(marge)) + "  " + visible)
+    if len(lignes) > LIGNES_MAX:
+        reste = len(lignes) - LIGNES_MAX
+        conseil(gris(_(f"… {reste} more lines. To see everything: ", f"… encore {reste} lignes. Pour tout voir : "))
+                + cmd(f"{nom_de('modifier')} {propre(nom)}"))
+    return 0
+
+
+def renommer(args):
+    if len(args) < 2:
+        return manque("renommer")
+    ancien, nouveau = couper(args)
+    if "/" in ancien:
+        erreur(_("rename works on what's in this folder.", "renommer agit sur ce qui est dans ce dossier."))
+        return 2
+    chemin = resoudre(ancien)
+    if chemin is None:
+        return _introuvable(ancien)
+    if "/" in nouveau or nouveau.strip() in ("", ".", ".."):
+        erreur(_("The new name can't contain “/”. To move it: ", "Le nouveau nom ne peut pas contenir « / ». Pour le déplacer : ")
+               + cmd(PAR_NOM["deplacer"].syntaxe()))
+        return 2
+    cible = os.path.join(os.path.dirname(chemin), nouveau)
+    if os.path.lexists(cible) and os.path.realpath(cible) != os.path.realpath(chemin):
+        erreur(_(f"“{propre(nouveau)}” already exists here.", f"« {propre(nouveau)} » existe déjà ici."))
+        return 1
+    try:
+        os.rename(chemin, cible)
+    except OSError as souci:
+        erreur(_("It couldn't be renamed: ", "Le renommage a échoué : ") + souci.strerror)
+        return 1
+    ok(_(f"“{propre(os.path.basename(chemin))}” is now called “{propre(nouveau)}”.",
+         f"« {propre(os.path.basename(chemin))} » s'appelle maintenant « {propre(nouveau)} »."))
+    return 0
+
+
+def _copier_ou_deplacer(args, deplacer):
+    nom_fr = "deplacer" if deplacer else "copier"
+    if len(args) < 2:
+        return manque(nom_fr)
+    source, destination = couper(args)
+    chemin = resoudre(source)
+    if chemin is None:
+        return _introuvable(source)
+    vers = resoudre(destination)
+    if vers is not None and os.path.isdir(vers):
+        cible = os.path.join(vers, os.path.basename(chemin.rstrip("/")))
+        ou = _(f"into “{propre(destination)}”", f"dans « {propre(destination)} »")
+    elif vers is not None:
+        erreur(_(f"“{propre(destination)}” already exists: nothing is overwritten.",
+                 f"« {propre(destination)} » existe déjà : rien n'est écrasé."))
+        return 1
+    else:
+        cible = os.path.abspath(os.path.expanduser(destination))
+        if not os.path.isdir(os.path.dirname(cible)):
+            erreur(_(f"No folder “{propre(os.path.dirname(destination))}”.", f"Aucun dossier « {propre(os.path.dirname(destination))} »."))
+            return 1
+        ou = _(f"as “{propre(destination)}”", f"sous le nom « {propre(destination)} »")
+    if os.path.lexists(cible):
+        erreur(_(f"“{propre(cible)}” already exists: nothing is overwritten.", f"« {propre(cible)} » existe déjà : rien n'est écrasé."))
+        return 1
+    reel = os.path.realpath(chemin)
+    if os.path.isdir(chemin) and (os.path.realpath(os.path.dirname(cible)) + "/").startswith(reel + "/"):
+        erreur(_("A folder can't go inside itself.", "Un dossier ne peut pas aller dans lui-même."))
+        return 1
+    try:
+        if deplacer:
+            shutil.move(chemin, cible)
+        elif os.path.isdir(chemin) and not os.path.islink(chemin):
+            shutil.copytree(chemin, cible, symlinks=True)
+        else:
+            shutil.copy2(chemin, cible, follow_symlinks=False)
+    except (OSError, shutil.Error) as souci:
+        erreur(_("It failed: ", "Ça n'a pas marché : ") + str(souci))
+        return 1
+    court = propre(os.path.basename(chemin.rstrip("/")))
+    if deplacer:
+        ok(_(f"“{court}” moved {ou}.", f"« {court} » déplacé {ou}."))
+    else:
+        ok(_(f"“{court}” copied {ou}.", f"« {court} » copié {ou}."))
+    return 0
+
+
+def copier(args):
+    return _copier_ou_deplacer(args, deplacer=False)
+
+
+def deplacer(args):
+    return _copier_ou_deplacer(args, deplacer=True)
+
+
+def supprimer(args):
+    """Seulement dans CE dossier : « supprimer, donc dans le dossier, pas dans
+    un autre endroit » — un nom avec « / » est refusé. Et à la Corbeille :
+    une faute de frappe ne doit rien coûter."""
+    oui, noms = False, []
+    for a in args:
+        if a in ("--oui", "--yes", "-o", "-y"):
+            oui = True
+        else:
+            noms.append(a)
+    if not noms:
+        return manque("supprimer")
+    # Un nom avec des espaces, sans guillemets : `supprimer Mes notes.txt`.
+    if len(noms) > 1 and os.path.lexists(" ".join(noms)) and not all(os.path.lexists(n) for n in noms):
+        noms = [" ".join(noms)]
+    code = 0
+    for nom in noms:
+        nom = nom.rstrip("/") if nom not in ("/",) else nom
+        if "/" in nom or nom in ("", ".", "..", "~", "/"):
+            erreur(_(f"“{propre(nom)}”: delete only works on what's in this folder.",
+                     f"« {propre(nom)} » : supprimer n'agit que sur ce qui est dans ce dossier."))
+            conseil(_("Go there first: ", "Va d'abord dans son dossier : ") + cmd(f"{nom_de('aller')} <{_('folder', 'dossier')}>")
+                    + gris(_(", then ", ", puis ")) + cmd(f"{nom_de('supprimer')} <{_('name', 'nom')}>"))
+            code = 2
+            continue
+        if not os.path.lexists(nom):
+            # Pas de « à peu près » ici : on ne supprime que le nom exact.
+            erreur(_(f"Nothing called “{propre(nom)}” here.", f"Rien ne s'appelle « {propre(nom)} » ici."))
+            semblables = proches(nom)
+            if semblables:
+                conseil(_("Did you mean ", "Tu voulais dire ") + " · ".join(cmd(f"{nom_de('supprimer')} {propre(s)}") for s in semblables) + " ?")
+            code = 1
+            continue
+        if os.path.isdir(nom) and not os.path.islink(nom):
+            try:
+                n = len(os.listdir(nom))
+            except OSError:
+                n = 0
+            if n and not oui and not confirmer(_(
+                    f"The folder “{propre(nom)}” holds {pluriel(n, 'item', 'items', '', '')}. Move it to the Trash?",
+                    f"Le dossier « {propre(nom)} » contient {pluriel(n, '', '', 'élément', 'éléments')}. Le mettre à la Corbeille ?")):
+                print(gris(_("Nothing was deleted.", "Rien n'a été supprimé.")) + ("" if sys.stdin.isatty() else gris(
+                    _(" (to confirm without a question: --yes)", " (pour confirmer sans question : --oui)"))))
+                code = 1
+                continue
+        if corbeille(os.path.abspath(nom)):
+            ok(_(f"“{propre(nom)}” is in the Trash.", f"« {propre(nom)} » est dans la Corbeille."))
+            continue
+        if not confirmer(_(f"The Trash can't take “{propre(nom)}”. Delete it for good?",
+                           f"La Corbeille ne peut pas prendre « {propre(nom)} ». Le supprimer définitivement ?")):
+            erreur(_(f"“{propre(nom)}” wasn't deleted (the Trash can't take it).",
+                     f"« {propre(nom)} » n'a pas été supprimé (la Corbeille ne peut pas le prendre)."))
+            code = 1
+            continue
+        try:
+            if os.path.isdir(nom) and not os.path.islink(nom):
+                shutil.rmtree(nom)
+            else:
+                os.unlink(nom)
+            ok(_(f"“{propre(nom)}” deleted for good.", f"« {propre(nom)} » supprimé définitivement."))
+        except OSError as souci:
+            erreur(_("It couldn't be deleted: ", "La suppression a échoué : ") + souci.strerror)
+            code = 1
+    return code
+
+
+TROUVES_MAX = 100
+
+
+def chercher(args):
+    if not args:
+        return manque("chercher")
+    voulu = " ".join(args)
+    mot = normal(voulu)
+    trouves, vus, coupe = [], 0, False
+    for racine, dossiers, fichiers in os.walk("."):
+        dossiers[:] = sorted((d for d in dossiers if not d.startswith(".") and d not in ("node_modules", "__pycache__")), key=normal)
+        for est_dossier, noms in ((True, dossiers), (False, sorted(fichiers, key=normal))):
+            for n in noms:
+                vus += 1
+                if mot in normal(n):
+                    trouves.append((os.path.join(racine, n)[2:], est_dossier))
+        if len(trouves) >= TROUVES_MAX or vus > 200000:
+            coupe = True
+            break
+    if not trouves:
+        print(gris(_(f"No name contains “{propre(voulu)}”, here or below.",
+                     f"Aucun nom ne contient « {propre(voulu)} », ici ni plus bas.")))
+        return 1
+    for chemin, est_dossier in trouves[:TROUVES_MAX]:
+        print("  " + (c(BLEU, propre(chemin) + "/", True) if est_dossier else propre(chemin)))
+    bilan = pluriel(min(len(trouves), TROUVES_MAX), "result", "results", "résultat", "résultats")
+    if coupe:
+        bilan += _(" — stopped there, be more precise", " — arrêté là, sois plus précis")
+    print(gris("  " + bilan))
+    return 0
+
+
+def infos(args):
+    if not args:
+        return manque("infos")
+    nom = " ".join(args)
+    chemin = resoudre(nom)
+    if chemin is None:
+        return _introuvable(nom)
+    try:
+        st = os.lstat(chemin)
+    except OSError:
+        return _introuvable(nom)
+    entete(propre(os.path.basename(chemin.rstrip("/")) or chemin))
+
+    def ligne(etiquette, valeur):
+        print(f"  {gris(etiquette.ljust(12))} {valeur}")
+
+    ligne(_("Type", "Type"), genre_de(chemin))
+    if stat.S_ISLNK(st.st_mode):
+        ligne(_("Points to", "Mène à"), propre(os.readlink(chemin)))
+    elif stat.S_ISDIR(st.st_mode):
+        total, compte, trop = 0, 0, False
+        for racine, dossiers, fichiers in os.walk(chemin):
+            for f in fichiers:
+                compte += 1
+                try:
+                    total += os.lstat(os.path.join(racine, f)).st_size
+                except OSError:
+                    pass
+            compte += len(dossiers)
+            if compte > 50000:
+                trop = True
+                break
+        try:
+            directs = len(os.listdir(chemin))
+        except OSError:
+            directs = 0
+        ligne(_("Contains", "Contient"), pluriel(directs, "item", "items", "élément", "éléments")
+              + gris(_(f" ({compte} with the subfolders)", f" ({compte} avec les sous-dossiers)")))
+        ligne(_("Size", "Taille"), (_("more than ", "plus de ") if trop else "") + taille(total))
+    else:
+        ligne(_("Size", "Taille"), taille(st.st_size))
+        if not est_binaire(chemin) and st.st_size < 20_000_000:
+            try:
+                with open(chemin, "rb") as f:
+                    n = f.read().count(b"\n")
+                ligne(_("Lines", "Lignes"), str(n))
+            except OSError:
+                pass
+    ligne(_("Modified", "Modifié le"), date(st.st_mtime))
+    ligne(_("Location", "Emplacement"), propre(os.path.dirname(os.path.abspath(chemin))))
+    return 0
+
+
+def effacer(_args):
+    sys.stdout.write("\033[H\033[2J\033[3J")
+    sys.stdout.flush()
+    return 0
+
+
+HISTORIQUE = []
+
+
+def historique(_args):
+    debut = max(0, len(HISTORIQUE) - 50)
+    for i, ligne in enumerate(HISTORIQUE[debut:], debut + 1):
+        print(gris(str(i).rjust(5)) + "  " + ligne)
+    if not HISTORIQUE:
+        print(gris(_("Nothing typed yet.", "Rien de tapé pour l'instant.")))
+    return 0
+
+
+def langue(args):
+    global LANGUE
+    if not args:
+        print(_("Language: English.", "Langue : français."))
+        conseil(cmd(f"{nom_de('langue')} {'fr' if LANGUE == 'en' else 'en'}")
+                + gris(_(" switches it, for this window.", " la change, pour cette fenêtre.")))
+        return 0
+    voulu = {"fr": "fr", "francais": "fr", "french": "fr", "en": "en", "anglais": "en", "english": "en"}.get(normal(args[0]))
+    if not voulu:
+        erreur(_("Two languages: fr or en.", "Deux langues : fr ou en."))
+        return 2
+    LANGUE = voulu
+    ok(_("Language: English, in this window. The French names keep working.",
+         "Langue : français, dans cette fenêtre. Les noms anglais marchent toujours."))
+    return 0
+
+
+def quitter(_args):
+    raise Quitter()
+
+
+def aide(args):
+    if args:
+        commande = trouver(args[0])
+        if commande is None:
+            erreur(_(f"“{propre(args[0])}” isn't a GrenShell command.", f"« {propre(args[0])} » n'est pas une commande GrenShell."))
+            conseil(cmd(nom_de("aide")) + _(" lists them all.", " les liste toutes."))
+            return 1
+        commande.detail()
+        return 0
+    print(c(VIOLET, "GrenShell", True) + gris(f" {VERSION} — " + _("the little grenOS terminal language, in French or in English.",
+                                                                    "le petit langage du terminal grenOS, en français ou en anglais.")))
+    colonnes = shutil.get_terminal_size((100, 24)).columns
+    place = max(largeur(k.syntaxe()) for k in COMMANDES) + 2
+    for groupe, titre_en, titre_fr in GROUPES:
+        print()
+        entete(_(titre_en, titre_fr))
+        for k in (k for k in COMMANDES if k.groupe == groupe):
+            gauche = k.syntaxe()
+            autre = k.en if LANGUE == "fr" else k.fr
+            texte = _(k.texte_en, k.texte_fr)
+            if colonnes >= place + 12 + 30:
+                print("  " + cmd(gauche.ljust(place)) + gris(autre.ljust(12)) + texte)
+            else:
+                print("  " + cmd(gauche) + gris("  " + autre))
+                print("      " + texte)
+    print()
+    print(gris(_("  Types for create: ", "  Types pour creer : ")) + ", ".join(noms_des_types()))
+    print(gris(_("  — or any extension with its dot: ", "  — ou n'importe quelle extension, avec son point : ")) + cmd(f"{nom_de('creer')} .toml config"))
+    print()
+    print(gris(_("  French and English names both work: ", "  Les noms français et anglais marchent tous les deux : "))
+          + cmd("creer") + gris(" = ") + cmd("create") + gris(", ") + cmd("citer") + gris(" = ") + cmd("list") + gris("."))
+    print(gris(_("  Tab completes (Tab again: the next one). Nothing to complete: Tab shows how to write it.",
+                 "  Tab complète (Tab encore : le suivant). Rien à compléter : Tab montre comment l'écrire.")))
+    print(gris(_("  → accepts the grey suggestion · ↑ ↓ the history · Ctrl+C cancels the line.",
+                 "  → accepte la suite en gris · ↑ ↓ l'historique · Ctrl+C annule la ligne.")))
+    print(gris(_("  Linux commands work too (git, python3…); ! in front forces one: ",
+                 "  Les commandes Linux marchent aussi (git, python3…) ; un ! devant en force une : ")) + cmd("!ls -la"))
+    print(gris(_("  The details of one command: ", "  Le détail d'une commande : ")) + cmd(f"{nom_de('aide')} {nom_de('creer')}")
+          + gris(_(" · everything on ", " · tout sur ")) + c(BLEU, SITE))
+    return 0
+
+
+class Commande:
+    def __init__(self, groupe, fr, en, args, fonction, texte_en, texte_fr, exemples=(), alias=(),
+                 repete=False, mots=None):
+        self.groupe, self.fr, self.en = groupe, fr, en
+        self.args = args            # [(genre, étiquette en, étiquette fr, facultatif)]
+        self.fonction = fonction
+        self.texte_en, self.texte_fr = texte_en, texte_fr
+        self.exemples = exemples    # [(en, fr)]
+        self.alias = alias
+        self.repete = repete        # le dernier argument peut se répéter
+        self.mots = mots or {}      # des mots en plus à compléter : {"en": [...], "fr": [...]}
+
+    def nom(self):
+        return self.fr if LANGUE == "fr" else self.en
+
+    def syntaxe(self, actif=None, colore=False):
+        morceaux = [self.nom()]
+        for i, (_genre, en, fr, facultatif) in enumerate(self.args):
+            etiquette = _(en, fr)
+            texte = f"[{etiquette}]" if facultatif else f"<{etiquette}>"
+            if colore:
+                texte = c(BLANC, texte, True) if i == actif else gris(texte)
+            morceaux.append(texte)
+        if colore:
+            morceaux[0] = cmd(morceaux[0])
+        return " ".join(morceaux)
+
+    def detail(self):
+        entete(f"{self.fr} · {self.en}")
+        print("  " + cmd(self.syntaxe()))
+        print("  " + _(self.texte_en, self.texte_fr))
+        if self.exemples:
+            print()
+            print(gris(_("  For example", "  Par exemple")))
+            for en, fr in self.exemples:
+                print("    " + cmd(_(en, fr)))
+        if self.fr == "creer":
+            print()
+            print(gris(_("  Types: ", "  Types : ")) + ", ".join(noms_des_types()))
+        autre = self.en if LANGUE == "fr" else self.fr
+        print(gris(_(f"  Also works in French: {autre}", f"  Marche aussi en anglais : {autre}")))
+        return 0
+
+
+GROUPES = [
+    ("aller", "Getting around", "Se déplacer"),
+    ("fichiers", "Files", "Les fichiers"),
+    ("terminal", "The terminal", "Le terminal"),
+]
+
+DOSSIER_F = [("dossier", "folder", "dossier", True)]
+NOM = [("element", "name", "nom", False)]
+
+COMMANDES = [
+    Commande("aller", "aller", "go", DOSSIER_F, aller,
+             "go into a folder — .. goes up, nothing: your home folder",
+             "aller dans un dossier — .. remonte, rien : ton dossier personnel",
+             [("go Documents", "aller Documents"), ("go ..", "aller .."), ("go", "aller")], alias=("cd",)),
+    Commande("aller", "retour", "back", [], retour,
+             "go back to the previous folder", "revenir au dossier d'avant"),
+    Commande("aller", "ici", "where", [], ici,
+             "say which folder you're in", "dire dans quel dossier tu es", alias=("pwd",)),
+    Commande("aller", "citer", "list", DOSSIER_F, citer,
+             "list everything in the folder (all: hidden ones too)",
+             "citer tout ce que contient le dossier (tout : même les cachés)",
+             [("list", "citer"), ("list Pictures", "citer Images"), ("list all", "citer tout")],
+             mots={"en": ["all"], "fr": ["tout"]}),
+    Commande("fichiers", "creer", "create", [("type", "type", "type", False), ("nouveau", "name", "nom", False)], creer,
+             "create a file or a folder here — the type gives the extension",
+             "créer un fichier ou un dossier ici — le type donne l'extension",
+             [("create python hello", "creer python bonjour"), ("create folder Projects", "creer dossier Projets"),
+              ("create html site", "creer html site"), ("create text shopping list", "creer texte liste de courses")]),
+    Commande("fichiers", "ouvrir", "open", NOM, ouvrir,
+             "open with the usual app — or open an app by its name",
+             "ouvrir avec l'application habituelle — ou ouvrir une application par son nom",
+             [("open photo.jpg", "ouvrir photo.jpg"), ("open Documents", "ouvrir Documents"), ("open firefox", "ouvrir firefox")]),
+    Commande("fichiers", "modifier", "edit", NOM, modifier,
+             "edit: code in VS Code, text in the text editor",
+             "modifier : le code dans VS Code, le texte dans l'éditeur de texte",
+             [("edit hello.py", "modifier bonjour.py"), ("edit notes.txt", "modifier notes.txt")]),
+    Commande("fichiers", "lire", "read", NOM, lire,
+             "show a file's text, right here", "afficher le texte d'un fichier, ici même",
+             [("read notes.txt", "lire notes.txt")]),
+    Commande("fichiers", "renommer", "rename", [("element", "name", "nom", False), ("nouveau", "new name", "nouveau nom", False)], renommer,
+             "change the name", "changer le nom",
+             [("rename draft.txt letter.txt", "renommer brouillon.txt lettre.txt")]),
+    Commande("fichiers", "copier", "copy", [("element", "name", "nom", False), ("destination", "folder", "dossier", False)], copier,
+             "copy into a folder, or under another name", "copier dans un dossier, ou sous un autre nom",
+             [("copy photo.jpg ~/Pictures", "copier photo.jpg ~/Images"), ("copy notes.txt notes-old.txt", "copier notes.txt notes-ancien.txt")]),
+    Commande("fichiers", "deplacer", "move", [("element", "name", "nom", False), ("destination", "folder", "dossier", False)], deplacer,
+             "move into another folder", "déplacer dans un autre dossier",
+             [("move photo.jpg ~/Pictures", "deplacer photo.jpg ~/Images")]),
+    Commande("fichiers", "supprimer", "delete", NOM, supprimer,
+             "move to the Trash — only what's in this folder",
+             "mettre à la Corbeille — seulement ce qui est dans ce dossier",
+             [("delete draft.txt", "supprimer brouillon.txt")], alias=("remove",), repete=True),
+    Commande("fichiers", "chercher", "search", [("mot", "word", "mot", False)], chercher,
+             "find a file by its name, here and below", "trouver un fichier par son nom, ici et plus bas",
+             [("search holiday", "chercher vacances")]),
+    Commande("fichiers", "infos", "details", NOM, infos,
+             "size, date and type of a file or a folder", "taille, date et type d'un fichier ou d'un dossier",
+             [("details photo.jpg", "infos photo.jpg")], alias=("info",)),
+    Commande("terminal", "aide", "help", [("commande", "command", "commande", True)], aide,
+             "every command, or the details of one", "toutes les commandes, ou le détail d'une seule",
+             [("help create", "aide creer")], alias=("?",)),
+    Commande("terminal", "effacer", "clear", [], effacer, "clear the screen", "vider l'écran", alias=("cls",)),
+    Commande("terminal", "historique", "history", [], historique,
+             "the commands typed so far", "les commandes déjà tapées"),
+    Commande("terminal", "langue", "language", [("langue", "fr|en", "fr|en", True)], langue,
+             "messages in French or in English", "les messages en français ou en anglais",
+             [("language fr", "langue en")]),
+    Commande("terminal", "quitter", "exit", [], quitter, "close GrenShell", "fermer GrenShell", alias=("quit",)),
+]
+PAR_NOM = {k.fr: k for k in COMMANDES}
+INDEX = {}
+for _k in COMMANDES:
+    for _n in (_k.fr, _k.en) + _k.alias:
+        INDEX[normal(_n)] = _k
+
+
+def trouver(mot):
+    return INDEX.get(normal(mot))
+
+
+def nom_de(nom_fr):
+    return PAR_NOM[nom_fr].nom()
+
+
+def noms_de_commandes():
+    """Ceux de la langue choisie d'abord, puis ceux de l'autre."""
+    premiers = [k.nom() for k in COMMANDES]
+    return premiers + [k.en if LANGUE == "fr" else k.fr for k in COMMANDES]
+
+
+# ---- Exécuter une ligne -------------------------------------------------------------
+def jetons(ligne):
+    """Les mots de la ligne : [(début, texte, guillemet, ouvert)], et si elle
+    finit par un blanc. Un guillemet n'ouvre qu'en début de mot : l'apostrophe
+    de « l'été.txt » reste une apostrophe."""
+    res, i, n = [], 0, len(ligne)
+    while i < n:
+        if ligne[i].isspace():
+            i += 1
+            continue
+        debut, mot, guillemet, ouvert = i, "", "", False
+        while i < n and not ligne[i].isspace():
+            ch = ligne[i]
+            if ch in "\"'" and i == debut:
+                fin = ligne.find(ch, i + 1)
+                guillemet = ch
+                if fin == -1:
+                    mot += ligne[i + 1:]
+                    ouvert, i = True, n
+                    break
+                mot += ligne[i + 1:fin]
+                i = fin + 1
+                continue
+            if ch == "\\" and i + 1 < n:
+                mot += ligne[i + 1]
+                i += 2
+                continue
+            mot += ch
+            i += 1
+        res.append((debut, mot, guillemet, ouvert))
+    espace_fin = bool(ligne) and ligne[-1].isspace() and not (res and res[-1][3])
+    return res, espace_fin
+
+
+def decouper(ligne):
+    return [mot for _d, mot, _g, _o in jetons(ligne)[0]]
+
+
+def inconnue(mot):
+    erreur(_(f"“{propre(mot)}” isn't a GrenShell command, nor a program of this machine.",
+             f"« {propre(mot)} » n'est ni une commande GrenShell, ni un programme de cette machine."))
+    par_normal = {normal(n): n for n in noms_de_commandes()}
+    semblable = difflib.get_close_matches(normal(mot), list(par_normal), n=1, cutoff=0.6)
+    if semblable:
+        conseil(_("Did you mean ", "Tu voulais dire ") + cmd(par_normal[semblable[0]]) + " ?")
+    conseil(_("Type ", "Tape ") + cmd(nom_de("aide")) + _(" for every command.", " pour toutes les commandes."))
+
+
+def executer(ligne):
+    ligne = ligne.strip()
+    if not ligne or ligne.startswith("#"):
+        return 0
+    if ligne.startswith("!"):
+        reste = ligne[1:].strip()
+        if not reste:
+            conseil(_("! followed by a Linux command: ", "! suivi d'une commande Linux : ") + cmd("!ls -la"))
+            return 2
+        return attendre(reste, shell=True)
+    mots = decouper(ligne)
+    if not mots:
+        return 0
+    commande = trouver(mots[0])
+    if commande is not None:
+        return commande.fonction(mots[1:])
+    # Une commande Linux : elle marche telle quelle, par bash. Rien n'est remplacé.
+    if shutil.which(mots[0]):
+        return attendre(ligne, shell=True)
+    # Un dossier tapé seul : on y va.
+    if len(mots) == 1:
+        dossier = resoudre(mots[0])
+        if dossier is not None and os.path.isdir(dossier):
+            return aller(mots)
+    inconnue(mots[0])
+    return 127
+
+
+# ---- La complétion -----------------------------------------------------------------------
+class Contexte:
+    """Ce qu'on est en train d'écrire, à la fin de la ligne."""
+
+    def __init__(self, texte):
+        self.commande = None
+        self.inconnue = None
+        self.actif = None          # l'indice de l'argument en cours
+        self.debut = len(texte)    # là où commence le mot à compléter
+        self.partiel = ""
+        self.guillemet = ""
+        self.candidats = []
+        self.modele = ""           # la suite à écrire, quand le mot est vide
+        self.position_commande = False
+        self.bash = texte.lstrip().startswith("!")
+        if self.bash:
+            return
+        mots, espace_fin = jetons(texte)
+        if not mots or (len(mots) == 1 and not espace_fin):
+            self.position_commande = True
+            if mots:
+                self.debut, self.partiel = mots[0][0], mots[0][1]
+            if self.partiel:
+                self.candidats = candidats_commande(self.partiel)
+            return
+        self.commande = trouver(mots[0][1])
+        if self.commande is None:
+            self.inconnue = mots[0][1]
+            return
+        args = mots[1:]
+        specs = self.commande.args
+        if not specs:
+            return
+        # Un nom avec des espaces, sans guillemets : `aller Mes ph` → « Mes photos/ ».
+        if args and not args[0][2] and specs[0][0] in ("dossier", "element"):
+            reste = texte[args[0][0]:]
+            if " " in reste:
+                cands = candidats_chemin(reste, specs[0][0] != "element")
+                if cands:
+                    self.actif, self.debut, self.partiel, self.candidats = 0, args[0][0], reste, cands
+                    return
+        if espace_fin:
+            faits, self.partiel = args, ""
+        else:
+            faits = args[:-1]
+            self.debut, self.partiel, self.guillemet = args[-1][0], args[-1][1], args[-1][2]
+        i = len(faits)
+        if i >= len(specs):
+            if not self.commande.repete:
+                return
+            i = len(specs) - 1
+        self.actif = i
+        genre = specs[i][0]
+        self.candidats = candidats_genre(genre, self.partiel, self.commande)
+        if not self.partiel:
+            self.modele = " ".join(
+                (f"[{_(en, fr)}]" if facultatif else f"<{_(en, fr)}>") for _g, en, fr, facultatif in specs[i:])
+
+    def formulation(self):
+        """La ligne d'aide quand il n'y a rien à compléter : comment ça s'écrit."""
+        fleche = c(VIOLET, "↳ ")
+        if self.bash:
+            return fleche + gris(_("! sends the line as is to bash", "! envoie la ligne telle quelle à bash"))
+        if self.commande is not None:
+            k = self.commande
+            texte = _(k.texte_en, k.texte_fr)
+            if not k.args:
+                return fleche + cmd(k.nom()) + gris(_(" — nothing to add · ", " — rien à ajouter · ") + texte)
+            return fleche + k.syntaxe(self.actif, colore=True) + gris("  · " + texte)
+        if self.inconnue is not None:
+            if shutil.which(self.inconnue):
+                return fleche + gris(_(f"{self.inconnue}: a Linux program, run as is",
+                                       f"{self.inconnue} : un programme Linux, lancé tel quel"))
+            return fleche + gris(_(f"“{self.inconnue}” isn't a command — ", f"« {self.inconnue} » n'est pas une commande — ")) \
+                + cmd(nom_de("aide")) + gris(_(" lists them all", " les liste toutes"))
+        if self.partiel:
+            return fleche + gris(_(f"no command starts with “{self.partiel}” — ", f"aucune commande ne commence par « {self.partiel} » — ")) \
+                + cmd(nom_de("aide")) + gris(_(" lists them all", " les liste toutes"))
+        return fleche + gris(_("type a command — ", "tape une commande — ")) + cmd(nom_de("aide")) \
+            + gris(_(" lists them all · for example ", " les liste toutes · par exemple ")) + cmd(nom_de("citer"))
+
+
+_PROGRAMMES = []
+
+
+def programmes():
+    """Les programmes du PATH, lus une fois (pour compléter `pyth` en python3)."""
+    if not _PROGRAMMES:
+        vus = set()
+        for dossier in os.environ.get("PATH", "").split(":"):
+            try:
+                for n in os.listdir(dossier):
+                    if n not in vus and os.access(os.path.join(dossier, n), os.X_OK):
+                        vus.add(n)
+            except OSError:
+                pass
+        _PROGRAMMES.extend(sorted(vus) or [""])
+    return [p for p in _PROGRAMMES if p]
+
+
+def _commencent(noms, partiel):
+    p = normal(partiel)
+    vus, res = set(), []
+    for n in noms:
+        if normal(n).startswith(p) and n not in vus:
+            vus.add(n)
+            res.append(n)
+    return res
+
+
+def _dans_la_langue(partiel, premiers, autres):
+    """Les noms de la langue choisie ; ceux de l'autre seulement si aucun ne va —
+    sinon `cr` hésiterait entre creer et create, qui font la même chose."""
+    return _commencent(premiers, partiel) or _commencent(autres, partiel)
+
+
+def candidats_commande(partiel, programmes_aussi=True):
+    res = [n + " " for n in _dans_la_langue(partiel, [k.nom() for k in COMMANDES],
+                                            [k.en if LANGUE == "fr" else k.fr for k in COMMANDES])]
+    if not res and programmes_aussi and len(partiel) >= 2:
+        res = [n + " " for n in _commencent(programmes(), partiel)[:40]]
+    return res
+
+
+def candidats_chemin(partiel, dossiers_seulement):
+    tete, barre, queue = partiel.rpartition("/")
+    if barre:
+        base = os.path.expanduser(tete) if tete else "/"
+        prefixe = tete + "/"
+    else:
+        base, prefixe = ".", ""
+    try:
+        noms = os.listdir(base)
+    except OSError:
+        return []
+    res = []
+    if queue.startswith(".") and "..".startswith(queue):
+        res.append(prefixe + "../")
+    for n in sorted(noms, key=normal):
+        if n.startswith(".") and not queue.startswith("."):
+            continue
+        est_dossier = os.path.isdir(os.path.join(base, n))
+        if dossiers_seulement and not est_dossier:
+            continue
+        if normal(n).startswith(normal(queue)):
+            res.append(prefixe + n + ("/" if est_dossier else " "))
+    return res
+
+
+def candidats_genre(genre, partiel, commande):
+    if genre in ("dossier", "destination"):
+        res = candidats_chemin(partiel, dossiers_seulement=True)
+    elif genre == "element":
+        res = candidats_chemin(partiel, dossiers_seulement=False)
+    elif genre == "type":
+        res = [n + " " for n in _dans_la_langue(partiel, noms_des_types(), noms_des_types(tous=True))]
+    elif genre == "commande":
+        res = candidats_commande(partiel, programmes_aussi=False) if partiel else [k.nom() + " " for k in COMMANDES]
+    elif genre == "langue":
+        res = [n + " " for n in _commencent(["fr", "en"], partiel)]
+    else:
+        res = []
+    plus = commande.mots.get(LANGUE, []) if commande else []
+    res += [m + " " for m in _commencent(plus, partiel)]
+    return res
+
+
+def prefixe_commun(mots):
+    if not mots:
+        return ""
+    debut = mots[0]
+    for m in mots[1:]:
+        while not m.startswith(debut):
+            debut = debut[:-1]
+    return debut
+
+
+# ---- Les codes Alt, comme sous Windows -----------------------------------------------------
+# Dans une session grenOS, /usr/lib/grenos/grenos-alt-codes les fait partout
+# et GrenShell reçoit déjà « { ». Sans lui (SSH, un autre Linux), le terminal
+# envoie Alt+1 comme Échap puis 1 : GrenShell assemble les chiffres et pose le
+# caractère après une courte pause — un terminal ne voit pas Alt se relâcher.
+# La même table que grenos-alt-codes (essai-grenshell.py vérifie qu'elles
+# donnent la même chose pour chaque code).
+DESSINS = dict(zip(list(range(1, 32)) + [127], "☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄↕‼¶§▬↨↑↓→←∟↔▲▼⌂"))
+
+
+def caractere_alt(chiffres, oem=None):
+    """Alt+123 = {, Alt+0128 = € : la page OEM sans zéro devant (850 en
+    français, 437 sinon), Windows-1252 avec ; au-delà de 255, modulo 256."""
+    if not chiffres or not chiffres.isdigit():
+        return None
+    oem = oem or ("cp850" if LANGUE == "fr" else "cp437")
+    octet = int(chiffres) % 256
+    if octet == 0:
+        return None
+    if chiffres.startswith("0"):
+        if octet < 32:
+            return {9: "\t", 10: "\n", 13: "\n"}.get(octet)
+        try:
+            return bytes([octet]).decode("cp1252")
+        except UnicodeDecodeError:
+            return None
+    if octet in DESSINS:
+        return DESSINS[octet]
+    return bytes([octet]).decode(oem)
+
+
+ALT_PAUSE = 0.7
+
+
+# ---- L'éditeur de ligne -------------------------------------------------------------------
+TOUCHES = {
+    "\x1b[A": "haut", "\x1bOA": "haut", "\x1b[B": "bas", "\x1bOB": "bas",
+    "\x1b[C": "droite", "\x1bOC": "droite", "\x1b[D": "gauche", "\x1bOD": "gauche",
+    "\x1b[H": "debut", "\x1bOH": "debut", "\x1b[1~": "debut", "\x1b[7~": "debut",
+    "\x1b[F": "fin", "\x1bOF": "fin", "\x1b[4~": "fin", "\x1b[8~": "fin",
+    "\x1b[3~": "suppr", "\x1b[1;5C": "mot-droite", "\x1b[1;5D": "mot-gauche",
+    "\x1b[Z": "tab-arriere", "\x01": "debut", "\x05": "fin", "\x02": "gauche", "\x06": "droite",
+    "\x10": "haut", "\x0e": "bas",
+}
+
+
+class Saisie:
+    def __init__(self, historique_):
+        self.historique = historique_
+        self.fd = sys.stdin.fileno()
+        self.decodeur = codecs.getincrementaldecoder("utf-8")("replace")
+        self.attente = ""
+        self.rangs = 0
+
+    # -- le clavier
+    def touche(self):
+        while not self.attente:
+            octets = os.read(self.fd, 4096)
+            if not octets:
+                raise EOFError
+            self.attente += self.decodeur.decode(octets)
+        if self.attente[0] != "\x1b":
+            ch, self.attente = self.attente[0], self.attente[1:]
+            return ch
+        if len(self.attente) == 1:
+            pret, _l, _x = select.select([self.fd], [], [], 0.05)
+            if pret:
+                self.attente += self.decodeur.decode(os.read(self.fd, 4096))
+        m = re.match(r"\x1b(?:\[[0-9;]*[A-Za-z~]|O[A-Za-z]|.)?", self.attente, re.S)
+        seq = m.group(0)
+        self.attente = self.attente[len(seq):]
+        return seq
+
+    # -- l'écran
+    def suite_grise(self):
+        """(texte, est_un_modèle) à montrer en gris après le curseur."""
+        if self.pos != len(self.texte):
+            return "", False
+        ctx = Contexte(self.texte)
+        if ctx.partiel and ctx.candidats:
+            premier = ctx.candidats[0].rstrip(" ")
+            n = len(ctx.partiel)
+            if normal(premier[:n]) == normal(ctx.partiel) and len(premier) > n:
+                return premier[n:], False
+            return "", False
+        if not ctx.partiel and ctx.modele and self.texte.endswith(" "):
+            return ctx.modele, True
+        return "", False
+
+    def colorer(self, texte):
+        if not COULEUR or not texte:
+            return texte
+        mots, espace_fin = jetons(texte)
+        if not mots:
+            return texte
+        debut, mot = mots[0][0], mots[0][1]
+        fin = debut + len(texte[debut:].split(None, 1)[0]) if texte[debut:].split(None, 1) else len(texte)
+        brut = texte[debut:fin]
+        complet = len(mots) > 1 or espace_fin
+        if texte.lstrip().startswith("!"):
+            teinte = VIOLET
+        elif trouver(mot) is not None:
+            teinte = BLEU
+        elif complet and not shutil.which(mot):
+            teinte = ROUGE
+        else:
+            return texte
+        return texte[:debut] + f"\033[1;38;2;{teinte}m{brut}\033[0m" + texte[fin:]
+
+    def dessiner(self, final=False):
+        colonnes = max(10, shutil.get_terminal_size((80, 24)).columns)
+        morceaux = []
+        if self.rangs:
+            morceaux.append(f"\033[{self.rangs}A")
+        morceaux.append("\r\033[J")
+        morceaux.append(self.invite)
+        morceaux.append(self.colorer(self.texte))
+        suite, modele = ("", False) if final else self.suite_grise()
+        if suite:
+            morceaux.append(pale(suite, penche=modele))
+        total = largeur(self.invite) + largeur(self.texte) + largeur(suite)
+        dernier = (total - 1) // colonnes if total else 0
+        if self.ligne_aide and not final:
+            morceaux.append("\n" + tronquer(self.ligne_aide, colonnes - 1))
+            fin_rang = dernier + 1
+        elif total and total % colonnes == 0:
+            morceaux.append("\n")
+            fin_rang = dernier + 1
+        else:
+            fin_rang = dernier
+        if final:
+            self.rangs = 0
+            sys.stdout.write("".join(morceaux))
+            sys.stdout.flush()
+            return
+        curseur = largeur(self.invite) + largeur(self.texte[:self.pos])
+        rang, col = curseur // colonnes, curseur % colonnes
+        if fin_rang > rang:
+            morceaux.append(f"\033[{fin_rang - rang}A")
+        morceaux.append("\r")
+        if col:
+            morceaux.append(f"\033[{col}C")
+        self.rangs = rang
+        sys.stdout.write("".join(morceaux))
+        sys.stdout.flush()
+
+    # -- les gestes
+    def remplacer(self, debut, insertion):
+        self.texte = self.texte[:debut] + insertion
+        self.pos = len(self.texte)
+
+    def inserer_candidat(self, ctx, candidat):
+        if ctx.guillemet:
+            fin_dossier = candidat.endswith("/")
+            propre_ = candidat.rstrip(" ")
+            return ctx.guillemet + propre_ + ("" if fin_dossier else ctx.guillemet + " ")
+        if candidat[:1] in "\"'" or "\\" in candidat:
+            return '"' + candidat.rstrip(" ") + '" '
+        return candidat
+
+    def montrer_liste(self, candidats, actuel):
+        noms = []
+        for i, n in enumerate(candidats):
+            visible = n.rstrip(" ")
+            if visible.endswith("/"):
+                visible = visible.rstrip("/").rpartition("/")[2] + "/"
+            else:
+                visible = visible.rpartition("/")[2]
+            noms.append(c(BLANC, visible, True) if i == actuel else gris(visible))
+        self.ligne_aide = c(VIOLET, "↳ ") + "  ".join(noms)
+
+    def tabulation(self, sens):
+        self.pos = len(self.texte)
+        if self.cycle:
+            debut, candidats, i, ctx = self.cycle
+            i = (i + sens) % len(candidats)
+            self.remplacer(debut, self.inserer_candidat(ctx, candidats[i]))
+            self.cycle = (debut, candidats, i, ctx)
+            self.montrer_liste(candidats, i)
+            return
+        ctx = Contexte(self.texte)
+        candidats = ctx.candidats
+        if not candidats:
+            self.ligne_aide = ctx.formulation()
+            return
+        if len(candidats) == 1:
+            self.remplacer(ctx.debut, self.inserer_candidat(ctx, candidats[0]))
+            self.ligne_aide = ""
+            return
+        commun = prefixe_commun([n.rstrip(" ") for n in candidats])
+        if len(commun) > len(ctx.partiel) and commun.startswith(ctx.partiel):
+            self.remplacer(ctx.debut, (ctx.guillemet or "") + commun)
+            self.montrer_liste(candidats, None)
+            return
+        sens_debut = 0 if sens > 0 else len(candidats) - 1
+        self.remplacer(ctx.debut, self.inserer_candidat(ctx, candidats[sens_debut]))
+        self.cycle = (ctx.debut, candidats, sens_debut, ctx)
+        self.montrer_liste(candidats, sens_debut)
+
+    def accepter_suite(self):
+        suite, modele = self.suite_grise()
+        if suite and not modele:
+            ctx = Contexte(self.texte)
+            self.remplacer(ctx.debut, self.inserer_candidat(ctx, ctx.candidats[0]))
+            return True
+        return False
+
+    def lire_ligne(self, invite):
+        self.invite, self.texte, self.pos = invite, "", 0
+        self.rangs, self.ligne_aide, self.cycle = 0, "", None
+        self.indice, self.brouillon = len(self.historique), ""
+        self.alt = ""
+        ancien = termios.tcgetattr(self.fd)
+        brut = termios.tcgetattr(self.fd)
+        brut[0] &= ~(termios.ICRNL | termios.INLCR | termios.IXON)
+        brut[3] &= ~(termios.ICANON | termios.ECHO | termios.ISIG | termios.IEXTEN)
+        brut[6][termios.VMIN], brut[6][termios.VTIME] = 1, 0
+        termios.tcsetattr(self.fd, termios.TCSADRAIN, brut)
+        try:
+            self.dessiner()
+            while True:
+                if self.alt and not self.attente and not select.select([self.fd], [], [], ALT_PAUSE)[0]:
+                    self.poser_alt()
+                    self.dessiner()
+                    continue
+                touche = self.touche()
+                if len(touche) == 2 and touche[0] == "\x1b" and touche[1].isdigit():
+                    self.alt = (self.alt + touche[1])[-10:]
+                    lettre = caractere_alt(self.alt)
+                    self.ligne_aide = (c(VIOLET, "↳ ") + gris(f"Alt + {self.alt} → ")
+                                       + (c(BLANC, lettre, True) if lettre and lettre.isprintable() else "…"))
+                    self.dessiner()
+                    continue
+                if self.alt:
+                    self.poser_alt()
+                fini = self.geste(touche)
+                if fini is not None:
+                    return fini
+        finally:
+            termios.tcsetattr(self.fd, termios.TCSADRAIN, ancien)
+
+    def poser_alt(self):
+        lettre = caractere_alt(self.alt)
+        self.alt, self.ligne_aide = "", ""
+        if lettre and lettre != "\n":
+            self.texte = self.texte[:self.pos] + lettre + self.texte[self.pos:]
+            self.pos += len(lettre)
+
+    def geste(self, touche):
+        t = TOUCHES.get(touche, touche)
+        garder_cycle = False
+        if t in ("\r", "\n"):
+            self.ligne_aide = ""
+            self.dessiner(final=True)
+            sys.stdout.write("\n")
+            sys.stdout.flush()
+            return self.texte
+        if t == "\x03":
+            self.ligne_aide = ""
+            self.dessiner(final=True)
+            sys.stdout.write(gris("^C") + "\n")
+            sys.stdout.flush()
+            return ""
+        if t == "\x04":
+            if not self.texte:
+                self.dessiner(final=True)
+                sys.stdout.write("\n")
+                raise EOFError
+            t = "suppr"
+        if t == "\t":
+            self.tabulation(+1)
+            garder_cycle = True
+        elif t == "tab-arriere":
+            self.tabulation(-1)
+            garder_cycle = True
+        elif t in ("\x7f", "\x08"):
+            if self.pos:
+                self.texte = self.texte[:self.pos - 1] + self.texte[self.pos:]
+                self.pos -= 1
+        elif t == "suppr":
+            self.texte = self.texte[:self.pos] + self.texte[self.pos + 1:]
+        elif t == "gauche":
+            self.pos = max(0, self.pos - 1)
+        elif t == "droite":
+            if self.pos < len(self.texte):
+                self.pos += 1
+            else:
+                self.accepter_suite()
+        elif t == "debut":
+            self.pos = 0
+        elif t == "fin":
+            if self.pos == len(self.texte):
+                self.accepter_suite()
+            self.pos = len(self.texte)
+        elif t == "mot-gauche":
+            p = self.pos
+            while p and self.texte[p - 1] == " ":
+                p -= 1
+            while p and self.texte[p - 1] != " ":
+                p -= 1
+            self.pos = p
+        elif t == "mot-droite":
+            p, n = self.pos, len(self.texte)
+            while p < n and self.texte[p] == " ":
+                p += 1
+            while p < n and self.texte[p] != " ":
+                p += 1
+            self.pos = p
+        elif t == "haut":
+            if self.indice > 0:
+                if self.indice == len(self.historique):
+                    self.brouillon = self.texte
+                self.indice -= 1
+                self.texte = self.historique[self.indice]
+                self.pos = len(self.texte)
+        elif t == "bas":
+            if self.indice < len(self.historique):
+                self.indice += 1
+                self.texte = self.brouillon if self.indice == len(self.historique) else self.historique[self.indice]
+                self.pos = len(self.texte)
+        elif t == "\x0b":
+            self.texte = self.texte[:self.pos]
+        elif t == "\x15":
+            self.texte, self.pos = self.texte[self.pos:], 0
+        elif t == "\x17":
+            p = self.pos
+            while p and self.texte[p - 1] == " ":
+                p -= 1
+            while p and self.texte[p - 1] != " ":
+                p -= 1
+            self.texte, self.pos = self.texte[:p] + self.texte[self.pos:], p
+        elif t == "\x0c":
+            sys.stdout.write("\033[H\033[2J")
+            self.rangs = 0
+        elif len(t) == 1 and t.isprintable():
+            self.texte = self.texte[:self.pos] + t + self.texte[self.pos:]
+            self.pos += 1
+        if not garder_cycle:
+            self.cycle = None
+            self.ligne_aide = ""
+        self.dessiner()
+        return None
+
+
+# ---- L'historique ----------------------------------------------------------------------
+def charger_historique():
+    try:
+        with open(os.path.join(ETAT, "historique"), encoding="utf-8", errors="replace") as f:
+            HISTORIQUE.extend(l.rstrip("\n") for l in f.readlines()[-1000:] if l.strip())
+    except OSError:
+        pass
+
+
+def noter(ligne):
+    if not ligne.strip() or ligne.startswith(" ") or (HISTORIQUE and HISTORIQUE[-1] == ligne):
+        return
+    HISTORIQUE.append(ligne)
+    try:
+        os.makedirs(ETAT, exist_ok=True)
+        with open(os.path.join(ETAT, "historique"), "a", encoding="utf-8") as f:
+            f.write(ligne + "\n")
+    except OSError:
+        pass
+
+
+# ---- Le programme -------------------------------------------------------------------------
+def invite(code):
+    titre_onglet = f"GrenShell — {ici_court()}"
+    sys.stdout.write(f"\033]0;{propre(titre_onglet)}\007")
+    return (c(VIOLET, "GS", True) + " " + c(BLEU, propre(ici_court()), True) + " "
+            + c(ROUGE if code else GRIS, "›") + " ")
+
+
+def accueil():
+    print(c(VIOLET, "● ") + c(BLANC, "GrenShell", True) + gris(f" {VERSION} — " + _(
+        "the little grenOS terminal language, in French or in English.",
+        "le petit langage du terminal grenOS, en français ou en anglais.")))
+    print("  " + cmd(nom_de("aide")) + gris(_(" every command · ", " toutes les commandes · "))
+          + cmd("Tab") + gris(_(" completes · ", " complète · ")) + cmd(nom_de("quitter"))
+          + gris(_(" to leave — bash hasn't changed.", " pour sortir — bash n'a pas changé.")))
+
+
+def interactif():
+    charger_historique()
+    saisie = Saisie(HISTORIQUE)
+    accueil()
+    code = 0
+    while True:
+        try:
+            ligne = saisie.lire_ligne(invite(code))
+        except EOFError:
+            return 0
+        except KeyboardInterrupt:
+            print()
+            continue
+        noter(ligne)
+        try:
+            code = executer(ligne)
+        except Quitter:
+            return 0
+        except KeyboardInterrupt:
+            print()
+            erreur(_("Interrupted.", "Interrompu."))
+            code = 130
+        except Exception as souci:  # un défaut de GrenShell ne doit pas fermer la fenêtre
+            erreur(f"{souci.__class__.__name__} : {souci}")
+            code = 1
+
+
+def simple():
+    """Un terminal sans éditeur de ligne (TERM=dumb…) : une ligne à la fois."""
+    accueil()
+    code = 0
+    while True:
+        try:
+            ligne = input(ANSI.sub("", invite(code)) if not COULEUR else invite(code))
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+        noter(ligne)
+        try:
+            code = executer(ligne)
+        except Quitter:
+            return 0
+        except KeyboardInterrupt:
+            print()
+            code = 130
+
+
+def script(flux):
+    """Des lignes lues d'un fichier ou d'un tuyau, sans invite."""
+    code = 0
+    for ligne in flux:
+        try:
+            code = executer(ligne.rstrip("\n"))
+        except Quitter:
+            break
+    return code
+
+
+def main(argv):
+    if argv and argv[0] in ("--version", "-V"):
+        print(f"GrenShell {VERSION}")
+        return 0
+    if argv and argv[0] in ("--aide", "--help", "-h"):
+        return aide([])
+    if argv and argv[0] in ("--fenetre", "--window"):
+        # L'entrée du menu : GrenShell dans sa propre fenêtre de terminal.
+        moi = os.path.abspath(sys.argv[0])
+        for terminal in (["xfce4-terminal", "--title=GrenShell", f"--command={moi}"],
+                         ["x-terminal-emulator", "-T", "GrenShell", "-e", moi],
+                         ["gnome-terminal", "--title=GrenShell", "--", moi],
+                         ["konsole", "-e", moi], ["xterm", "-T", "GrenShell", "-e", moi]):
+            if shutil.which(terminal[0]):
+                os.execvp(terminal[0], terminal)
+        erreur(_("No terminal found to open GrenShell in.", "Aucun terminal trouvé pour ouvrir GrenShell."))
+        return 1
+    if argv and argv[0] == "-c":
+        code = 0
+        for ligne in " ".join(argv[1:]).split("\n"):
+            try:
+                code = executer(ligne)
+            except Quitter:
+                break
+        return code
+    if argv:
+        try:
+            with open(argv[0], encoding="utf-8") as f:
+                return script(f)
+        except OSError:
+            erreur(_(f"“{propre(argv[0])}” can't be read.", f"« {propre(argv[0])} » ne se lit pas."))
+            return 2
+    if not sys.stdin.isatty():
+        return script(sys.stdin)
+    if termios is None or os.environ.get("TERM") in ("dumb", "") or not sys.stdout.isatty():
+        return simple()
+    return interactif()
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except BrokenPipeError:
+        sys.exit(0)
