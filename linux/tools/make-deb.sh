@@ -55,6 +55,10 @@ mkdir -p "$BUILD/DEBIAN" \
 # machine deja nommee ne coute rien : son service est conditionne a l absence
 # de /etc/grenos/identite, qui existe sur une machine installee.
 for source in "$DEDANS"/usr/bin/*; do
+    # Un dossier n'est pas un programme : un essai qui importe un programme de
+    # usr/bin y laisse un __pycache__ (2 decembre, essai-grenshell.py), et
+    # `install` refusait alors tout le paquet.
+    [ -f "$source" ] || continue
     install -m 0755 "$source" "$BUILD/usr/bin/"
 done
 

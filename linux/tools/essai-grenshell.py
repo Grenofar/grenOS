@@ -29,6 +29,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+# Charger usr/bin/grenshell comme un module ne doit rien laisser à côté de
+# lui : un __pycache__ dans usr/bin faisait échouer make-deb (2 décembre).
+sys.dont_write_bytecode = True
 import time
 
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
