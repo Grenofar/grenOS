@@ -425,7 +425,25 @@ def carte_clavier(numero):
                            capture_output=True, timeout=5)
     except (OSError, KeyError, subprocess.SubprocessError):
         return None
-    return r.stdout if r.returncode == 0 and r.stdout.strip() else None
+    return sans_les_mots_de_x(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
+
+
+def sans_les_mots_de_x(carte):
+    """Une carte posée, X la relit avec d'autres mots, pour le même clavier
+    (relevé sur le PC de Grenofar le 2 décembre) : « pc+fr+inet(evdev) »
+    devient « pc_fr_inet(evdev) », et « map[Shift]= Level1; » disparaît —
+    le niveau 1 est celui qu'on a sans rien dire. Comparées telles quelles,
+    les deux cartes différaient, et chaque relance de grenos-mcp reposait la
+    même. On les compare donc sans ces mots."""
+    lignes = []
+    for ligne in carte.splitlines(keepends=True):
+        nue = ligne.strip()
+        if nue.startswith(b"map[") and nue.endswith(b"= Level1;"):
+            continue
+        if nue.startswith(b"xkb_") and b'"' in nue:
+            ligne = ligne.replace(b"+", b"_")
+        lignes.append(ligne)
+    return b"".join(lignes)
 
 
 def poser_carte(numero, carte):
@@ -438,7 +456,7 @@ def poser_carte(numero, carte):
 def nom_disposition(carte):
     """« pc+fr+inet(evdev) », pour le journal."""
     _, _, reste = carte.partition(b'xkb_symbols "')
-    return reste.partition(b'"')[0].decode("utf-8", "replace") or "?"
+    return reste.partition(b'"')[0].decode("utf-8", "replace").replace("_", "+") or "?"
 
 
 def aligner_clavier():

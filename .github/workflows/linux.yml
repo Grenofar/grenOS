@@ -183,7 +183,7 @@ jobs:
         run: sh linux/tools/essai-verr-num.sh
       # 2 decembre : « sitemap.xml » tape par Claude arrivait « site;qp<x »
       # (clavier virtuel XTEST reste americain, vrai clavier francais).
-      - name: Claude tape juste sur un clavier AZERTY, 24 cas
+      - name: Claude tape juste sur un clavier AZERTY, 25 cas
         run: python3 linux/tools/essai-mcp-clavier.py
       # 21 novembre, 20 h 29 : un second clic sur « Installer grenOS » a
       # rendu la cle au premier Calamares, qui l a prise pour partition EFI.
