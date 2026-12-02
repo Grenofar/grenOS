@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-02-explorateur-double-clic",
+      "date": "2026-12-02",
+      "genre": "correctif",
+      "titre": "Explorateur : le double-clic ouvre les dossiers et les fichiers",
+      "texte": "Dans l'Explorateur de fichiers, un double-clic sur un dossier l'ouvre, et un double-clic sur un fichier l'ouvre avec son application, comme sous Windows. Un simple clic le choisit seulement. Jusqu'ici le double-clic ne faisait rien : il fallait passer par Entrée ou le clic droit."
+    },
+    {
       "id": "2026-11-28-grenshell",
       "date": "2026-11-28",
       "genre": "nouveaute",
