@@ -1,0 +1,66 @@
+#!/bin/sh
+# Un pilote mis à jour attend-il un redémarrage pour servir ? (3 décembre)
+#
+# Grenofar : « fais aussi que Mettre à jour mette à jour les pilotes ».
+#
+# Le pilote NVIDIA, le noyau et ses modules arrivent bien par la mise à jour
+# (apt full-upgrade : le dépôt d'Ubuntu pour le pilote signé, trixie-backports
+# pour le noyau, les firmwares et Mesa). Mais grenos-maj-demarrage les pose
+# APRÈS que le noyau et le module NVIDIA ont été chargés : le bureau s'ouvrait
+# alors avec l'ancien module et les bibliothèques neuves — Xorg refuse un
+# pilote NVIDIA dont la version n'est pas celle du module (« API mismatch ») :
+# écran noir, ou rendu au processeur, jusqu'au redémarrage suivant. Et un
+# noyau neuf ne servait qu'à ce redémarrage-là.
+#
+# Ce script dit, en une ligne, ce qui attend un redémarrage, ou ne dit rien :
+#   - le module NVIDIA chargé n'est pas la version des bibliothèques posées ;
+#   - la liste des noyaux posés a changé depuis $1 (un fichier écrit avant
+#     l'installation par `grenos-pilotes-a-charger --noyaux`).
+# Rien sur une clé live : un redémarrage n'y garderait rien.
+#
+#   grenos-pilotes-a-charger --noyaux > avant     # avant apt
+#   raison=$(grenos-pilotes-a-charger avant)      # après apt
+#
+# GRENOS_ESSAI_BIN, GRENOS_SYSFS et GRENOS_CMDLINE ne servent qu'aux essais
+# (linux/tools/essai-pilotes-a-charger.sh).
+set -u
+PATH="${GRENOS_ESSAI_BIN:+$GRENOS_ESSAI_BIN:}/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH LC_ALL=C
+SYSFS="${GRENOS_SYSFS:-/sys}"
+CMDLINE="${GRENOS_CMDLINE:-/proc/cmdline}"
+
+# Deux familles : linux-image-* (le noyau signé d'Ubuntu, celui du pilote
+# NVIDIA) et linux-binary-* (les noyaux 7.x de Debian, découpés en
+# linux-base, linux-binary, linux-modules).
+noyaux() {
+    dpkg-query -W -f '${db:Status-Abbrev} ${Package} ${Version}\n' 'linux-image-*' 'linux-binary-*' 2>/dev/null \
+        | awk '$1 == "ii" {print $2, $3}' | sort
+}
+
+if [ "${1:-}" = --noyaux ]; then
+    noyaux
+    exit 0
+fi
+
+grep -qw 'boot=live' "$CMDLINE" 2>/dev/null && exit 0
+
+raisons=""
+
+# Le pilote NVIDIA : la version du module chargé contre celle des
+# bibliothèques (libnvidia-gl-580 580.196.07-0ubuntu0.26.04.1 → 580.196.07).
+charge=$(cat "$SYSFS/module/nvidia/version" 2>/dev/null)
+pose=$(dpkg-query -W -f '${db:Status-Abbrev} ${Version}\n' 'libnvidia-gl-*' 2>/dev/null \
+    | awk '$1 == "ii" {sub(/-.*/, "", $2); print $2; exit}')
+if [ -n "$charge" ] && [ -n "$pose" ] && [ "$charge" != "$pose" ]; then
+    raisons="pilote NVIDIA $charge -> $pose"
+fi
+
+# Le noyau : la liste d'avant l'installation, contre celle de maintenant.
+if [ -n "${1:-}" ] && [ -f "$1" ]; then
+    if [ "$(noyaux)" != "$(cat "$1")" ]; then
+        raisons="${raisons:+$raisons, }noyau"
+    fi
+fi
+
+[ -n "$raisons" ] && echo "$raisons"
+exit 0
