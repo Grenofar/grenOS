@@ -3,13 +3,14 @@
 # Le 2 decembre, Supabase a bloque le projet : le bucket `apt` gardait chaque
 # version de grenOS jamais publiee (286 versions, 2,3 Go) pour un stockage
 # gratuit de 1 Go, et toutes les adresses repondaient 402 — plus aucune mise a
-# jour possible. linux.yml fait desormais le menage apres chaque publication ;
-# ce flux-ci le refait toutes les six heures, pour deux raisons :
+# jour possible. Le depot part sur GitHub (PR #3, pre-version `depot-apt`) :
+# linux.yml ne depose plus rien dans ce bucket. Mais un blocage ne se leve
+# qu'au debut du cycle de facturation suivant, et ce jour-la il faut effacer
+# AVANT que le quota soit de nouveau depasse, sans attendre une construction
+# sur `main`. D'ou ce flux, toutes les six heures.
 #
-#   - un blocage ne se leve qu'au debut du cycle de facturation suivant. Ce
-#     jour-la, il faut effacer AVANT que le quota soit de nouveau depasse, et
-#     sans attendre qu'une construction passe sur `main` ;
-#   - si une publication rate son menage (reseau, 402), le suivant le refait.
+# Le bucket n'est pas vide : l'index et les deux dernieres versions restent
+# (17 Mo). Les machines deja installees y cherchent encore leurs mises a jour.
 #
 # Rouge tant que Supabase bloque le projet : c'est voulu, il faut le voir.
 name: depot-menage
