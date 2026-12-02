@@ -146,7 +146,6 @@
         el("td", el("span.fx-nom", el(`span.fx-icone.${e.famille}`, svg(ICONES[e.famille] || "fichier")), el("span", e.nom))),
         el("td", date(e.modifie)), el("td", e.genre), el("td.nb", e.dossier ? "" : taille(e.octets)));
       tr.addEventListener("mousedown", (ev) => choisirLigne(ev, v, i));
-      tr.addEventListener("dblclick", () => ouvrir(e));
       tr.addEventListener("contextmenu", (ev) => { ev.preventDefault(); if (!S.choisis.has(e.chemin)) { S.choisis = new Set([e.chemin]); S.ancre = i; dessiner(); } menu(ev); });
       return tr;
     }));
@@ -194,7 +193,18 @@
     etat(t);
   }
 
+  // LE DOUBLE-CLIC SE LIT SUR L'APPUI, PAS PAR « dblclick » (2 décembre).
+  // Grenofar : « si on clique deux fois sur un dossier ça l'ouvre, de même
+  // pour les fichiers ». Il y avait bien un écouteur « dblclick » sur chaque
+  // ligne, et il ne partait jamais : le premier appui choisit la ligne, donc
+  // redessine la liste, donc REMPLACE la ligne sous la souris. Le second clic
+  // tombe sur une ligne neuve, et le navigateur n'envoie « dblclick » qu'à un
+  // élément qui a reçu les deux. `detail` compte les appuis rapprochés, quel
+  // que soit l'élément touché — le même compteur qui agrandit une fenêtre par
+  // son en-tête (commun.js). Et c'est le geste de Windows : l'Explorateur
+  // ouvre au second appui, pas au relâché.
   function choisirLigne(ev, v, i) {
+    if (ev.button === 0 && ev.detail === 2) { ouvrir(v[i]); return; }
     if (ev.button === 2 && S.choisis.has(v[i].chemin)) return;
     if (ev.shiftKey && S.ancre >= 0) {
       const [a, b] = [Math.min(S.ancre, i), Math.max(S.ancre, i)];
