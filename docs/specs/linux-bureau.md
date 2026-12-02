@@ -126,14 +126,48 @@ reviendrait à faire exécuter n'importe quoi sur toutes les machines.
 
 ## 6. Les mises à jour
 
-Le dépôt APT de grenOS est un ensemble de fichiers statiques dans le bucket
-public Supabase `apt`, signé par une clé OpenPGP que la CI fabrique une seule
-fois et garde dans le bucket **privé** `signing`.
+Le dépôt APT de grenOS est un ensemble de fichiers statiques dans la
+pré-version GitHub **`depot-apt`** du dépôt `Grenofar/grenOS` (le site, qui lit
+les Releases pour proposer l'ISO, ignore les pré-versions). C'est un dépôt
+**plat** — les fichiers d'une Release n'ont pas de dossiers — : à la racine,
+les `.deb`, `Packages`, `Packages.gz`, `Release`, `InRelease`, `Release.gpg`,
+`nouveautes.json` et la clé publique `grenos-apt.gpg`. La source s'écrit donc
+avec `./` :
+
+```
+deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] https://github.com/Grenofar/grenOS/releases/download/depot-apt ./
+```
+
+Il est signé par une clé OpenPGP gardée dans le secret GitHub
+**`APT_SIGNING_KEY`**. Seule `main` publie (`linux.yml` › « Publier le depot
+APT ») : les paquets d'abord, l'index ensuite, puis les trois dernières
+versions restent et les plus vieilles partent (`linux/tools/apt-menage.py`).
 
 L'image embarque la clé publique dans `/usr/share/keyrings/grenos-apt.gpg` et
-la source dans `/etc/apt/sources.list.d/`, avec
+la source dans `/etc/apt/sources.list.d/grenos.list`, avec
 `signed-by=/usr/share/keyrings/grenos-apt.gpg` — **pas** dans
 `trusted.gpg.d`, qui ferait confiance à cette clé pour tous les dépôts.
+
+**Pourquoi GitHub (2 décembre 2026).** Le dépôt vivait dans le bucket public
+Supabase `apt`, et sa clé dans le bucket privé `signing`. Chaque publication y
+ajoutait ses paquets sans jamais retirer les anciens : 545 `.deb`, 2,3 Go pour
+un stockage gratuit de 1 Go. Supabase a bloqué **tout** le stockage (HTTP 402,
+`exceed_storage_size_quota`) : plus de clé pour la CI, plus de dépôt pour les
+machines, plus aucune mise à jour pour personne. Une clé neuve a été faite
+(l'ancienne est enfermée dans le bucket bloqué).
+
+**Les machines installées avant le 2 décembre** lisent encore la source
+Supabase et ne connaissent que l'ancienne clé : elles ne voient rien du dépôt
+GitHub. Une seule commande les y fait passer :
+
+```
+sudo sh -c 'curl -fsSL https://github.com/Grenofar/grenOS/releases/download/depot-apt/grenos-apt.gpg -o /usr/share/keyrings/grenos-apt.gpg && echo "deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] https://github.com/Grenofar/grenOS/releases/download/depot-apt ./" > /etc/apt/sources.list.d/grenos.list && apt-get update'
+```
+
+Quand le blocage Supabase sera levé, une dernière version « passerelle »,
+publiée sur Supabase et signée par l'**ancienne** clé, posera cette source et
+la nouvelle clé sur les machines qui n'ont pas lancé la commande. D'ici là, la
+clé privée du bucket `signing` ne doit pas être supprimée.
 
 Le paquet `grenos-desktop` contient exactement les fichiers de l'image : les
 programmes `grenos-*`, les modules de `/usr/lib/grenos/`, le thème des

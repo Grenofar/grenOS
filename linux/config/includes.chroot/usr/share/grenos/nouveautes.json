@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-02-depot-github",
+      "date": "2026-12-02",
+      "genre": "correctif",
+      "titre": "Les mises à jour arrivent de nouveau",
+      "texte": "Le serveur qui gardait les mises à jour de grenOS était plein et ne répondait plus : plus aucune mise à jour n'arrivait. Elles viennent maintenant de GitHub, et les vieilles versions sont retirées à chaque publication pour que ça ne recommence pas."
+    },
+    {
       "id": "2026-12-02-explorateur-double-clic",
       "date": "2026-12-02",
       "genre": "correctif",
