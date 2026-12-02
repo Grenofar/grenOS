@@ -25,13 +25,20 @@ mettre sur git ? »)
   GitHub sert « /./fichier » (302 vers release-assets).
 - PR #4 (autre session) : depot-menage.yml vide le bucket `apt` toutes les 6 h
   dès que l'API répond (garde l'index et 2 versions, ~17 Mo).
-- [à faire] machines installées avant : la commande unique de
-  docs/specs/linux-bureau.md § 6 (les deux PC de Grenofar). Puis, au déblocage
-  de Supabase, une version « passerelle » publiée sur Supabase avec
-  l'ANCIENNE clé, qui pose la source GitHub et la nouvelle clé. Ne pas effacer
-  `signing/apt-signing.asc` ; la mettre dans un secret dès que l'API répond.
-- [à faire] le catalogue du magasin (publier-catalogue.py) et
-  releases/index.json vivent encore sur Supabase.
+- FAIT, la passerelle (Grenofar : « vide Supabase […] fais un nouveau paquet
+  de mise à jour dans Supabase, comme ça quand j'installerai, ensuite les
+  prochaines mises à jour se feront depuis GitHub ») : le paquet emporte la
+  nouvelle clé, appliquer-systeme rebranche une source Supabase sur GitHub (en
+  tête du script) ; passerelle-supabase.yml (toutes les 6 h) vide le bucket
+  `apt` et y publie les derniers paquets GitHub signés par l'ANCIENNE clé dès
+  que Supabase répond, puis s'arrête (passerelle.json). Clé créée le
+  2 décembre : empreinte 8787C78E300B1EEBE04DA2D481021E48CC85CAC5.
+- FAIT : le catalogue du magasin est publié dans depot-apt (magasin.json) ;
+  grenget, grenplace, pont.py et le site le lisent là.
+- [à voir] la PR #4 (depot-menage.yml, toutes les 6 h) agit aussi sur le
+  bucket `apt` : à ne pas laisser courir en même temps que la passerelle
+  (même groupe de concurrence « supabase-apt », ou la retirer).
+- [à voir] releases/index.json (le noyau Rust) vit encore sur Supabase.
 
 **28 novembre, 9 h–10 h — BeamNG.drive : les shaders Vulkan, et les mises à
 jour qui ne se comptaient plus.** (Grenofar : « énormément de bugs et de

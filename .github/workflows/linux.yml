@@ -190,6 +190,14 @@ jobs:
       # ne retire que les vieux paquets.
       - name: Le menage du depot APT, 7 cas
         run: python3 linux/tools/apt-menage.py --essai
+      # 2 decembre : le depot sous ses deux formes (GitHub plat, Supabase
+      # d'avant) lu par apt, et la passerelle qui fait passer les machines.
+      - name: Le depot APT sous ses deux formes, 8 cas
+        run: |
+          command -v dpkg-scanpackages >/dev/null || sudo apt-get install -y -qq dpkg-dev
+          sh linux/tools/essai-depot-apt.sh
+      - name: La passerelle Supabase vers GitHub, 7 cas
+        run: python3 linux/tools/passerelle-supabase.py --essai
       # 21 novembre, 20 h 29 : un second clic sur « Installer grenOS » a
       # rendu la cle au premier Calamares, qui l a prise pour partition EFI.
       - name: Le lanceur de l installateur, 27 cas
@@ -423,17 +431,26 @@ jobs:
       - name: Aucune application perdue au catalogue
         run: python3 linux/tools/publier-catalogue.py --verifier
 
-      # PUBLIER, en revanche, demande le reseau et la cle de service : son
-      # echec peut ne rien devoir a grenOS. Il reste donc tolere, et seulement
-      # depuis `main` — le magasin des vraies machines n'appartient pas a une
-      # branche.
+      # PUBLIER, en revanche, demande le reseau : son echec peut ne rien devoir
+      # a grenOS. Il reste donc tolere, et seulement depuis `main` — le magasin
+      # des vraies machines n'appartient pas a une branche. Depuis le 2
+      # decembre, a cote du depot APT, dans la pre-version GitHub `depot-apt`
+      # (le bucket Supabase `catalogue` a ete bloque avec tout le stockage).
       - name: Publier le catalogue du magasin
         if: github.ref == 'refs/heads/main'
         continue-on-error: true
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: python3 linux/tools/publier-catalogue.py
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python3 linux/tools/publier-catalogue.py --sortie magasin.json
+          gh release view depot-apt >/dev/null 2>&1 \
+            || gh release create depot-apt --prerelease --title "Depot APT de grenOS" \
+                 --notes "Le depot des mises a jour de grenOS et le catalogue du magasin. Ne pas supprimer : les machines le lisent."
+          gh release upload depot-apt magasin.json --clobber
+          # Une publication qu'on ne relit pas n'est pas une publication.
+          curl -fsSL "https://github.com/${GH_REPO}/releases/download/depot-apt/magasin.json" \
+            | python3 -c 'import json,sys; print("relu en ligne :", len(json.load(sys.stdin)["applications"]), "applications")'
 
       # Fabriquer, oui, depuis n'importe quelle branche : l'image en a besoin.
       # **Publier**, non — voir l'etape suivante.

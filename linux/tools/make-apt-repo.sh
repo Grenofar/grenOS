@@ -13,6 +13,11 @@
 #
 #   deb [signed-by=…] https://github.com/Grenofar/grenOS/releases/download/depot-apt ./
 #
+# APT_ARBORESCENCE=1 fabrique l'ANCIENNE forme (dists/stable/main/…,
+# pool/main/g/grenos-desktop/…) : c'est celle que lisent les machines
+# installées avant le 2 décembre, et la passerelle (passerelle-supabase.py)
+# la publie une dernière fois sur Supabase.
+#
 # Signé quand $APT_SECRET_KEY nomme un fichier de clé privée OpenPGP : apt
 # refuse par défaut un dépôt qui n'est pas signé, et il a raison.
 
@@ -21,9 +26,19 @@ set -eu
 OUT="$1"
 shift
 
-mkdir -p "$OUT"
+if [ "${APT_ARBORESCENCE:-0}" = 1 ]; then
+    PAQUETS=pool/main/g/grenos-desktop
+    INDEX=dists/stable/main/binary-amd64
+    RACINE_RELEASE=dists/stable
+else
+    PAQUETS=.
+    INDEX=.
+    RACINE_RELEASE=.
+fi
+
+mkdir -p "$OUT/$PAQUETS" "$OUT/$INDEX"
 for deb in "$@"; do
-    cp "$deb" "$OUT/"
+    cp "$deb" "$OUT/$PAQUETS/"
 done
 
 # Les nouveautés, à la racine du dépôt (28 novembre) : grenos-maj-nouveautes
@@ -34,9 +49,14 @@ python3 -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); a
 cp "$NOUVEAUTES" "$OUT/nouveautes.json"
 
 cd "$OUT"
-# « Filename: ./grenos-desktop_….deb » : relatif à la racine du dépôt.
-dpkg-scanpackages --multiversion . > Packages
-gzip -9kf Packages
+# « Filename: ./grenos-desktop_….deb » (plat) ou « pool/… » (arborescence) :
+# relatif à la racine du dépôt.
+if [ "$PAQUETS" = . ]; then
+    dpkg-scanpackages --multiversion . > Packages
+else
+    dpkg-scanpackages --multiversion pool > "$INDEX/Packages"
+fi
+gzip -9kf "$INDEX/Packages"
 
 # Le fichier Release décrit le dépôt et porte les empreintes des index : c'est
 # lui qui est signé, et c'est de lui que tout le reste tient. Un dépôt plat n'a
@@ -47,18 +67,22 @@ gzip -9kf Packages
     echo "Suite: stable"
     echo "Codename: stable"
     echo "Architectures: amd64 all"
+    [ "$PAQUETS" = . ] || echo "Components: main"
     echo "Description: Les paquets de grenOS, par-dessus Debian"
     echo "Date: $(date -Ru)"
-} > Release
+} > "$RACINE_RELEASE/Release"
 
 for hash in MD5Sum:md5sum SHA256:sha256sum; do
     field=${hash%%:*}
     tool=${hash##*:}
-    echo "$field:" >> Release
-    for file in Packages Packages.gz; do
+    echo "$field:" >> "$RACINE_RELEASE/Release"
+    for file in "$INDEX/Packages" "$INDEX/Packages.gz"; do
         sum=$($tool "$file" | cut -d' ' -f1)
         size=$(stat -c %s "$file")
-        printf ' %s %16s %s\n' "$sum" "$size" "$file" >> Release
+        # Le chemin, relatif au fichier Release.
+        relatif=${file#"$RACINE_RELEASE"/}
+        relatif=${relatif#./}
+        printf ' %s %16s %s\n' "$sum" "$size" "$relatif" >> "$RACINE_RELEASE/Release"
     done
 done
 
@@ -66,8 +90,8 @@ if [ -n "${APT_SECRET_KEY:-}" ] && [ -f "${APT_SECRET_KEY}" ]; then
     export GNUPGHOME=$(mktemp -d)
     chmod 700 "$GNUPGHOME"
     gpg --batch --quiet --import "$APT_SECRET_KEY"
-    gpg --batch --yes --clearsign -o InRelease Release
-    gpg --batch --yes --detach-sign --armor -o Release.gpg Release
+    gpg --batch --yes --clearsign -o "$RACINE_RELEASE/InRelease" "$RACINE_RELEASE/Release"
+    gpg --batch --yes --detach-sign --armor -o "$RACINE_RELEASE/Release.gpg" "$RACINE_RELEASE/Release"
     gpg --batch --armor --export > grenos-apt.asc
     gpg --batch --export > grenos-apt.gpg
     rm -rf "$GNUPGHOME"
