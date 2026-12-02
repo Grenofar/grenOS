@@ -12,7 +12,15 @@
 # Le bucket n'est pas vide : l'index et les deux dernieres versions restent
 # (17 Mo). Les machines deja installees y cherchent encore leurs mises a jour.
 #
-# Rouge tant que Supabase bloque le projet : c'est voulu, il faut le voir.
+# passerelle-supabase.yml vide aussi le bucket, avant d'y publier la version
+# qui fait passer ces machines sur GitHub. Ce menage-ci reste le filet : si la
+# passerelle ne peut pas se faire (ancienne cle illisible, depot GitHub vide),
+# il libere quand meme la place, sans toucher a la version que l'index annonce.
+#
+# Vert tant que Supabase repond 402, avec un avertissement, comme la
+# passerelle : un echec signale toutes les six heures jusqu'a la fin du
+# blocage n'apprendrait rien de plus. Sans cle, ou si le depot est incoherent,
+# il reste rouge.
 name: depot-menage
 
 on:
@@ -47,4 +55,10 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ESSAI: ${{ inputs.essai && '--essai' || '' }}
-        run: python3 linux/tools/elaguer-depot.py $ESSAI
+        run: |
+          code=0
+          python3 linux/tools/elaguer-depot.py $ESSAI || code=$?
+          if [ "$code" = 3 ]; then
+            exit 0      # 402 : Supabase bloque encore, on reessaie dans six heures
+          fi
+          exit "$code"
