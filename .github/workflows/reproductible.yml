@@ -55,16 +55,14 @@ jobs:
 
       - name: La partie publique de la cle du depot
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
         run: |
           # La même clé que l'image publiée : sans elle, on prouverait la
-          # reproductibilité d'une autre image que celle qu'on livre.
-          [ -n "$SUPABASE_SERVICE_ROLE_KEY" ] || { echo "pas de cle : image sans depot grenOS"; exit 0; }
-          code=$(curl -s -o secret.asc -w '%{http_code}' \
-            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
-            "$SUPABASE_URL/storage/v1/object/signing/apt-signing.asc")
-          [ "$code" = "200" ] || { rm -f secret.asc; echo "cle absente ($code)"; exit 0; }
+          # reproductibilité d'une autre image que celle qu'on livre. Elle vit
+          # dans le secret APT_SIGNING_KEY depuis le 2 décembre (le bucket
+          # Supabase qui la gardait a été bloqué : stockage plein).
+          [ -n "${APT_SIGNING_KEY:-}" ] || { echo "pas de cle : image sans depot grenOS"; exit 0; }
+          printf '%s\n' "$APT_SIGNING_KEY" > secret.asc
           export GNUPGHOME=$(mktemp -d)
           chmod 700 "$GNUPGHOME"
           gpg --batch --quiet --import secret.asc

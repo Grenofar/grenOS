@@ -1,0 +1,49 @@
+# La passerelle Supabase → GitHub (2 decembre).
+#
+# Le depot des mises a jour a quitte Supabase (bloque : 545 vieux paquets,
+# stockage plein) pour la pre-version GitHub `depot-apt`, signee par une cle
+# neuve. Les machines installees avant lisent encore Supabase et ne font
+# confiance qu'a l'ancienne cle. Des que Supabase repond de nouveau, ce flux
+# vide le bucket `apt` de ses vieux paquets et y publie UNE derniere version,
+# signee par l'ancienne cle, qui fait passer ces machines sur GitHub. Ensuite
+# il ne fait plus rien (temoin `passerelle.json`).
+#
+# Tant que Supabase repond 402, il ne fait rien et reste vert : il reessaie
+# toutes les six heures. Voir linux/tools/passerelle-supabase.py.
+name: passerelle-supabase
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      a_blanc:
+        description: "Dire ce qui serait fait, sans rien effacer ni deposer"
+        type: boolean
+        default: false
+
+# Un seul a la fois sur le bucket `apt`.
+concurrency:
+  group: supabase-apt
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  passerelle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Les outils du depot
+        run: command -v dpkg-scanpackages >/dev/null || sudo apt-get install -y -qq dpkg-dev
+      - name: La passerelle
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ "${{ inputs.a_blanc }}" = "true" ]; then
+            python3 linux/tools/passerelle-supabase.py --a-blanc
+          else
+            python3 linux/tools/passerelle-supabase.py
+          fi

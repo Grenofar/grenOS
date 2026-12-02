@@ -67,10 +67,16 @@ verifier(dates == sorted(dates, reverse=True), "la plus récente en premier")
 verifier(all(len(n["titre"]) <= 90 for n in BRUT), "des titres courts (une ligne de notification)")
 
 print("grenos-maj-nouveautes :")
+# Le dépôt « plat » sur GitHub depuis le 2 décembre (« ./ »), et l'ancienne
+# source Supabase des machines installées avant : les deux se lisent.
 LISTE = ("deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] "
-         "https://tpqzhzuoyqpfairatdrw.supabase.co/storage/v1/object/public/apt stable main\n")
-verifier(nv.adresse_depot(LISTE) == "https://tpqzhzuoyqpfairatdrw.supabase.co/storage/v1/object/public/apt",
-         "l'adresse du dépôt dans le vrai grenos.list")
+         "https://github.com/Grenofar/grenOS/releases/download/depot-apt ./\n")
+verifier(nv.adresse_depot(LISTE) == "https://github.com/Grenofar/grenOS/releases/download/depot-apt",
+         "l'adresse du dépôt dans le vrai grenos.list (GitHub, dépôt plat)")
+verifier(nv.adresse_depot("deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] "
+                          "https://tpqzhzuoyqpfairatdrw.supabase.co/storage/v1/object/public/apt stable main\n")
+         == "https://tpqzhzuoyqpfairatdrw.supabase.co/storage/v1/object/public/apt",
+         "l'ancienne source Supabase se lit encore")
 verifier(nv.adresse_depot("# deb https://ancien/ stable main\ndeb https://x/apt/ stable main\n") == "https://x/apt",
          "une ligne commentée ignorée, le « / » final retiré")
 verifier(nv.adresse_depot("") is None and nv.adresse_depot("deb-src https://x stable main") is None,
@@ -103,7 +109,7 @@ with tempfile.TemporaryDirectory() as d:
     def passe(telecharger=en_ligne):
         return nv.passe(sources=sources, installees=installees, sortie=sortie, telecharger=telecharger)
 
-    verifier(passe() == 3 and demandes[-1].endswith("/object/public/apt/nouveautes.json"),
+    verifier(passe() == 3 and demandes[-1] == "https://github.com/Grenofar/grenOS/releases/download/depot-apt/nouveautes.json",
              "le fichier est demandé à la racine du dépôt")
     ecrit = json.load(open(sortie, encoding="utf-8"))
     verifier([n["id"] for n in ecrit["a_venir"]] == ["a", "b", "c"] and ecrit.get("date"),

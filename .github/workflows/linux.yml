@@ -181,6 +181,23 @@ jobs:
       # jamais sur un portable, et toujours 0 (LightDM).
       - name: Verr Num allume tout seul, 7 cas
         run: sh linux/tools/essai-verr-num.sh
+      # 28 novembre : GrenShell, le petit langage du terminal en francais et
+      # en anglais (supprimer seulement ici, Tab), et Alt + le pave numerique.
+      - name: GrenShell et les codes Alt, 86 cas
+        run: python3 linux/tools/essai-grenshell.py
+      # 2 decembre : 545 vieux .deb (2,3 Go) ont fait bloquer le stockage
+      # Supabase. Le depot vit sur GitHub, et le menage apres publication
+      # ne retire que les vieux paquets.
+      - name: Le menage du depot APT, 7 cas
+        run: python3 linux/tools/apt-menage.py --essai
+      # 2 decembre : le depot sous ses deux formes (GitHub plat, Supabase
+      # d'avant) lu par apt, et la passerelle qui fait passer les machines.
+      - name: Le depot APT sous ses deux formes, 8 cas
+        run: |
+          command -v dpkg-scanpackages >/dev/null || sudo apt-get install -y -qq dpkg-dev
+          sh linux/tools/essai-depot-apt.sh
+      - name: La passerelle Supabase vers GitHub, 7 cas
+        run: python3 linux/tools/passerelle-supabase.py --essai
       # 2 decembre : « sitemap.xml » tape par Claude arrivait « site;qp<x »
       # (clavier virtuel XTEST reste americain, vrai clavier francais).
       - name: Claude tape juste sur un clavier AZERTY, 25 cas
@@ -364,43 +381,28 @@ jobs:
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           sh scripts/construire-binaires.sh
 
-      # La clé du dépôt APT de grenOS. Elle est fabriquée une seule fois, par
-      # la CI, et gardée dans le bucket privé `signing` : personne ne la voit
-      # passer, et l'image n'embarque que sa partie publique.
+      # La clé du dépôt APT de grenOS. Elle vit dans le secret GitHub
+      # APT_SIGNING_KEY : personne ne la voit passer, et l'image n'embarque que
+      # sa partie publique.
+      #
+      # Elle vivait dans le bucket privé `signing` de Supabase. Le 2 décembre,
+      # le projet a été bloqué (HTTP 402, stockage plein : 545 vieux paquets) :
+      # la clé est devenue illisible, et cette étape tentait d'en fabriquer une
+      # autre sans pouvoir la garder. Sans secret, on ne fabrique RIEN : une clé
+      # qu'on ne garde pas rendrait le dépôt invérifiable dès la construction
+      # suivante.
       - name: La cle du depot
         id: key
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
         run: |
           set -u
-          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "::warning::Pas de cle de service : le depot APT ne sera ni signe ni publie."
+          if [ -z "${APT_SIGNING_KEY:-}" ]; then
+            echo "::warning::Pas de secret APT_SIGNING_KEY : le depot APT ne sera ni signe ni publie."
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          OBJ="$SUPABASE_URL/storage/v1/object/signing/apt-signing.asc"
-          code=$(curl -s -o secret.asc -w '%{http_code}' \
-            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" "$OBJ")
-          if [ "$code" != "200" ]; then
-            echo "Pas encore de cle : on en fabrique une, une seule fois."
-            rm -f secret.asc
-            export GNUPGHOME=$(mktemp -d)
-            chmod 700 "$GNUPGHOME"
-            gpg --batch --passphrase "" --quick-generate-key \
-                "grenOS packages <grenos@grenos-dev.vercel.app>" rsa4096 sign never
-            gpg --batch --armor --export-secret-keys > secret.asc
-            up=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
-              -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
-              -H "content-type: application/pgp-keys" \
-              -H "x-upsert: true" \
-              --data-binary @secret.asc "$OBJ")
-            echo "depot de la cle privee : HTTP $up"
-            [ "$up" = "200" ] || { echo "::error::La cle n'a pas pu etre gardee : on n'en fabrique pas une autre."; exit 1; }
-            rm -rf "$GNUPGHOME"
-          else
-            echo "cle relue depuis le bucket prive"
-          fi
+          printf '%s\n' "$APT_SIGNING_KEY" > secret.asc
           # La partie publique, celle que l'image embarque.
           export GNUPGHOME=$(mktemp -d)
           chmod 700 "$GNUPGHOME"
@@ -437,17 +439,26 @@ jobs:
       - name: Aucune application perdue au catalogue
         run: python3 linux/tools/publier-catalogue.py --verifier
 
-      # PUBLIER, en revanche, demande le reseau et la cle de service : son
-      # echec peut ne rien devoir a grenOS. Il reste donc tolere, et seulement
-      # depuis `main` — le magasin des vraies machines n'appartient pas a une
-      # branche.
+      # PUBLIER, en revanche, demande le reseau : son echec peut ne rien devoir
+      # a grenOS. Il reste donc tolere, et seulement depuis `main` — le magasin
+      # des vraies machines n'appartient pas a une branche. Depuis le 2
+      # decembre, a cote du depot APT, dans la pre-version GitHub `depot-apt`
+      # (le bucket Supabase `catalogue` a ete bloque avec tout le stockage).
       - name: Publier le catalogue du magasin
         if: github.ref == 'refs/heads/main'
         continue-on-error: true
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: python3 linux/tools/publier-catalogue.py
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python3 linux/tools/publier-catalogue.py --sortie magasin.json
+          gh release view depot-apt >/dev/null 2>&1 \
+            || gh release create depot-apt --prerelease --title "Depot APT de grenOS" \
+                 --notes "Le depot des mises a jour de grenOS et le catalogue du magasin. Ne pas supprimer : les machines le lisent."
+          gh release upload depot-apt magasin.json --clobber
+          # Une publication qu'on ne relit pas n'est pas une publication.
+          curl -fsSL "https://github.com/${GH_REPO}/releases/download/depot-apt/magasin.json" \
+            | python3 -c 'import json,sys; print("relu en ligne :", len(json.load(sys.stdin)["applications"]), "applications")'
 
       # Fabriquer, oui, depuis n'importe quelle branche : l'image en a besoin.
       # **Publier**, non — voir l'etape suivante.
@@ -480,21 +491,58 @@ jobs:
       #
       # Fabriquer depuis une branche est utile — cela prouve que le paquet se
       # construit. Publier ne l'est pas.
-      - name: Publier le depot APT
-        if: steps.key.outputs.ready == 'true' && github.ref == 'refs/heads/main'
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      # LA PREMIERE FOIS (2 decembre). L'image porte la source GitHub, et
+      # live-build fait un `apt update` avec elle en fin de construction : tant
+      # que la pre-version `depot-apt` n'existe pas, il s'arrete sur « does not
+      # have a Release file », et aucune branche ne peut construire d'image
+      # avant la premiere publication de main. Si le depot n'existe PAS DU TOUT,
+      # une branche le cree donc une fois : aucune machine ne le lit encore
+      # (elles lisent Supabase), et main le remplace a sa publication suivante.
+      # Des qu'il existe, seule main y ecrit, comme avant.
+      - name: Le depot GitHub existe-t-il
+        id: depot
+        if: steps.key.outputs.ready == 'true'
         run: |
-          # Un dépôt APT n'est qu'un ensemble de fichiers : on les dépose un à
-          # un dans le bucket public, en écrasant les anciens.
-          find apt -type f | while read -r file; do
-            target="${file#apt/}"
-            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "x-upsert: true" -H "cache-control: max-age=60" --data-binary @"$file" "$SUPABASE_URL/storage/v1/object/apt/$target")
-            echo "$target : HTTP $code"
-            [ "$code" = "200" ] || exit 1
-          done
-          echo "depot publie : $SUPABASE_URL/storage/v1/object/public/apt"
+          code=$(curl -s -o /dev/null -L -w '%{http_code}' \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/depot-apt/InRelease")
+          echo "InRelease : HTTP $code"
+          if [ "$code" = 200 ]; then echo "absent=false" >> "$GITHUB_OUTPUT"; else echo "absent=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Publier le depot APT
+        if: steps.key.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || steps.depot.outputs.absent == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # DEPUIS LE 2 DECEMBRE, SUR GITHUB. Le depot vivait dans un bucket
+          # Supabase de 1 Go ; les paquets s'y empilaient sans jamais partir
+          # (545, 2,3 Go), et Supabase a bloque tout le stockage : aucune
+          # machine ne se mettait plus a jour. Il vit desormais dans la
+          # pre-version `depot-apt` (le site ignore les pre-versions), en depot
+          # « plat » : les fichiers d'une Release n'ont pas de dossiers.
+          TAG=depot-apt
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --title "Depot APT de grenOS" \
+              --notes "Le depot des mises a jour de grenOS. Ne pas supprimer : les machines le lisent. Source : deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] https://github.com/${GH_REPO}/releases/download/${TAG} ./"
+          fi
+          # Les paquets d'abord, les index ensuite : une machine qui lit le
+          # nouvel index trouve deja ses paquets.
+          gh release upload "$TAG" apt/*.deb --clobber
+          gh release upload "$TAG" apt/nouveautes.json apt/grenos-apt.gpg apt/grenos-apt.asc \
+            apt/Packages apt/Packages.gz apt/Release apt/Release.gpg apt/InRelease --clobber
+          # LE MENAGE : on garde les trois dernieres versions (une machine qui
+          # a lu l'index juste avant reste servie), le reste part. Un menage
+          # rate ne defait pas la publication : un avertissement.
+          gh release view "$TAG" --json assets --jq '[.assets[] | {name}]' > assets.json
+          python3 linux/tools/apt-menage.py 3 < assets.json \
+            | python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin)))' > vieux.txt
+          while read -r nom; do
+            [ -n "$nom" ] || continue
+            gh release delete-asset "$TAG" "$nom" -y \
+              || echo "::warning::$nom n'a pas pu etre retire du depot."
+          done < vieux.txt
+          echo "menage du depot : $(grep -c . vieux.txt || true) vieux paquets retires"
+          echo "depot publie : https://github.com/${GH_REPO}/releases/download/${TAG}"
 
       # La mise a jour depuis l'OS est la promesse qui evite de regraver une
       # image a chaque nouveaute. Elle merite donc d'etre exercee, pas
@@ -504,12 +552,20 @@ jobs:
       - name: La mise a jour fonctionne-t-elle
         id: maj
         if: steps.key.outputs.ready == 'true'
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
         run: |
+          # Le depot que CETTE construction vient de fabriquer, lu comme une
+          # machine le lirait : signature, index plat, installation.
           docker run --rm -v "$PWD:/work" -w /work \
-            -e DEBIAN_FRONTEND=noninteractive -e DEPOT="$SUPABASE_URL/storage/v1/object/public/apt" \
+            -e DEBIAN_FRONTEND=noninteractive -e DEPOT="file:/work/apt" \
             debian:trixie sh /work/linux/tools/essai-maj.sh
+          # Sur main, le depot PUBLIE, a son adresse : les redirections de
+          # GitHub vers ses serveurs de fichiers comprises.
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            docker run --rm -v "$PWD:/work" -w /work \
+              -e DEBIAN_FRONTEND=noninteractive \
+              -e DEPOT="https://github.com/${GITHUB_REPOSITORY}/releases/download/depot-apt" \
+              debian:trixie sh /work/linux/tools/essai-maj.sh
+          fi
 
       # live-build monte des systèmes de fichiers et fait un debootstrap : cela
       # se passe dans un conteneur Debian privilégié, jamais sur le runner.
@@ -1073,8 +1129,12 @@ jobs:
 
       # Le verdict, pour que le Maitre et les taches sachent ou en est une
       # branche : linux.yml juge l'image comme verify.yml juge le noyau.
+      # Le tableau de bord vit dans Supabase : son silence ne dit rien de
+      # grenOS. Le 2 decembre, le projet bloque (HTTP 402, stockage plein)
+      # faisait rougir toute la construction a cette seule etape.
       - name: Rapporter le verdict
         if: always() && github.ref != 'refs/heads/main'
+        continue-on-error: true
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
