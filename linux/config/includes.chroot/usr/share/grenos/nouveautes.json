@@ -6,7 +6,7 @@
       "date": "2026-12-02",
       "genre": "correctif",
       "titre": "Les mises à jour ne s'arrêtent plus parce que le serveur est plein",
-      "texte": "Le serveur des mises à jour gardait chaque ancienne version de grenOS, presque trois cents. Plein, il a fini par ne plus répondre, et la recherche de mises à jour échouait. Il ne garde plus que les deux dernières versions, et fait ce ménage tout seul."
+      "texte": "Le serveur des mises à jour gardait chaque ancienne version de grenOS, presque trois cents. Plein, il a fini par ne plus répondre, et la recherche de mises à jour échouait. Il ne garde plus que les dernières versions, et fait ce ménage tout seul."
     },
     {
       "id": "2026-12-02-claude-clavier-azerty",
