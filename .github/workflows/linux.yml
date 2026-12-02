@@ -185,6 +185,10 @@ jobs:
       # en anglais (supprimer seulement ici, Tab), et Alt + le pave numerique.
       - name: GrenShell et les codes Alt, 86 cas
         run: python3 linux/tools/essai-grenshell.py
+      # 2 decembre : 545 vieux .deb (2,3 Go) ont fait bloquer le stockage
+      # Supabase. Le menage apres publication ne retire que les vieux.
+      - name: Le menage du depot APT, 6 cas
+        run: python3 linux/tools/apt-menage.py --essai
       # 21 novembre, 20 h 29 : un second clic sur « Installer grenOS » a
       # rendu la cle au premier Calamares, qui l a prise pour partition EFI.
       - name: Le lanceur de l installateur, 27 cas
@@ -491,6 +495,27 @@ jobs:
             [ "$code" = "200" ] || exit 1
           done
           echo "depot publie : $SUPABASE_URL/storage/v1/object/public/apt"
+          # LE MENAGE (2 decembre) : les anciens .deb n'etaient jamais retires
+          # du bucket. 545 paquets, 2,3 Go pour un stockage de 1 Go : Supabase
+          # a bloque tout le stockage (HTTP 402), et plus personne n'avait de
+          # mise a jour. On garde les trois dernieres versions, on retire le
+          # reste par l'API Storage (jamais en SQL : fichiers orphelins).
+          # Un menage rate ne defait pas la publication : un avertissement.
+          liste=$(curl -s -X POST -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "content-type: application/json" \
+            -d '{"prefix":"pool/main/g/grenos-desktop/","limit":10000,"offset":0}' \
+            "$SUPABASE_URL/storage/v1/object/list/apt")
+          vieux=$(printf '%s' "$liste" | python3 linux/tools/apt-menage.py 3)
+          n=$(printf '%s' "$vieux" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')
+          if [ "$n" -gt 0 ]; then
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+              -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "content-type: application/json" \
+              -d "{\"prefixes\": $vieux}" "$SUPABASE_URL/storage/v1/object/apt")
+            echo "menage du depot : $n vieux paquets retires, HTTP $code"
+            [ "$code" = "200" ] || echo "::warning::Le menage du depot APT a echoue (HTTP $code) : les vieux paquets restent."
+          else
+            echo "menage du depot : rien a retirer"
+          fi
 
       # La mise a jour depuis l'OS est la promesse qui evite de regraver une
       # image a chaque nouveaute. Elle merite donc d'etre exercee, pas
