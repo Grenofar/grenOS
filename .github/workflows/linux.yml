@@ -185,6 +185,10 @@ jobs:
       # (clavier virtuel XTEST reste americain, vrai clavier francais).
       - name: Claude tape juste sur un clavier AZERTY, 25 cas
         run: python3 linux/tools/essai-mcp-clavier.py
+      # 2 decembre : 2,3 Go d anciens paquets dans le bucket apt, projet
+      # Supabase bloque (402). Ce qui part, ce qui reste, et les refus.
+      - name: Le menage du depot APT ne casse jamais le depot, 22 cas
+        run: python3 linux/tools/essai-elaguer-depot.py
       # 21 novembre, 20 h 29 : un second clic sur « Installer grenOS » a
       # rendu la cle au premier Calamares, qui l a prise pour partition EFI.
       - name: Le lanceur de l installateur, 27 cas
@@ -491,6 +495,21 @@ jobs:
             [ "$code" = "200" ] || exit 1
           done
           echo "depot publie : $SUPABASE_URL/storage/v1/object/public/apt"
+
+      # 2 DECEMBRE, LE PROJET SUPABASE BLOQUE. L etape du dessus deposait les
+      # paquets neufs a cote des anciens et n en effacait aucun : 286 versions,
+      # 2,3 Go pour un stockage gratuit de 1 Go, et Supabase a repondu 402 a
+      # tout, depot compris. On garde ce que l index annonce et la version
+      # d avant (une machine qui vient de lire l ancien index la telecharge
+      # encore) ; le reste part. Tolere comme le catalogue : son echec ne doit
+      # rien a grenOS, et depot-menage.yml le refait toutes les six heures.
+      - name: Menage du depot APT
+        if: steps.key.outputs.ready == 'true' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 linux/tools/elaguer-depot.py --packages apt/dists/stable/main/binary-amd64/Packages
 
       # La mise a jour depuis l'OS est la promesse qui evite de regraver une
       # image a chaque nouveaute. Elle merite donc d'etre exercee, pas

@@ -1,0 +1,45 @@
+# Le menage du depot APT, toutes les six heures et a la demande (2 decembre).
+#
+# Le 2 decembre, Supabase a bloque le projet : le bucket `apt` gardait chaque
+# version de grenOS jamais publiee (286 versions, 2,3 Go) pour un stockage
+# gratuit de 1 Go, et toutes les adresses repondaient 402 — plus aucune mise a
+# jour possible. linux.yml fait desormais le menage apres chaque publication ;
+# ce flux-ci le refait toutes les six heures, pour deux raisons :
+#
+#   - un blocage ne se leve qu'au debut du cycle de facturation suivant. Ce
+#     jour-la, il faut effacer AVANT que le quota soit de nouveau depasse, et
+#     sans attendre qu'une construction passe sur `main` ;
+#   - si une publication rate son menage (reseau, 402), le suivant le refait.
+#
+# Rouge tant que Supabase bloque le projet : c'est voulu, il faut le voir.
+name: depot-menage
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      essai:
+        description: "Dire ce qui serait efface, sans rien effacer"
+        type: boolean
+        default: false
+
+concurrency:
+  group: depot-menage
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  menage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Effacer les paquets qu aucun index n annonce
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ESSAI: ${{ inputs.essai && '--essai' || '' }}
+        run: python3 linux/tools/elaguer-depot.py $ESSAI
