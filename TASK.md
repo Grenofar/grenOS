@@ -6,6 +6,33 @@
 
 ## 00000000. EN COURS — 26 novembre soir : temprep, et le pilote de la GT 1030
 
+**2 décembre — Supabase bloqué : le dépôt APT passe sur GitHub.**
+(Grenofar : « fais qu'il y a les dernières maj, les paquets tu peux pas les
+mettre sur git ? »)
+- CAUSE, mesurée en SQL : le bucket `apt` portait 545 `.deb` (2 305 Mo) pour
+  1 Go gratuit ; chaque publication ajoutait ses paquets sans retirer les
+  anciens. Supabase a bloqué TOUT le stockage (HTTP 402,
+  exceed_storage_size_quota) : clé de signature illisible pour la CI, dépôt
+  APT, nouveautes.json, catalogue et releases/index.json muets. La base SQL
+  répond encore ; effacer en SQL est interdit (protect_objects_delete) et ne
+  libérerait rien (fichiers orphelins) ; l'API refuse tout. Le blocage se lève
+  au prochain cycle de facturation ou en passant à Pro.
+- FAIT (PR #3) : dépôt « plat » dans la pré-version GitHub `depot-apt`
+  (make-apt-repo.sh), clé dans le secret `APT_SIGNING_KEY` (nouvelle clé),
+  publication + ménage des vieilles versions (apt-menage.py, 7 cas), essai de
+  mise à jour sur le dépôt de la construction (file:) puis, sur main, sur
+  l'adresse GitHub. Vérifié ici : apt lit un dépôt plat signé et télécharge ;
+  GitHub sert « /./fichier » (302 vers release-assets).
+- PR #4 (autre session) : depot-menage.yml vide le bucket `apt` toutes les 6 h
+  dès que l'API répond (garde l'index et 2 versions, ~17 Mo).
+- [à faire] machines installées avant : la commande unique de
+  docs/specs/linux-bureau.md § 6 (les deux PC de Grenofar). Puis, au déblocage
+  de Supabase, une version « passerelle » publiée sur Supabase avec
+  l'ANCIENNE clé, qui pose la source GitHub et la nouvelle clé. Ne pas effacer
+  `signing/apt-signing.asc` ; la mettre dans un secret dès que l'API répond.
+- [à faire] le catalogue du magasin (publier-catalogue.py) et
+  releases/index.json vivent encore sur Supabase.
+
 **28 novembre, 9 h–10 h — BeamNG.drive : les shaders Vulkan, et les mises à
 jour qui ne se comptaient plus.** (Grenofar : « énormément de bugs et de
 freeze, je sais même pas si ça installe vraiment ».)

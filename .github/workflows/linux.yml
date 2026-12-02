@@ -186,8 +186,9 @@ jobs:
       - name: GrenShell et les codes Alt, 86 cas
         run: python3 linux/tools/essai-grenshell.py
       # 2 decembre : 545 vieux .deb (2,3 Go) ont fait bloquer le stockage
-      # Supabase. Le menage apres publication ne retire que les vieux.
-      - name: Le menage du depot APT, 6 cas
+      # Supabase. Le depot vit sur GitHub, et le menage apres publication
+      # ne retire que les vieux paquets.
+      - name: Le menage du depot APT, 7 cas
         run: python3 linux/tools/apt-menage.py --essai
       # 21 novembre, 20 h 29 : un second clic sur « Installer grenOS » a
       # rendu la cle au premier Calamares, qui l a prise pour partition EFI.
@@ -364,43 +365,28 @@ jobs:
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           sh scripts/construire-binaires.sh
 
-      # La clé du dépôt APT de grenOS. Elle est fabriquée une seule fois, par
-      # la CI, et gardée dans le bucket privé `signing` : personne ne la voit
-      # passer, et l'image n'embarque que sa partie publique.
+      # La clé du dépôt APT de grenOS. Elle vit dans le secret GitHub
+      # APT_SIGNING_KEY : personne ne la voit passer, et l'image n'embarque que
+      # sa partie publique.
+      #
+      # Elle vivait dans le bucket privé `signing` de Supabase. Le 2 décembre,
+      # le projet a été bloqué (HTTP 402, stockage plein : 545 vieux paquets) :
+      # la clé est devenue illisible, et cette étape tentait d'en fabriquer une
+      # autre sans pouvoir la garder. Sans secret, on ne fabrique RIEN : une clé
+      # qu'on ne garde pas rendrait le dépôt invérifiable dès la construction
+      # suivante.
       - name: La cle du depot
         id: key
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
         run: |
           set -u
-          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "::warning::Pas de cle de service : le depot APT ne sera ni signe ni publie."
+          if [ -z "${APT_SIGNING_KEY:-}" ]; then
+            echo "::warning::Pas de secret APT_SIGNING_KEY : le depot APT ne sera ni signe ni publie."
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          OBJ="$SUPABASE_URL/storage/v1/object/signing/apt-signing.asc"
-          code=$(curl -s -o secret.asc -w '%{http_code}' \
-            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" "$OBJ")
-          if [ "$code" != "200" ]; then
-            echo "Pas encore de cle : on en fabrique une, une seule fois."
-            rm -f secret.asc
-            export GNUPGHOME=$(mktemp -d)
-            chmod 700 "$GNUPGHOME"
-            gpg --batch --passphrase "" --quick-generate-key \
-                "grenOS packages <grenos@grenos-dev.vercel.app>" rsa4096 sign never
-            gpg --batch --armor --export-secret-keys > secret.asc
-            up=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
-              -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
-              -H "content-type: application/pgp-keys" \
-              -H "x-upsert: true" \
-              --data-binary @secret.asc "$OBJ")
-            echo "depot de la cle privee : HTTP $up"
-            [ "$up" = "200" ] || { echo "::error::La cle n'a pas pu etre gardee : on n'en fabrique pas une autre."; exit 1; }
-            rm -rf "$GNUPGHOME"
-          else
-            echo "cle relue depuis le bucket prive"
-          fi
+          printf '%s\n' "$APT_SIGNING_KEY" > secret.asc
           # La partie publique, celle que l'image embarque.
           export GNUPGHOME=$(mktemp -d)
           chmod 700 "$GNUPGHOME"
@@ -483,39 +469,38 @@ jobs:
       - name: Publier le depot APT
         if: steps.key.outputs.ready == 'true' && github.ref == 'refs/heads/main'
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          # Un dépôt APT n'est qu'un ensemble de fichiers : on les dépose un à
-          # un dans le bucket public, en écrasant les anciens.
-          find apt -type f | while read -r file; do
-            target="${file#apt/}"
-            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "x-upsert: true" -H "cache-control: max-age=60" --data-binary @"$file" "$SUPABASE_URL/storage/v1/object/apt/$target")
-            echo "$target : HTTP $code"
-            [ "$code" = "200" ] || exit 1
-          done
-          echo "depot publie : $SUPABASE_URL/storage/v1/object/public/apt"
-          # LE MENAGE (2 decembre) : les anciens .deb n'etaient jamais retires
-          # du bucket. 545 paquets, 2,3 Go pour un stockage de 1 Go : Supabase
-          # a bloque tout le stockage (HTTP 402), et plus personne n'avait de
-          # mise a jour. On garde les trois dernieres versions, on retire le
-          # reste par l'API Storage (jamais en SQL : fichiers orphelins).
-          # Un menage rate ne defait pas la publication : un avertissement.
-          liste=$(curl -s -X POST -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
-            -H "content-type: application/json" \
-            -d '{"prefix":"pool/main/g/grenos-desktop/","limit":10000,"offset":0}' \
-            "$SUPABASE_URL/storage/v1/object/list/apt")
-          vieux=$(printf '%s' "$liste" | python3 linux/tools/apt-menage.py 3)
-          n=$(printf '%s' "$vieux" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')
-          if [ "$n" -gt 0 ]; then
-            code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
-              -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "content-type: application/json" \
-              -d "{\"prefixes\": $vieux}" "$SUPABASE_URL/storage/v1/object/apt")
-            echo "menage du depot : $n vieux paquets retires, HTTP $code"
-            [ "$code" = "200" ] || echo "::warning::Le menage du depot APT a echoue (HTTP $code) : les vieux paquets restent."
-          else
-            echo "menage du depot : rien a retirer"
+          # DEPUIS LE 2 DECEMBRE, SUR GITHUB. Le depot vivait dans un bucket
+          # Supabase de 1 Go ; les paquets s'y empilaient sans jamais partir
+          # (545, 2,3 Go), et Supabase a bloque tout le stockage : aucune
+          # machine ne se mettait plus a jour. Il vit desormais dans la
+          # pre-version `depot-apt` (le site ignore les pre-versions), en depot
+          # « plat » : les fichiers d'une Release n'ont pas de dossiers.
+          TAG=depot-apt
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --title "Depot APT de grenOS" \
+              --notes "Le depot des mises a jour de grenOS. Ne pas supprimer : les machines le lisent. Source : deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] https://github.com/${GH_REPO}/releases/download/${TAG} ./"
           fi
+          # Les paquets d'abord, les index ensuite : une machine qui lit le
+          # nouvel index trouve deja ses paquets.
+          gh release upload "$TAG" apt/*.deb --clobber
+          gh release upload "$TAG" apt/nouveautes.json apt/grenos-apt.gpg apt/grenos-apt.asc \
+            apt/Packages apt/Packages.gz apt/Release apt/Release.gpg apt/InRelease --clobber
+          # LE MENAGE : on garde les trois dernieres versions (une machine qui
+          # a lu l'index juste avant reste servie), le reste part. Un menage
+          # rate ne defait pas la publication : un avertissement.
+          gh release view "$TAG" --json assets --jq '[.assets[] | {name}]' > assets.json
+          python3 linux/tools/apt-menage.py 3 < assets.json \
+            | python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin)))' > vieux.txt
+          while read -r nom; do
+            [ -n "$nom" ] || continue
+            gh release delete-asset "$TAG" "$nom" -y \
+              || echo "::warning::$nom n'a pas pu etre retire du depot."
+          done < vieux.txt
+          echo "menage du depot : $(grep -c . vieux.txt || true) vieux paquets retires"
+          echo "depot publie : https://github.com/${GH_REPO}/releases/download/${TAG}"
 
       # La mise a jour depuis l'OS est la promesse qui evite de regraver une
       # image a chaque nouveaute. Elle merite donc d'etre exercee, pas
@@ -525,12 +510,20 @@ jobs:
       - name: La mise a jour fonctionne-t-elle
         id: maj
         if: steps.key.outputs.ready == 'true'
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
         run: |
+          # Le depot que CETTE construction vient de fabriquer, lu comme une
+          # machine le lirait : signature, index plat, installation.
           docker run --rm -v "$PWD:/work" -w /work \
-            -e DEBIAN_FRONTEND=noninteractive -e DEPOT="$SUPABASE_URL/storage/v1/object/public/apt" \
+            -e DEBIAN_FRONTEND=noninteractive -e DEPOT="file:/work/apt" \
             debian:trixie sh /work/linux/tools/essai-maj.sh
+          # Sur main, le depot PUBLIE, a son adresse : les redirections de
+          # GitHub vers ses serveurs de fichiers comprises.
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            docker run --rm -v "$PWD:/work" -w /work \
+              -e DEBIAN_FRONTEND=noninteractive \
+              -e DEPOT="https://github.com/${GITHUB_REPOSITORY}/releases/download/depot-apt" \
+              debian:trixie sh /work/linux/tools/essai-maj.sh
+          fi
 
       # live-build monte des systèmes de fichiers et fait un debootstrap : cela
       # se passe dans un conteneur Debian privilégié, jamais sur le runner.
@@ -1094,8 +1087,12 @@ jobs:
 
       # Le verdict, pour que le Maitre et les taches sachent ou en est une
       # branche : linux.yml juge l'image comme verify.yml juge le noyau.
+      # Le tableau de bord vit dans Supabase : son silence ne dit rien de
+      # grenOS. Le 2 decembre, le projet bloque (HTTP 402, stockage plein)
+      # faisait rougir toute la construction a cette seule etape.
       - name: Rapporter le verdict
         if: always() && github.ref != 'refs/heads/main'
+        continue-on-error: true
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

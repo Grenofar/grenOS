@@ -84,7 +84,10 @@ convert -size 900x260 xc:none -define png:exclude-chunks=date,time \
     -fill '#e6ebf5' -gravity center -annotate +0+0 'grenOS' \
     PNG32:config/includes.chroot/usr/share/grenos/logo.png
 
-# Le dépôt de mises à jour de grenOS. La source va dans config/archives avec
+# Le dépôt de mises à jour de grenOS — sur GitHub depuis le 2 décembre : il
+# vivait dans un bucket Supabase, que 545 vieux paquets ont fait bloquer
+# (HTTP 402). Un dépôt « plat » dans la pré-version `depot-apt`, d'où le
+# « ./ ». La source va dans config/archives avec
 # le suffixe .binary : live-build ne l'ajoute qu'à l'image produite, et jamais
 # aux dépôts qu'il consulte pour construire — sinon l'apt de la construction
 # s'arrête sur un dépôt qui n'existe pas encore.
@@ -95,7 +98,7 @@ if [ -f grenos-apt.gpg ] && [ -f grenos-apt.asc ]; then
         config/includes.chroot/usr/share/keyrings/grenos-apt.gpg
     cp grenos-apt.asc config/archives/grenos.key.binary
     cat > config/archives/grenos.list.binary <<'EOF'
-deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] https://tpqzhzuoyqpfairatdrw.supabase.co/storage/v1/object/public/apt stable main
+deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] https://github.com/Grenofar/grenOS/releases/download/depot-apt ./
 EOF
     echo "depot grenOS ajoute a l'image"
 else

@@ -32,7 +32,10 @@ apt-get install -y -qq ca-certificates curl gnupg >/dev/null
 
 echo "--- notre depot, comme dans l'image ---"
 install -D -m 0644 linux/grenos-apt.gpg /usr/share/keyrings/grenos-apt.gpg
-printf 'deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] %s stable main\n' "$DEPOT" \
+# Un depot « plat » (2 decembre) : celui que la CI vient de fabriquer
+# (file:/work/apt), ou celui publie sur GitHub — « ./ » plutot que
+# « stable main », les fichiers d'une Release GitHub n'ont pas de dossiers.
+printf 'deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] %s ./\n' "$DEPOT" \
     > /etc/apt/sources.list.d/grenos.list
 cat /etc/apt/sources.list.d/grenos.list
 
