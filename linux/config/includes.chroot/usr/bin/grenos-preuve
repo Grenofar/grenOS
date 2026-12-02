@@ -117,9 +117,13 @@ DEBUT_SONDE=$(date +%s 2>/dev/null || echo 0)
 # grenOS a mettre a jour et n'apporte que les correctifs Debian. L'essai en
 # conteneur prouve que le depot marche ; il ne prouve pas que l'image le
 # connait.
+#
+# Deux adresses (2 decembre) : la pre-version GitHub `depot-apt`, celle des
+# images d'aujourd'hui, et l'ancien bucket Supabase `public/apt`, celle des
+# machines installees avant (la passerelle les fait passer sur GitHub).
 depot=""
 for fichier in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
-    if [ -f "$fichier" ] && grep -q 'public/apt' "$fichier" 2>/dev/null; then
+    if [ -f "$fichier" ] && grep -qE 'releases/download/depot-apt|public/apt' "$fichier" 2>/dev/null; then
         depot="$fichier"
         break
     fi
