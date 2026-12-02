@@ -2,6 +2,20 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-11-28-grenshell",
+      "date": "2026-11-28",
+      "genre": "nouveaute",
+      "titre": "GrenShell : des commandes de terminal en français ou en anglais",
+      "texte": "GrenShell, dans le menu ou en tapant grenshell, comprend aller, citer, creer python bonjour, ouvrir, modifier (le code s'ouvre dans VS Code), supprimer (à la Corbeille, seulement dans le dossier où l'on est)… et leurs noms anglais. Tab complète, ou montre comment écrire la commande ; aide les liste toutes. Le terminal habituel ne change pas."
+    },
+    {
+      "id": "2026-11-28-alt-codes",
+      "date": "2026-11-28",
+      "genre": "nouveaute",
+      "titre": "Alt + le pavé numérique, comme sous Windows",
+      "texte": "Alt gauche tenu, un code tapé sur le pavé numérique, Alt lâché : le caractère arrive dans n'importe quelle fenêtre. Alt+123 donne {, Alt+125 donne }, Alt+64 @, Alt+0128 € — les mêmes codes que Windows."
+    },
+    {
       "id": "2026-11-28-son-latence",
       "date": "2026-11-28",
       "genre": "correctif",
