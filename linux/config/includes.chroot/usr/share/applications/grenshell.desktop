@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=GrenShell
+Comment=Le petit langage du terminal grenOS, en français ou en anglais
+Comment[en]=The little grenOS terminal language, in French or in English
+Exec=grenshell --fenetre
+Icon=utilities-terminal
+Terminal=false
+Categories=System;Utility;
+Keywords=terminal;shell;commandes;commands;powershell;console;

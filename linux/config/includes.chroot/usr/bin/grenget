@@ -33,7 +33,7 @@ import sys
 import urllib.error
 import urllib.request
 
-CATALOGUE_EN_LIGNE = "https://tpqzhzuoyqpfairatdrw.supabase.co/storage/v1/object/public/catalogue/magasin.json"
+CATALOGUE_EN_LIGNE = "https://github.com/Grenofar/grenOS/releases/download/depot-apt/magasin.json"
 CATALOGUE_LIVRE = "/usr/share/grenos/catalogue.json"
 CACHE = os.path.expanduser("~/.cache/grenos")
 CATALOGUE_GARDE = os.path.join(CACHE, "catalogue.json")

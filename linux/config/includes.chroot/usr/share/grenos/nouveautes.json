@@ -2,6 +2,34 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-02-depot-github",
+      "date": "2026-12-02",
+      "genre": "correctif",
+      "titre": "Les mises à jour arrivent de nouveau",
+      "texte": "Le serveur qui gardait les mises à jour de grenOS était plein et ne répondait plus : plus aucune mise à jour n'arrivait. Elles viennent maintenant de GitHub, et les vieilles versions sont retirées à chaque publication pour que ça ne recommence pas."
+    },
+    {
+      "id": "2026-12-02-explorateur-double-clic",
+      "date": "2026-12-02",
+      "genre": "correctif",
+      "titre": "Explorateur : le double-clic ouvre les dossiers et les fichiers",
+      "texte": "Dans l'Explorateur de fichiers, un double-clic sur un dossier l'ouvre, et un double-clic sur un fichier l'ouvre avec son application, comme sous Windows. Un simple clic le choisit seulement. Jusqu'ici le double-clic ne faisait rien : il fallait passer par Entrée ou le clic droit."
+    },
+    {
+      "id": "2026-11-28-grenshell",
+      "date": "2026-11-28",
+      "genre": "nouveaute",
+      "titre": "GrenShell : des commandes de terminal en français ou en anglais",
+      "texte": "GrenShell, dans le menu ou en tapant grenshell, comprend aller, citer, creer python bonjour, ouvrir, modifier (le code s'ouvre dans VS Code), supprimer (à la Corbeille, seulement dans le dossier où l'on est)… et leurs noms anglais. Tab complète, ou montre comment écrire la commande ; aide les liste toutes. Le terminal habituel ne change pas."
+    },
+    {
+      "id": "2026-11-28-alt-codes",
+      "date": "2026-11-28",
+      "genre": "nouveaute",
+      "titre": "Alt + le pavé numérique, comme sous Windows",
+      "texte": "Alt gauche tenu, un code tapé sur le pavé numérique, Alt lâché : le caractère arrive dans n'importe quelle fenêtre. Alt+123 donne {, Alt+125 donne }, Alt+64 @, Alt+0128 € — les mêmes codes que Windows."
+    },
+    {
       "id": "2026-11-28-son-latence",
       "date": "2026-11-28",
       "genre": "correctif",

@@ -6,6 +6,40 @@
 
 ## 00000000. EN COURS — 26 novembre soir : temprep, et le pilote de la GT 1030
 
+**2 décembre — Supabase bloqué : le dépôt APT passe sur GitHub.**
+(Grenofar : « fais qu'il y a les dernières maj, les paquets tu peux pas les
+mettre sur git ? »)
+- CAUSE, mesurée en SQL : le bucket `apt` portait 545 `.deb` (2 305 Mo) pour
+  1 Go gratuit ; chaque publication ajoutait ses paquets sans retirer les
+  anciens. Supabase a bloqué TOUT le stockage (HTTP 402,
+  exceed_storage_size_quota) : clé de signature illisible pour la CI, dépôt
+  APT, nouveautes.json, catalogue et releases/index.json muets. La base SQL
+  répond encore ; effacer en SQL est interdit (protect_objects_delete) et ne
+  libérerait rien (fichiers orphelins) ; l'API refuse tout. Le blocage se lève
+  au prochain cycle de facturation ou en passant à Pro.
+- FAIT (PR #3) : dépôt « plat » dans la pré-version GitHub `depot-apt`
+  (make-apt-repo.sh), clé dans le secret `APT_SIGNING_KEY` (nouvelle clé),
+  publication + ménage des vieilles versions (apt-menage.py, 7 cas), essai de
+  mise à jour sur le dépôt de la construction (file:) puis, sur main, sur
+  l'adresse GitHub. Vérifié ici : apt lit un dépôt plat signé et télécharge ;
+  GitHub sert « /./fichier » (302 vers release-assets).
+- PR #4 (autre session) : depot-menage.yml vide le bucket `apt` toutes les 6 h
+  dès que l'API répond (garde l'index et 2 versions, ~17 Mo).
+- FAIT, la passerelle (Grenofar : « vide Supabase […] fais un nouveau paquet
+  de mise à jour dans Supabase, comme ça quand j'installerai, ensuite les
+  prochaines mises à jour se feront depuis GitHub ») : le paquet emporte la
+  nouvelle clé, appliquer-systeme rebranche une source Supabase sur GitHub (en
+  tête du script) ; passerelle-supabase.yml (toutes les 6 h) vide le bucket
+  `apt` et y publie les derniers paquets GitHub signés par l'ANCIENNE clé dès
+  que Supabase répond, puis s'arrête (passerelle.json). Clé créée le
+  2 décembre : empreinte 8787C78E300B1EEBE04DA2D481021E48CC85CAC5.
+- FAIT : le catalogue du magasin est publié dans depot-apt (magasin.json) ;
+  grenget, grenplace, pont.py et le site le lisent là.
+- [à voir] la PR #4 (depot-menage.yml, toutes les 6 h) agit aussi sur le
+  bucket `apt` : à ne pas laisser courir en même temps que la passerelle
+  (même groupe de concurrence « supabase-apt », ou la retirer).
+- [à voir] releases/index.json (le noyau Rust) vit encore sur Supabase.
+
 **28 novembre, 9 h–10 h — BeamNG.drive : les shaders Vulkan, et les mises à
 jour qui ne se comptaient plus.** (Grenofar : « énormément de bugs et de
 freeze, je sais même pas si ça installe vraiment ».)

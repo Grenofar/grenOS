@@ -117,7 +117,7 @@ def hub_diagnostic():
 # le magasin s'ouvre toujours : en ligne, la copie gardée, celle de l'image.
 
 CATALOGUE_EN_LIGNE = (
-    "https://tpqzhzuoyqpfairatdrw.supabase.co/storage/v1/object/public/catalogue/magasin.json"
+    "https://github.com/Grenofar/grenOS/releases/download/depot-apt/magasin.json"
 )
 CATALOGUE_LIVRE = "/usr/share/grenos/catalogue.json"
 
