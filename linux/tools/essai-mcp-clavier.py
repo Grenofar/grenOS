@@ -51,7 +51,15 @@ def verifier(vrai, texte):
 
 
 def carte(nom):
-    return 'xkb_keymap {\n    xkb_symbols "pc+%s+inet(evdev)" {\n    };\n};\n' % nom
+    return ('xkb_keymap {\n'
+            'xkb_keycodes "evdev+aliases(azerty)" {\n};\n'
+            'xkb_types "complete" {\n'
+            '    type "FOUR_LEVEL_X" {\n'
+            '        modifiers= Shift+Control+Alt+LevelThree;\n'
+            '        map[Shift]= Level1;\n'
+            '        map[LevelThree]= Level2;\n'
+            '    };\n};\n'
+            'xkb_symbols "pc+%s+inet(evdev)" {\n};\n};\n' % nom)
 
 
 FAUX_XKBCOMP = r'''#!%(python)s
@@ -72,6 +80,12 @@ if os.environ.get("FAUX_POSE_REFUSEE"):
     sys.stderr.write("Error loading new keyboard description\n")
     sys.exit(1)
 nouvelle = sys.stdin.read()
+if os.environ.get("FAUX_RELU_COMME_X"):
+    # Ce que le vrai X fait (2 décembre) : « + » devient « _ » dans les noms,
+    # et un « map[...]= Level1; » (le niveau par défaut) disparaît.
+    nouvelle = "".join(l.replace("+", "_") if l.strip().startswith("xkb_") and '"' in l else l
+                       for l in nouvelle.splitlines(True)
+                       if not (l.strip().startswith("map[") and l.strip().endswith("= Level1;")))
 if os.environ.get("FAUX_RELU_AUTREMENT"):
     nouvelle += "// relue par X\n"
 open(chemin, "w").write(nouvelle)
@@ -80,7 +94,7 @@ open(chemin, "w").write(nouvelle)
 FAUX_XDOTOOL = r'''#!%(python)s
 # Faux xdotool : ce que fait X avec une frappe XTEST. Les touches sont
 # choisies dans la carte du maître (3) et lues par celle du virtuel (5).
-import os, shutil, sys
+import os, re, shutil, sys
 T = os.environ["ESSAI"]
 a = sys.argv[1:]
 open(os.path.join(T, "journal"), "a").write("xdotool " + " ".join(a) + "\n")
@@ -88,12 +102,15 @@ open(os.path.join(T, "journal"), "a").write("xdotool " + " ".join(a) + "\n")
 BROUILLE = %(brouille)r
 maitre = open(os.path.join(T, "carte-3")).read()
 virtuel = open(os.path.join(T, "carte-5")).read()
-sens = [k for k in BROUILLE if "+%%s+" %% k[0] in maitre and "+%%s+" %% k[1] in virtuel]
+def disposition(carte):     # « fr » dans « pc+fr+inet(evdev) » ou « pc_fr_inet(evdev) »
+    t = re.search(r'xkb_symbols "pc[+_](\w+)[+_]', carte)
+    return t.group(1) if t else None
+choisie, lue = disposition(maitre), disposition(virtuel)
 def lu(c):
-    if maitre == virtuel:
+    if choisie == lue:
         return c
-    if sens:
-        return BROUILLE[sens[0]].get(c, c)
+    if (choisie, lue) in BROUILLE:
+        return BROUILLE[(choisie, lue)].get(c, c)
     return "¿"      # deux autres cartes qui diffèrent : brouillé, sans plus de détail
 if a[0] == "type":
     arrive = "".join(lu(c) for c in a[a.index("--") + 1])
@@ -170,7 +187,7 @@ def poser(claviers=PC, maitre="fr", virtuel="us", autres=None, sans_xkbcomp=Fals
     m.POSE.clear()
     m.ARRET["pose"] = False
     os.environ["PATH"] = os.path.join(T, "bin-sans-xkbcomp" if sans_xkbcomp else "bin")
-    for v in ("FAUX_POSE_REFUSEE", "FAUX_RELU_AUTREMENT"):
+    for v in ("FAUX_POSE_REFUSEE", "FAUX_RELU_AUTREMENT", "FAUX_RELU_COMME_X"):
         os.environ.pop(v, None)
     os.environ.update(env or {})
     m.x_natif = lambda: FauxX(claviers)
@@ -234,6 +251,12 @@ m.outil_taper({"texte": "a"})
 m.outil_taper({"texte": "b"})
 m.outil_taper({"texte": "c"})
 verifier(poses() == ["5"], "une carte relue un peu autrement par X n'est posée qu'une fois (%s)" % poses())
+poser(env={"FAUX_RELU_COMME_X": "1"})
+m.outil_taper({"texte": "a"})
+m.POSE.clear()                  # grenos-mcp relancé : il a tout oublié
+m.outil_taper({"texte": "sitemap.xml"})
+verifier(poses() == ["5"] and lire("arrive").endswith("sitemap.xml"),
+         "« pc_fr_inet » relu par X : même clavier, pas reposé après une relance (%s)" % poses())
 
 print("plusieurs claviers :")
 deux = PC + [(20, "Clavier suisse", False)]
