@@ -148,6 +148,10 @@ Il est signé par une clé OpenPGP gardée dans le secret GitHub
 **`APT_SIGNING_KEY`**. Seule `main` publie (`linux.yml` › « Publier le depot
 APT ») : les paquets d'abord, l'index ensuite, puis les trois dernières
 versions restent et les plus vieilles partent (`linux/tools/apt-menage.py`).
+Une seule exception : si la pré-version n'existe pas du tout, une branche la
+crée — live-build fait un `apt update` avec la source de l'image en fin de
+construction, et s'arrêterait sur un dépôt absent ; aucune machine ne le lit
+encore à ce moment-là, et `main` le remplace à sa publication suivante.
 
 L'image embarque la clé publique dans `/usr/share/keyrings/grenos-apt.gpg` et
 la source dans `/etc/apt/sources.list.d/grenos.list`, avec

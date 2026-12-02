@@ -483,8 +483,25 @@ jobs:
       #
       # Fabriquer depuis une branche est utile — cela prouve que le paquet se
       # construit. Publier ne l'est pas.
+      # LA PREMIERE FOIS (2 decembre). L'image porte la source GitHub, et
+      # live-build fait un `apt update` avec elle en fin de construction : tant
+      # que la pre-version `depot-apt` n'existe pas, il s'arrete sur « does not
+      # have a Release file », et aucune branche ne peut construire d'image
+      # avant la premiere publication de main. Si le depot n'existe PAS DU TOUT,
+      # une branche le cree donc une fois : aucune machine ne le lit encore
+      # (elles lisent Supabase), et main le remplace a sa publication suivante.
+      # Des qu'il existe, seule main y ecrit, comme avant.
+      - name: Le depot GitHub existe-t-il
+        id: depot
+        if: steps.key.outputs.ready == 'true'
+        run: |
+          code=$(curl -s -o /dev/null -L -w '%{http_code}' \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/depot-apt/InRelease")
+          echo "InRelease : HTTP $code"
+          if [ "$code" = 200 ]; then echo "absent=false" >> "$GITHUB_OUTPUT"; else echo "absent=true" >> "$GITHUB_OUTPUT"; fi
+
       - name: Publier le depot APT
-        if: steps.key.outputs.ready == 'true' && github.ref == 'refs/heads/main'
+        if: steps.key.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || steps.depot.outputs.absent == 'true')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
