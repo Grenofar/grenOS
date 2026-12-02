@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""grenos-alt-codes — Alt + les chiffres du pavé numérique, comme sous Windows.
+
+Grenofar, le 28 novembre : « ajoute aussi les trucs Alt + des chiffres sur le
+pavé numérique, comme Windows : Alt+123 accolade ouvrante et 125 fermante ».
+
+On garde Alt (celui de gauche) enfoncé, on tape le code sur le pavé numérique,
+on lâche Alt : le caractère arrive dans la fenêtre active — VS Code, le
+terminal, le navigateur, partout. AltGr reste AltGr : il n'est pas touché.
+
+LES CODES SONT CEUX DE WINDOWS, exactement :
+  - sans zéro devant (Alt+123) : la page de code OEM — 850 en français, 437
+    sinon. De 32 à 126 c'est l'ASCII : 123 = {, 125 = }, 91 = [, 93 = ],
+    64 = @, 92 = \\, 124 = |, 126 = ~ ; puis 130 = é, 135 = ç, 133 = à…
+  - avec un zéro devant (Alt+0128) : Windows-1252 — 0128 = €, 0233 = é ;
+  - au-delà de 255, Windows garde le reste de la division par 256 ;
+  - de 1 à 31, les petits dessins de la page 437 (☺ ♥ ♪…).
+
+COMMENT : X nous confie les touches Alt+pavé (XGrabKey, Verr Num et Verr Maj
+allumés ou non) ; chaque chiffre est gardé, et quand Alt est lâché
+(XQueryPointer) le caractère est tapé par xdotool. Entre deux, une fausse
+touche sans symbole (XTest) passe pendant qu'Alt est tenu : sans elle, VS
+Code, Firefox et tout ce qui est fait avec Electron verraient « Alt appuyé
+puis lâché, rien entre les deux » et ouvriraient leur menu.
+
+Lancé par grenos-session (sous grenos-veilleur) ; `--codes` affiche la table.
+"""
+import ctypes
+import os
+import select
+import subprocess
+import sys
+
+# 1 à 31 et 127 : ce que Windows montre (les dessins de la page 437), pas des
+# caractères de contrôle.
+DESSINS = dict(zip(list(range(1, 32)) + [127], "☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄↕‼¶§▬↨↑↓→←∟↔▲▼⌂"))
+
+
+def page_oem():
+    """850 pour un grenOS en français (comme un Windows français), 437 sinon."""
+    config = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "grenos", "langue")
+    try:
+        with open(config, encoding="utf-8") as f:
+            langue = f.read().strip()
+    except OSError:
+        langue = ""
+    if langue not in ("en", "fr"):
+        langue = "fr" if os.environ.get("LANG", "").startswith("fr") else "en"
+    return "cp850" if langue == "fr" else "cp437"
+
+
+def caractere(chiffres, oem="cp850"):
+    """Le caractère d'un code Alt, ou None s'il n'en donne aucun."""
+    if not chiffres or not chiffres.isdigit():
+        return None
+    octet = int(chiffres) % 256
+    if octet == 0:
+        return None
+    if chiffres.startswith("0"):
+        if octet < 32:
+            return {9: "\t", 10: "\n", 13: "\n"}.get(octet)
+        try:
+            return bytes([octet]).decode("cp1252")
+        except UnicodeDecodeError:  # 0129, 0141, 0143, 0144, 0157 : vides
+            return None
+    if octet in DESSINS:
+        return DESSINS[octet]
+    return bytes([octet]).decode(oem)
+
+
+# ---- X, par ctypes (libX11 et libXtst sont dans l'image : xdotool en dépend) --------
+KeyPress, KeyRelease = 2, 3
+LockMask, Mod1Mask, Mod2Mask = 1 << 1, 1 << 3, 1 << 4
+GrabModeAsync = 1
+XK_KP_0 = 0xFFB0
+
+
+class XKeyEvent(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int),
+                ("display", ctypes.c_void_p), ("window", ctypes.c_ulong), ("root", ctypes.c_ulong),
+                ("subwindow", ctypes.c_ulong), ("time", ctypes.c_ulong), ("x", ctypes.c_int),
+                ("y", ctypes.c_int), ("x_root", ctypes.c_int), ("y_root", ctypes.c_int),
+                ("state", ctypes.c_uint), ("keycode", ctypes.c_uint), ("same_screen", ctypes.c_int)]
+
+
+class XEvent(ctypes.Union):
+    _fields_ = [("type", ctypes.c_int), ("xkey", XKeyEvent), ("pad", ctypes.c_long * 24)]
+
+
+class X:
+    def __init__(self):
+        c = ctypes
+        self.x11 = c.CDLL("libX11.so.6")
+        self.tst = c.CDLL("libXtst.so.6")
+        self.refus = []
+
+        # Une erreur X ne doit pas tuer le programme (le gestionnaire par
+        # défaut de Xlib quitte) ; un BadAccess veut dire qu'une autre
+        # application a déjà pris la touche.
+        def garde(_d, _evenement):
+            self.refus.append(1)
+            return 0
+
+        self._garde = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_void_p)(garde)
+        x = self.x11
+        x.XSetErrorHandler(self._garde)
+        x.XOpenDisplay.restype = c.c_void_p
+        x.XOpenDisplay.argtypes = [c.c_char_p]
+        x.XDefaultRootWindow.restype = c.c_ulong
+        x.XDefaultRootWindow.argtypes = [c.c_void_p]
+        x.XKeysymToKeycode.restype = c.c_ubyte
+        x.XKeysymToKeycode.argtypes = [c.c_void_p, c.c_ulong]
+        x.XGrabKey.argtypes = [c.c_void_p, c.c_int, c.c_uint, c.c_ulong, c.c_int, c.c_int, c.c_int]
+        x.XNextEvent.argtypes = [c.c_void_p, c.POINTER(XEvent)]
+        x.XPending.argtypes = [c.c_void_p]
+        x.XConnectionNumber.argtypes = [c.c_void_p]
+        x.XQueryPointer.argtypes = [c.c_void_p, c.c_ulong] + [c.c_void_p] * 7
+        x.XDisplayKeycodes.argtypes = [c.c_void_p, c.POINTER(c.c_int), c.POINTER(c.c_int)]
+        x.XGetKeyboardMapping.restype = c.POINTER(c.c_ulong)
+        x.XGetKeyboardMapping.argtypes = [c.c_void_p, c.c_ubyte, c.c_int, c.POINTER(c.c_int)]
+        x.XFree.argtypes = [c.c_void_p]
+        x.XFlush.argtypes = [c.c_void_p]
+        x.XSync.argtypes = [c.c_void_p, c.c_int]
+        self.tst.XTestFakeKeyEvent.argtypes = [c.c_void_p, c.c_uint, c.c_int, c.c_ulong]
+        self.d = x.XOpenDisplay(None)
+        if not self.d:
+            raise RuntimeError("pas d'écran X (DISPLAY absent)")
+        self.racine = x.XDefaultRootWindow(self.d)
+        self.fd = x.XConnectionNumber(self.d)
+
+    def prendre_le_pave(self):
+        """Alt + chaque chiffre du pavé, Verr Num et Verr Maj allumés ou non.
+        Rend {code de touche: chiffre}."""
+        carte = {}
+        for chiffre in range(10):
+            touche = self.x11.XKeysymToKeycode(self.d, XK_KP_0 + chiffre)
+            if not touche:
+                continue
+            carte[touche] = str(chiffre)
+            for verrous in (0, LockMask, Mod2Mask, LockMask | Mod2Mask):
+                self.x11.XGrabKey(self.d, touche, Mod1Mask | verrous, self.racine, 0, GrabModeAsync, GrabModeAsync)
+        self.x11.XSync(self.d, 0)
+        return carte
+
+    def alt_tenu(self):
+        c = ctypes
+        r, f = c.c_ulong(), c.c_ulong()
+        rx, ry, fx, fy, masque = c.c_int(), c.c_int(), c.c_int(), c.c_int(), c.c_uint()
+        self.x11.XQueryPointer(self.d, self.racine, c.byref(r), c.byref(f), c.byref(rx), c.byref(ry),
+                               c.byref(fx), c.byref(fy), c.byref(masque))
+        return bool(masque.value & Mod1Mask)
+
+    def touche_libre(self):
+        """Une touche sans aucun symbole : la presser ne fait rien nulle part."""
+        c = ctypes
+        bas, haut, par = c.c_int(), c.c_int(), c.c_int()
+        self.x11.XDisplayKeycodes(self.d, c.byref(bas), c.byref(haut))
+        n = haut.value - bas.value + 1
+        table = self.x11.XGetKeyboardMapping(self.d, bas.value, n, c.byref(par))
+        if not table:
+            return None
+        try:
+            for i in range(n - 1, -1, -1):
+                if all(table[i * par.value + j] == 0 for j in range(par.value)):
+                    return bas.value + i
+        finally:
+            self.x11.XFree(table)
+        return None
+
+    def fausse_touche(self):
+        touche = self.touche_libre()
+        if touche:
+            self.tst.XTestFakeKeyEvent(self.d, touche, 1, 0)
+            self.tst.XTestFakeKeyEvent(self.d, touche, 0, 0)
+            self.x11.XFlush(self.d)
+
+    def evenement(self):
+        ev = XEvent()
+        self.x11.XNextEvent(self.d, ctypes.byref(ev))
+        return ev
+
+    def en_attente(self):
+        return self.x11.XPending(self.d) > 0
+
+
+def taper(caractere_):
+    # --clearmodifiers : si une touche de modification est encore tenue, elle
+    # ne doit pas changer ce qui est tapé (Maj + { ne veut rien dire).
+    subprocess.run(["xdotool", "type", "--clearmodifiers", "--delay", "0", "--", caractere_],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def boucle():
+    x = X()
+    carte = x.prendre_le_pave()
+    if not carte:
+        print("grenos-alt-codes : aucune touche de pavé numérique sur ce clavier", file=sys.stderr)
+        return 1
+    if x.refus:
+        print("grenos-alt-codes : une autre application tient déjà Alt + le pavé numérique", file=sys.stderr)
+    chiffres = ""
+    while True:
+        if chiffres:
+            # Un code commencé : on lit ce qui arrive, et on regarde Alt toutes
+            # les 15 ms. Lâché, le caractère part.
+            while x.en_attente():
+                chiffres = traiter(x, x.evenement(), carte, chiffres)
+            if not x.alt_tenu():
+                lettre = caractere(chiffres, page_oem())
+                chiffres = ""
+                if lettre:
+                    taper(lettre)
+                continue
+            select.select([x.fd], [], [], 0.015)
+        else:
+            chiffres = traiter(x, x.evenement(), carte, chiffres)
+
+
+def traiter(x, ev, carte, chiffres):
+    if ev.type == KeyPress and ev.xkey.keycode in carte:
+        return (chiffres + carte[ev.xkey.keycode])[-10:]
+    if ev.type == KeyRelease and ev.xkey.keycode in carte:
+        # La touche lâchée, X rend le clavier à la fenêtre active : la fausse
+        # touche lui arrive, et « Alt seul » n'ouvre plus son menu.
+        x.fausse_touche()
+    return chiffres
+
+
+def main(argv):
+    if argv and argv[0] == "--codes":
+        oem = page_oem()
+        for n in list(range(32, 127)) + list(range(128, 256)):
+            print(f"Alt+{n:<4} {caractere(str(n), oem)}    Alt+0{n:<4} {caractere('0' + str(n), oem) or ''}")
+        return 0
+    try:
+        return boucle()
+    except (OSError, RuntimeError) as souci:
+        print(f"grenos-alt-codes : {souci}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(0)

@@ -65,11 +65,13 @@ le magasin doit le dire avant de le faire, et refuser proprement sans réseau.
 Nos propres paquets (`grenos-desktop` : thème, fonds d'écran, accueil, outils)
 publiés dans un dépôt APT signé, pour que `grenos-maj` mette à jour **grenOS**
 et pas seulement Debian. Un dépôt APT n'est qu'un ensemble de fichiers
-statiques : `dists/stable/{Release,InRelease}`, `dists/stable/main/binary-amd64/Packages.gz`,
-`pool/main/g/grenos-desktop/*.deb`. Hébergé dans le bucket public Supabase
-`apt`, signé avec une clé OpenPGP dont la partie privée reste dans le bucket
-privé `signing`, comme la clé Ed25519 du noyau. L'ISO embarque la clé publique
-et `/etc/apt/sources.list.d/grenos.list`.
+statiques. Depuis le 2 décembre 2026, un dépôt **plat** (`Packages.gz`,
+`Release`, `InRelease`, les `.deb`, tout à la racine) dans la pré-version
+GitHub `depot-apt`, signé avec une clé OpenPGP gardée dans le secret GitHub
+`APT_SIGNING_KEY`. Il vivait avant dans le bucket public Supabase `apt` (clé
+dans le bucket privé `signing`), jusqu'à ce que 545 vieux paquets fassent
+bloquer tout le stockage — voir `linux-bureau.md` § 6. L'ISO embarque la clé
+publique et `/etc/apt/sources.list.d/grenos.list`.
 
 ### T3 — L'identité visuelle
 Un schéma de couleurs KDE aux couleurs de grenOS (bleu `#2F7DF6`), un thème

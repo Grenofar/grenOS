@@ -55,6 +55,10 @@ mkdir -p "$BUILD/DEBIAN" \
 # machine deja nommee ne coute rien : son service est conditionne a l absence
 # de /etc/grenos/identite, qui existe sur une machine installee.
 for source in "$DEDANS"/usr/bin/*; do
+    # Un dossier n'est pas un programme : un essai qui importe un programme de
+    # usr/bin y laisse un __pycache__ (2 decembre, essai-grenshell.py), et
+    # `install` refusait alors tout le paquet.
+    [ -f "$source" ] || continue
     install -m 0755 "$source" "$BUILD/usr/bin/"
 done
 
@@ -253,6 +257,13 @@ install -m 0644 "$DEDANS/usr/share/grenos/jeux.json" "$BUILD/usr/share/grenos/je
 # Les nouveautés que cette version apporte : la fenêtre Mises à jour les montre
 # après l'installation, et grenos-maj-nouveautes les retire de « ce qui vient ».
 install -m 0644 "$DEDANS/usr/share/grenos/nouveautes.json" "$BUILD/usr/share/grenos/nouveautes.json"
+# La clé publique du dépôt GitHub (2 décembre), exportée du secret
+# APT_SIGNING_KEY par la CI. La version « passerelle » publiée une dernière
+# fois sur Supabase l'emporte : appliquer-systeme la pose et rebranche la
+# source des machines qui lisent encore Supabase.
+if [ -s "$HERE/grenos-apt.gpg" ]; then
+    install -m 0644 "$HERE/grenos-apt.gpg" "$BUILD/usr/share/grenos/grenos-apt.gpg"
+fi
 # grensh : l'invite et les commandes Verbe-Nom du terminal (gren, grenget
 # partent avec usr/bin/*).
 install -d "$BUILD/usr/share/grenos/grensh"
@@ -540,6 +551,10 @@ fournis = set(sys.builtin_module_names) | {
     # recherche du PC en parallele. Tous dans la bibliotheque standard : c est
     # ce qui lui permet de marcher copie seul sur un PC pas encore a jour.
     "ssl", "ipaddress", "secrets", "selectors", "codecs", "concurrent",
+    # grenshell (28 novembre) : la suggestion d une commande mal tapee, les
+    # mots entre guillemets, la taille d un fichier, et le clavier brut de
+    # son editeur de ligne. Tous dans la bibliotheque standard.
+    "difflib", "shlex", "stat", "termios",
 }
 
 modules = {n[:-3] for n in os.listdir(os.path.join(racine, "usr/lib/grenos"))
