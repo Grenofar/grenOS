@@ -204,8 +204,9 @@ code, texte = lancer(cle="")
 verifier(code == 2 and not ETAT["requetes"], "sans clé de service : aucune requête")
 poser(versions=10, bloque=True)
 code, texte = lancer()
-verifier(code == 3 and len(debs()) == 20 and "402" in texte and "Pro" in texte,
-         "projet bloqué (402) : code 3, et le message dit comment en sortir")
+verifier(code == 3 and len(debs()) == 20 and "402" in texte and "Pro" in texte
+         and "::warning::" in texte and "::error::" not in texte,
+         "projet bloqué (402) : code 3, un avertissement qui dit comment en sortir")
 verifier(ETAT["sans_cle"] == 0, "chaque requête porte la clé")
 
 print("dans la CI, l'index qu'on vient de publier :")

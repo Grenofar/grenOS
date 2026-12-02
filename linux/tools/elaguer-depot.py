@@ -156,7 +156,7 @@ def main(arguments=None):
         print("effacé : %d fichier(s), %s libérés ; il reste %s" % (len(cibles), mo(libere), mo(reste)))
         return 0
     except Bloque as souci:
-        print("::error::Supabase a bloqué le projet (HTTP 402, quota dépassé) : rien n'a pu être "
+        print("::warning::Supabase a bloqué le projet (HTTP 402, quota dépassé) : rien n'a pu être "
               "effacé. Le blocage se lève au début du cycle de facturation suivant, ou tout de suite "
               "en passant à l'offre Pro. %s" % souci)
         return 3
