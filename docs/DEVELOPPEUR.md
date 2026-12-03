@@ -97,6 +97,27 @@ Deux règles qui ont chacune coûté du temps :
 - Le **bit d'exécution doit être dans Git** (`git update-index --chmod=+x`),
   sinon `live-build` ignore un hook sans un mot.
 
+## Publier une mise à jour
+
+Rien ne se fabrique à la main : chaque construction de `linux.yml` fait les
+deux paquets (`grenos-desktop`, les fichiers ; `grenos-systeme`, la liste des
+paquets Debian), numérotés à l'heure de la construction, et le dépôt APT
+signé. Seule `main` publie, dans la pré-version GitHub `depot-apt`. Pour
+qu'un changement arrive sur les PC déjà installés :
+
+1. modifier les fichiers sous `linux/config/includes.chroot/` (ou la liste
+   `linux/config/package-lists/grenos.list.chroot`) ;
+2. ajouter une entrée **en tête** de
+   `linux/config/includes.chroot/usr/share/grenos/nouveautes.json`, écrite
+   pour la personne ;
+3. ouvrir une PR : la CI fabrique et essaie le paquet, sans rien publier ;
+4. la fusionner : la CI de `main` publie, et les PC le voient à leur
+   vérification suivante (au plus un jour) ou tout de suite par la fenêtre
+   Mises à jour.
+
+Le chemin complet, du dépôt jusqu'à l'installation au redémarrage :
+`docs/specs/linux-bureau.md`, § 6.
+
 ## Les gardes du dépôt, et ce que chacun refuse vraiment
 
 Tous tournent au début de `linux.yml`, avant toute construction.
