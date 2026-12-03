@@ -9,12 +9,20 @@
 # il ne fait plus rien (temoin `passerelle.json`).
 #
 # Tant que Supabase repond 402, il ne fait rien et reste vert : il reessaie
-# toutes les six heures. Voir linux/tools/passerelle-supabase.py.
+# toutes les heures. Voir linux/tools/passerelle-supabase.py.
+#
+# TOUTES LES HEURES, ET PAS TOUTES LES SIX (3 decembre). Avec « 17 */6 », GitHub
+# ne l'a lance AUCUNE fois en dix-huit heures : sur ce depot, ses horaires
+# partent avec dix heures de retard (le flux hebdomadaire de lundi, prevu a
+# 4 h 17, est parti a 15 h 38), et GitHub abandonne ceux qu'il ne peut pas
+# tenir. Vingt-quatre chances par jour au lieu de quatre, a une minute loin
+# du debut de l'heure, quand GitHub est le plus charge. Un passage ne coute
+# que quelques secondes : tant que Supabase repond 402, il s'arrete aussitot.
 name: passerelle-supabase
 
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "41 * * * *"
   workflow_dispatch:
     inputs:
       a_blanc:

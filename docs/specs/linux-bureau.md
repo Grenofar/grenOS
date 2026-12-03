@@ -265,7 +265,7 @@ GitHub par elles-mêmes. Deux chemins les y font passer.
 publique (`/usr/share/grenos/grenos-apt.gpg`), et `appliquer-systeme` — lancé
 à chaque installation du paquet — pose ensemble cette clé et la source GitHub
 **si la machine lit encore Supabase** (une autre source ne bouge pas).
-`.github/workflows/passerelle-supabase.yml` essaie toutes les six heures : tant
+`.github/workflows/passerelle-supabase.yml` essaie toutes les heures : tant
 que Supabase répond 402 il ne fait rien ; dès qu'il répond, il prend les
 derniers paquets publiés sur GitHub, en fait un dépôt à l'ancienne forme signé
 par l'**ancienne** clé (lue dans le bucket `signing`), **vide le bucket `apt`**
