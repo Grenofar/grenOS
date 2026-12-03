@@ -6,6 +6,30 @@
 
 ## 00000000. EN COURS — 26 novembre soir : temprep, et le pilote de la GT 1030
 
+**3 décembre — Supabase bloqué EN ENTIER ; le site le dit (/actualite).**
+- MESURÉ : avec la vraie clé publique, la base répond 402 elle aussi (une
+  fausse clé reçoit 401 et trompe). Muets : le formulaire /contact du site
+  (migration 0013), le compteur de téléchargements, la passerelle. Le tableau
+  de bord ne liste plus les buckets (« Failed to fetch buckets »).
+- Facturation de l'organisation : du 30 au 30 (30 nov. → 30 déc. 2026). La
+  restriction s'était remise dès le 30 novembre : attendre le 30 décembre ne
+  garantit rien, le stockage pesant toujours 2,3 Go ce jour-là.
+- Grenofar a effacé en SQL les fiches des 545 `.deb` du bucket `apt` (8
+  fichiers, 16 ko restent dans `storage.objects`). D'après Supabase, les
+  fichiers restent stockés, orphelins : si le 402 dure, seul le support (ou
+  Pro) les retire.
+- passerelle-supabase.yml : toutes les heures (41e minute) depuis la PR #7 ;
+  l'horaire de six heures n'avait jamais été lancé par GitHub.
+- SITE (dépôt grenos-web-download) : /actualite (problèmes en rouge,
+  nouveautés en vert, annonces en bleu ; bouton « Actualité » dans
+  l'en-tête ; /actualite.md pour les IA), /tempcorr de nouveau en ligne (la
+  commande de passage, publique), /contact en maintenance (`EN_MAINTENANCE`
+  dans app/contact/page.tsx). Le créateur de clé est en tête du
+  téléchargement, « Recommandé ».
+- QUAND SUPABASE RÉPOND : la passerelle se pose seule dans l'heure ;
+  remettre `EN_MAINTENANCE = false`, retirer les cartes réglées de
+  /actualite, puis /tempcorr une fois les vieux PC passés.
+
 **2 décembre — Supabase bloqué : le dépôt APT passe sur GitHub.**
 (Grenofar : « fais qu'il y a les dernières maj, les paquets tu peux pas les
 mettre sur git ? »)

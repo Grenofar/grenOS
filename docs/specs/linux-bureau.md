@@ -284,9 +284,25 @@ sudo sh -c 'set -e; f=$(mktemp); curl -fsSL https://github.com/Grenofar/grenOS/r
 ```
 
 Le PC principal de Grenofar est passé par cette commande le 2 décembre.
-Pour les autres (le PC à GT 1030 compris), Grenofar a choisi la passerelle le
-3 décembre : ils restent sur leur version tant que Supabase est bloqué, puis
-passent seuls.
+Pour les autres, la passerelle les fera passer seuls dès que Supabase
+répondra ; d'ici là, ils restent sur leur version. La commande est aussi en
+ligne, avec ses explications en anglais et en français, sur
+grenos.vercel.app/tempcorr, que la page grenos.vercel.app/actualite présente
+tant que dure le blocage.
+
+**Le 3 décembre, mesuré.** La restriction ne touche pas que le stockage :
+avec la vraie clé publique, la base répond 402 elle aussi (une fausse clé
+reçoit 401 et laisse croire le contraire). Tout ce qui passe par Supabase
+est donc muet : le formulaire de contact du site (mis en maintenance), le
+compteur de téléchargements, et la passerelle. Le tableau de bord lui-même
+ne liste plus les buckets. La période de facturation de l'organisation va du
+30 au 30, et la restriction s'était remise dès le 30 novembre : attendre le
+30 décembre ne garantit rien. Grenofar a effacé en SQL les fiches des 545
+`.deb` (`set local storage.allow_delete_query = 'true'`) : `storage.objects`
+ne compte plus que 8 fichiers (16 ko) dans `apt`, mais d'après Supabase les
+fichiers eux-mêmes restent stockés, orphelins. Si le 402 dure, seul le
+support de Supabase (ou l'offre Pro) peut les retirer. La passerelle n'a
+alors plus rien à effacer : elle dépose seulement.
 
 La clé privée du bucket `signing` ne doit pas être supprimée avant la
 passerelle : c'est la seule que ces machines acceptent.
