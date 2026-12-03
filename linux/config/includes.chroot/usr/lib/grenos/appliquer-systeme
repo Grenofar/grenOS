@@ -35,6 +35,12 @@ if [ -s "$CLE_GITHUB" ] && grep -qs "supabase.co/storage/v1/object/public/apt" "
     echo "grenos: les mises a jour viennent desormais de GitHub"
 fi
 
+# ---- Qui administre sans mot de passe (3 décembre) --------------------------
+# Le groupe que lit la règle polkit : rempli TOUT DE SUITE, avant le prochain
+# démarrage, sinon une machine sans mot de passe perdrait ses boutons
+# d'administration entre la mise à jour et le redémarrage.
+/usr/lib/grenos/grenos-sans-mdp || true
+
 # ---- Les services -----------------------------------------------------------
 # `daemon-reload` d'abord : sans lui, systemd ne voit pas un service nouveau.
 systemctl daemon-reload >/dev/null 2>&1 || true
@@ -56,7 +62,8 @@ for service in grenos-premier.service grenos-preuve.service grenos-maj-verif.tim
                grenos-windows.service grenos-affichage-firmware.service \
                grenos-rapport-cle.service grenos-affichage-garde.service \
                grenos-revenir-ici.service grenos-demarrage.service \
-               grenos-pilote-refuse.service grenos-flatpak-nvidia.service; do
+               grenos-pilote-refuse.service grenos-flatpak-nvidia.service \
+               grenos-sans-mdp.service; do
     systemctl enable "$service" >/dev/null 2>&1 || true
 done
 

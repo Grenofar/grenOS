@@ -1,0 +1,17 @@
+# Le groupe des comptes sans mot de passe, remis à jour à chaque démarrage
+# (voir /usr/lib/grenos/grenos-sans-mdp) : polkit n'ouvre l'administration
+# sans demande qu'à eux. Avant l'écran de connexion, après live-config (qui
+# retire le mot de passe du compte de la clé).
+[Unit]
+Description=grenOS : qui administre sans mot de passe
+After=local-fs.target live-config.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/grenos/grenos-sans-mdp
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

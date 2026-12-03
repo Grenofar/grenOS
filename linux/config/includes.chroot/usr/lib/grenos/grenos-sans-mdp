@@ -1,0 +1,41 @@
+#!/bin/sh
+# Qui n'a PAS de mot de passe ? Le groupe `grenos-sans-mdp` le dit à polkit
+# (audit de sécurité du 3 décembre 2026).
+#
+# LA FAILLE. La règle 49-grenos-administration.rules donne, sans rien
+# demander, les actions polkit de l'administration — dont
+# `org.freedesktop.systemd1.manage-units`, c'est-à-dire `systemd-run` en root
+# — à TOUT le groupe sudo. Elle existe pour la machine sans mot de passe, où
+# une demande serait insatisfiable. Mais elle restait vraie une fois un mot de
+# passe choisi : sudo le redemandait, polkit non. N'importe quel programme
+# lancé dans la session (un malware, un script douteux) devenait root sans
+# que personne ne tape rien.
+#
+# LE CORRECTIF. polkit ne sait pas lire /etc/shadow ; il sait lire les
+# groupes. Ce programme range dans `grenos-sans-mdp` les comptes du groupe
+# sudo dont le mot de passe est VIDE, et en sort tous les autres. La règle
+# n'ouvre plus que pour ce groupe.
+#
+# Lancé en root : à chaque démarrage (grenos-sans-mdp.service), par
+# grenos-compte quand le mot de passe change, par le premier démarrage, et par
+# appliquer-systeme à chaque mise à jour. Rend toujours 0.
+set -u
+PATH="$PATH:/usr/sbin:/sbin"
+GROUPE=grenos-sans-mdp
+
+getent group "$GROUPE" >/dev/null 2>&1 || groupadd -r "$GROUPE" 2>/dev/null || exit 0
+
+ADMINS=$(getent group sudo | cut -d: -f4 | tr ',' ' ')
+MEMBRES=$(getent group "$GROUPE" | cut -d: -f4 | tr ',' ' ')
+
+for compte in $ADMINS $MEMBRES; do
+    champ=$(getent shadow "$compte" 2>/dev/null | cut -d: -f2)
+    admin=non
+    for a in $ADMINS; do [ "$a" = "$compte" ] && admin=oui; done
+    if [ "$admin" = oui ] && getent shadow "$compte" >/dev/null 2>&1 && [ -z "$champ" ]; then
+        usermod -aG "$GROUPE" "$compte" 2>/dev/null || true
+    else
+        gpasswd -d "$compte" "$GROUPE" >/dev/null 2>&1 || true
+    fi
+done
+exit 0

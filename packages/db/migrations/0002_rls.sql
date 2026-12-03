@@ -30,10 +30,11 @@ alter table operators enable row level security;
 -- inconnu qui se connecte avec Google obtient une session valide et une
 -- interface vide, pas un message d'erreur qui lui confirmerait l'existence
 -- d'un système derrière.
-insert into operators (email, label) values
-  ('operateur@example.invalid', 'Grenofar'),
-  ('operateur@example.invalid', 'sam')
-on conflict (email) do nothing;
+-- Les adresses ne sont PAS écrites ici : ce dépôt est public, et une adresse
+-- opérateur publiée est une adresse qu'on peut tenter d'usurper (audit du
+-- 3 décembre 2026, migration 0012). Elles s'ajoutent à la main, dans l'éditeur
+-- SQL de Supabase :
+--   insert into operators (email, label) values ('<adresse>', '<nom>');
 
 
 -- -----------------------------------------------------------------------------

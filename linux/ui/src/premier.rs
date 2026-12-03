@@ -234,6 +234,8 @@ fn appliquer(login: &str, affiche: &str, clavier: &Clavier) -> String {
         }
     }
     let _ = Command::new("passwd").args(["-d", &login]).output();
+    // Le groupe que polkit lit (audit du 3 décembre 2026).
+    let _ = Command::new("/usr/lib/grenos/grenos-sans-mdp").status();
     login
 }
 

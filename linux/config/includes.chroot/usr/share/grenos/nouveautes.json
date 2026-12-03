@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-03-securite-mot-de-passe",
+      "date": "2026-12-03",
+      "genre": "correctif",
+      "titre": "Ton mot de passe protège vraiment l'administration",
+      "texte": "Si tu as mis un mot de passe, grenOS le demande désormais aussi pour les gestes d'administration (services, disques, installateur), comme il le faisait déjà pour sudo. Avant, un programme lancé dans ta session pouvait s'en passer et prendre la main sur tout le système. Sans mot de passe, rien ne change : tout reste à un clic."
+    },
+    {
       "id": "2026-12-03-pilotes-maj",
       "date": "2026-12-03",
       "genre": "correctif",

@@ -172,6 +172,8 @@ def appliquer(login, affiche, disposition="fr", variante="", fuseau="Europe/Pari
     os.chmod("/etc/sudoers.d/grenos-identite", 0o440)
     subprocess.run(["passwd", "-d", login], check=False,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Le groupe que polkit lit (audit du 3 décembre 2026).
+    subprocess.run(["/usr/lib/grenos/grenos-sans-mdp"], check=False)
 
     # Ce que la personne a choisi, gardé pour les Réglages.
     saut = chr(10)

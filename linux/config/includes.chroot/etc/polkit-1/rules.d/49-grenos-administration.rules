@@ -131,7 +131,15 @@ polkit.addRule(function (action, subject) {
         "org.freedesktop.udisks2.loop-setup",
         "org.freedesktop.udisks2.manage-swapspace"
     ];
-    if (!subject.isInGroup("sudo")) {
+    // SEULEMENT SANS MOT DE PASSE (audit du 3 décembre 2026). Cette règle
+    // existe parce qu'une demande de mot de passe serait insatisfiable sur
+    // une machine qui n'en a pas. Une fois un mot de passe choisi, elle
+    // donnait encore tout ceci sans rien demander — dont systemd-run en
+    // root : n'importe quel programme de la session devenait root. Le groupe
+    // `grenos-sans-mdp` (/usr/lib/grenos/grenos-sans-mdp) ne contient que les
+    // comptes au mot de passe vide ; les autres retombent sur la demande
+    // normale de polkit, comme sudo.
+    if (!subject.isInGroup("sudo") || !subject.isInGroup("grenos-sans-mdp")) {
         return polkit.Result.NOT_HANDLED;
     }
     if (subject.local && subject.active && disques.indexOf(action.id) >= 0) {

@@ -253,7 +253,7 @@
     }
     for (const m of reste.split("/").filter(Boolean)) { courant = `${courant}/${m}`; morceaux.push([m, courant]); }
     // replaceChildren écrit « null » en toutes lettres : la première miette
-    // n'a pas de flèche, elle n'a rien du tout (« null lea », 26 novembre).
+    // n'a pas de flèche, elle n'a rien du tout (« null <compte> », 26 novembre).
     D.fil.replaceChildren(...morceaux.flatMap(([t, c], i) => [
       i ? el("span.fx-fleche", "›") : null,
       el("button.fx-miette", { onclick: (ev) => { ev.stopPropagation(); aller(c); } }, t)]).filter(Boolean));

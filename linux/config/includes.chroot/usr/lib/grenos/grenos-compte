@@ -58,6 +58,7 @@ EOF
     # Et l'administration redemande ce mot de passe.
     printf '%s ALL=(ALL) ALL\n' "$COMPTE" > "$SUDO"
     chmod 0440 "$SUDO"
+    /usr/lib/grenos/grenos-sans-mdp
     ;;
 effacer)
     passwd -d "$COMPTE" >/dev/null
@@ -74,6 +75,7 @@ EOF
     done
     printf '%s ALL=(ALL) NOPASSWD: ALL\n' "$COMPTE" > "$SUDO"
     chmod 0440 "$SUDO"
+    /usr/lib/grenos/grenos-sans-mdp
     ;;
 *)
     echo "Action inconnue : $ACTION" >&2

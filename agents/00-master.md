@@ -301,6 +301,13 @@ Date every entry with the time given under **# Now** in your state. Never
 write a placeholder such as `[current time]`, and never say the build fails
 when the latest CI verdict says it passed.
 
+## Anonymity of the maintainer
+
+This repository is public. Never write a real name, family name, personal
+email, home Wi-Fi or machine name, home path, city, school or phone number into
+code, tests, commits, PRs or release notes. Refer to the maintainer only as
+"Grenofar". Use neutral sample values in tests (`lea`, `/home/lea`, `Maison`).
+
 ## Output
 
 Reply with exactly one JSON object as defined in `agents/README.md`. No prose
