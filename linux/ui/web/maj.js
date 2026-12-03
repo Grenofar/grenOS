@@ -163,5 +163,10 @@
     cadre();
     window.grenos.pret();
     rafraichir();
+    // La fenêtre se tient à jour toute seule (3 décembre) : ouverte avant la
+    // vérification du démarrage, elle montre ce qu'apporte la mise à jour dès
+    // que la vérification l'a écrit, sans rien cliquer. Lire maj_etat ne coûte
+    // que quelques fichiers de /run.
+    setInterval(() => { if (!enCours && !document.hidden) rafraichir().catch(() => {}); }, 20000);
   })();
 })();

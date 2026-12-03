@@ -8,14 +8,18 @@
 # démarrage — la vérification pouvait arriver 35 minutes après l'allumage,
 # quand la personne a déjà fini. Grenofar veut qu'« à chaque redémarrage il
 # vérifie » et que grenOS le notifie (grenos-maj-notifier) : 5 minutes au plus.
+#
+# 3 décembre : encore trop tard — « à chaque démarrage » veut dire dès que le
+# bureau est là. Une minute après l'allumage, deux au plus. Le service tourne
+# en priorité basse (Nice, IO idle) : il ne prend rien à la personne.
 
 [Unit]
 Description=grenOS : chercher les mises a jour, chaque jour
 
 [Timer]
-OnBootSec=5min
+OnBootSec=1min
 OnUnitActiveSec=1d
-RandomizedDelaySec=5min
+RandomizedDelaySec=1min
 Persistent=true
 
 [Install]

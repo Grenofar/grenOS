@@ -51,6 +51,25 @@
 // `modify-device-system` partitionne un disque, et personne ne l'a demandé
 // depuis l'explorateur de fichiers.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// VÉRIFIER LES MISES À JOUR, SANS MOT DE PASSE ET POUR TOUS (3 décembre)
+//
+// Grenofar : « pas besoin de taper de mdp, juste vérifier ». Démarrer
+// grenos-maj-verif.service ne fait que lire les dépôts, compter et préparer
+// ce qu'apporte la mise à jour : rien ne s'installe, et le service ne prend
+// aucun argument. Seul « start » de CETTE unité est ouvert, et seulement à la
+// personne assise devant l'écran (session locale active), mot de passe ou non.
+// ---------------------------------------------------------------------------
+polkit.addRule(function (action, subject) {
+    if (action.id === "org.freedesktop.systemd1.manage-units"
+        && action.lookup("unit") === "grenos-maj-verif.service"
+        && action.lookup("verb") === "start"
+        && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+
 polkit.addRule(function (action, subject) {
     // Chacun de ces prefixes correspond a une action REELLEMENT declaree sur
     // cette image, verifiee dans les paquets :

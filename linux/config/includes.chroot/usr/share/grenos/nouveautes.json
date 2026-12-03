@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-03-maj-verif-demarrage",
+      "date": "2026-12-03",
+      "genre": "nouveaute",
+      "titre": "Les mises à jour vérifiées dès le démarrage, sans mot de passe",
+      "texte": "Une minute après l'allumage, grenOS regarde s'il y a des mises à jour, sans rien installer : le bouton de la barre affiche combien, une notification te prévient, et la fenêtre Mises à jour montre ce qu'elles apportent, même si elle était déjà ouverte. « Vérifier maintenant » ne demande plus de mot de passe."
+    },
+    {
       "id": "2026-12-03-grenshell-liste",
       "date": "2026-12-03",
       "genre": "nouveaute",

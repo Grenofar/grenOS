@@ -123,8 +123,19 @@ pub async fn maj_mode(mode: String) -> Result<(), String> {
     privilegie_lancer(&[REGLAGE, "mode", &mode])
 }
 
+/// « Vérifier maintenant », SANS mot de passe (3 décembre). Grenofar : « pas
+/// besoin de taper de mdp, juste vérifier ». Depuis l'audit du 3 décembre, un
+/// compte avec mot de passe se le voyait demander par pkexec pour un simple
+/// compte des mises à jour. On démarre donc le service de vérification, que la
+/// règle polkit 49-grenos-administration ouvre à la session locale active : il
+/// ne prend aucun argument et n'installe rien. `systemctl start` attend la fin
+/// d'un service « oneshot » : au retour, /run/grenos est à jour.
+/// Le repli (une machine d'avant la règle) reste l'ancien chemin.
 #[tauri::command]
 pub async fn maj_verifier() -> Result<(), String> {
+    if reussit("systemctl", &["--no-ask-password", "start", "grenos-maj-verif.service"]) {
+        return Ok(());
+    }
     privilegie_lancer(&[REGLAGE, "maintenant"])
 }
 
