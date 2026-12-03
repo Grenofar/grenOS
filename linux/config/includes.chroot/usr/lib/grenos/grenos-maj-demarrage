@@ -182,6 +182,11 @@ etape "Préparation" 3
 
 export DEBIAN_FRONTEND=noninteractive
 
+# Les noyaux posés AVANT l'installation : grenos-pilotes-a-charger compare
+# après, pour savoir si un redémarrage de plus est nécessaire (3 décembre).
+[ -x /usr/lib/grenos/grenos-pilotes-a-charger ] \
+    && /usr/lib/grenos/grenos-pilotes-a-charger --noyaux > "$DOSSIER/maj-noyaux-avant" 2>/dev/null
+
 # Les paquets ont normalement déjà été téléchargés en arrière-plan par
 # `grenos-maj-verif` : `full-upgrade` les trouve dans le cache et n'a plus qu'à
 # les poser. C'est ce qui rend l'attente courte au lieu d'interminable.
@@ -343,6 +348,27 @@ if [ -d "$FILE" ]; then
     # `appliquer-systeme` qui les branche, exactement comme après un paquet.
     [ -x /usr/lib/grenos/appliquer-systeme ] \
         && /usr/lib/grenos/appliquer-systeme >/dev/null 2>&1
+fi
+
+# ---- Les pilotes ne servent qu'au démarrage suivant (3 décembre) ------------
+#
+# Grenofar : « fais aussi que Mettre à jour mette à jour les pilotes ». Le
+# pilote NVIDIA et le noyau viennent d'être posés, mais ce démarrage-ci tourne
+# sur les anciens : ouvrir le bureau maintenant, c'est Xorg avec le pilote
+# NVIDIA neuf sur l'ancien module (« API mismatch ») — écran noir ou rendu au
+# processeur. On redémarre donc une fois de plus, tout de suite, comme Windows
+# après un pilote. Le service est déjà désactivé (plus haut) : pas de boucle.
+# Rien sur une clé live (grenos-pilotes-a-charger le sait).
+if [ "$RESULTAT" = ok ] && [ -x /usr/lib/grenos/grenos-pilotes-a-charger ]; then
+    A_CHARGER=$(/usr/lib/grenos/grenos-pilotes-a-charger "$DOSSIER/maj-noyaux-avant" 2>/dev/null)
+    if [ -n "$A_CHARGER" ]; then
+        dire "pilotes mis a jour ($A_CHARGER) : redemarrage pour les charger"
+        montrer "Pilotes mis à jour. Redémarrage pour les utiliser…" 100
+        sleep 3
+        rendre_l_ecran
+        systemctl --no-block reboot
+        exit 0
+    fi
 fi
 
 montrer "Terminé. Ouverture de grenOS." 100
