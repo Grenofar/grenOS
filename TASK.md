@@ -29,7 +29,7 @@ mettre sur git ? »)
   de mise à jour dans Supabase, comme ça quand j'installerai, ensuite les
   prochaines mises à jour se feront depuis GitHub ») : le paquet emporte la
   nouvelle clé, appliquer-systeme rebranche une source Supabase sur GitHub (en
-  tête du script) ; passerelle-supabase.yml (toutes les 6 h) vide le bucket
+  tête du script) ; passerelle-supabase.yml (toutes les heures) vide le bucket
   `apt` et y publie les derniers paquets GitHub signés par l'ANCIENNE clé dès
   que Supabase répond, puis s'arrête (passerelle.json). Clé créée le
   2 décembre : empreinte 8787C78E300B1EEBE04DA2D481021E48CC85CAC5.
