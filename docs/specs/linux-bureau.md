@@ -199,6 +199,18 @@ une signature étrangère refusée, 8 cas), `passerelle-supabase.py --essai`
 (7 cas), et `essai-maj.sh`, qui remet une machine dans l'état d'avant
 (source Supabase, ancienne clé) et vérifie que le paquet la fait passer.
 
+**Les pilotes** (3 décembre 2026) arrivent par la même mise à jour : le pilote
+NVIDIA signé et le noyau d'Ubuntu (épinglés dans
+`/etc/apt/preferences.d/nvidia-driver-580-open.pref`), le noyau, les firmwares
+et Mesa de trixie-backports (`grenos-noyau.pref`), le microcode. Ils ne
+servent qu'au démarrage suivant : `grenos-maj-demarrage` note les noyaux avant
+d'installer, puis `grenos-pilotes-a-charger` dit si le module NVIDIA chargé
+n'est plus celui des bibliothèques ou si un noyau a changé — et la machine
+redémarre une fois de plus avant d'ouvrir le bureau. L'extension Flatpak du
+pilote suit au démarrage d'après (`grenos-flatpak-nvidia`). Les micrologiciels
+des appareils (fwupd) restent dans Réglages › Composants : un BIOS ne se met
+pas à jour sans qu'on le demande.
+
 Le paquet `grenos-desktop` contient exactement les fichiers de l'image : les
 programmes `grenos-*`, les modules de `/usr/lib/grenos/`, le thème des
 fenêtres, la configuration d'openbox, les fonds d'écran et le catalogue de

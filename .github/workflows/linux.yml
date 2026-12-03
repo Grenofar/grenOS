@@ -161,6 +161,10 @@ jobs:
       # l extension Flatpak du pilote NVIDIA manquait.
       - name: L extension Flatpak du pilote NVIDIA, 10 cas
         run: sh linux/tools/essai-flatpak-nvidia.sh
+      # 3 decembre : un pilote NVIDIA ou un noyau pose par la mise a jour au
+      # demarrage ne servait qu'au demarrage suivant ; on redemarre une fois.
+      - name: Un pilote mis a jour sert tout de suite, 11 cas
+        run: sh linux/tools/essai-pilotes-a-charger.sh
       # 27 novembre : la manette ne marchait dans aucun jeu Steam passant par
       # Steam Input (Steam Flatpak reste sur sa configuration Bureau).
       - name: Steam Input suit le jeu au premier plan, 24 cas

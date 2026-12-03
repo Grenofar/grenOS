@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-03-pilotes-maj",
+      "date": "2026-12-03",
+      "genre": "correctif",
+      "titre": "Les pilotes mis à jour servent tout de suite",
+      "texte": "Quand une mise à jour apporte un nouveau pilote NVIDIA ou un nouveau noyau, grenOS redémarre une fois de plus juste après l'installation, comme Windows : le bureau s'ouvre avec le nouveau pilote, au lieu de garder l'ancien jusqu'au redémarrage suivant."
+    },
+    {
       "id": "2026-12-02-claude-clavier-azerty",
       "date": "2026-12-02",
       "genre": "correctif",
