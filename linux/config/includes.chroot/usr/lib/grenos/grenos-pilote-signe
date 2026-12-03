@@ -31,6 +31,7 @@
 #   grenos-pilote-signe verifier     après : tout est-il là ? puis la chaîne
 #   grenos-pilote-signe au-demarrage à chaque démarrage (grenos-pilote-refuse.service)
 #   grenos-pilote-signe suivre       après une mise à jour : le noyau neuf ET son pilote
+#   grenos-pilote-signe lier         après chaque dpkg : relier le module fermé effacé
 #   grenos-pilote-signe annuler      tout remettre comme avant
 #
 # DEUX VARIANTES (26 novembre, la GT 1030 de Grenofar) : le module « open »
@@ -165,6 +166,25 @@ EOF
     fi
     depmod -a "$1"
     dire "module ferme de $1 lie par le ld d Ubuntu, empreintes de Canonical verifiees"
+}
+
+# CE QUE LE PAQUET EFFACE À CHAQUE MISE À JOUR (3 décembre, la GT 1030).
+# Avec latelink=false, le postinst de linux-modules-nvidia-580-<noyau> lance
+# CLEAN, qui SUPPRIME nvidia.ko. Une révision neuve du même noyau
+# (7.0.0-44.44 → 7.0.0-44.44+1, pilote 580.178 → 580.196) l'a fait : plus de
+# nvidia.ko, et rien ne l'a relié — `suivre` ne regardait que le dossier
+# kernel/nvidia-580, qui reste là avec ses objets. Écran sans pilote, sans un
+# mot. On relie donc chaque noyau dont les objets sont là sans le module :
+# après chaque passage de dpkg (etc/apt/apt.conf.d/90-grenos-pilote-nvidia.conf)
+# et dans `suivre`.
+lier_manquants() {
+    [ "$VARIANTE" = 580 ] || return 0
+    for bits in /lib/modules/*/kernel/nvidia-580/bits; do
+        [ -f "$bits/BUILD" ] || continue
+        [ -e "$bits/../nvidia.ko" ] && continue
+        k=${bits#/lib/modules/}
+        lier_ferme "${k%%/*}"
+    done
 }
 
 # Le shim et le GRUB d'Ubuntu : téléchargés (jamais installés comme paquets,
@@ -337,8 +357,16 @@ suivre)
     if [ ! -e "/lib/modules/$abi/kernel/nvidia-$VARIANTE" ]; then
         poser_noyau "$abi"
     fi
+    lier_manquants
     [ -f "$GRUB_D" ] && noyau_par_defaut "$(abi_installe)"
     echo "$(abi_installe)" > "$MARQUE"
+    ;;
+lier)
+    # Après chaque passage de dpkg : relier ce que le paquet a effacé. Rien
+    # à faire (pas de pilote signé, module open, nvidia.ko présent) : on sort
+    # sans un bruit.
+    [ -f "$MARQUE" ] || exit 0
+    lier_manquants
     ;;
 annuler)
     # Sans noyau de Debian, la chaîne de Debian ne démarrerait plus rien.
@@ -363,7 +391,7 @@ annuler)
     dire "chaine de Debian remise"
     ;;
 *)
-    echo "usage : grenos-pilote-signe preparer [nvidia-driver-580|nvidia-driver-580-open] | verifier | au-demarrage | suivre | annuler" >&2
+    echo "usage : grenos-pilote-signe preparer [nvidia-driver-580|nvidia-driver-580-open] | verifier | au-demarrage | suivre | lier | annuler" >&2
     exit 2
     ;;
 esac

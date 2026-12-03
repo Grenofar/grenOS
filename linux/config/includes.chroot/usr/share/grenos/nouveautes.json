@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-03-pilote-nvidia-survit-maj",
+      "date": "2026-12-03",
+      "genre": "correctif",
+      "titre": "Le pilote NVIDIA ne disparaît plus après une mise à jour",
+      "texte": "Sur les cartes NVIDIA plus anciennes (GT 1030, GTX 10xx, GTX 9xx), une mise à jour du pilote pouvait l'effacer sans prévenir : l'écran restait en basse résolution et les jeux sans accélération. grenOS le remet maintenant en place tout seul après chaque mise à jour, et « Préparer le matériel » propose de nouveau l'installation si le pilote manque."
+    },
+    {
       "id": "2026-12-03-maj-verif-demarrage",
       "date": "2026-12-03",
       "genre": "nouveaute",

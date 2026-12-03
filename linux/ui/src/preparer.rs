@@ -55,6 +55,31 @@ fn paquet_installe(nom: &str) -> bool {
     sortie("dpkg-query", &["-W", "-f=${Status}", nom]).starts_with("install ok installed")
 }
 
+/// Un nvidia.ko existe-t-il pour l'un des noyaux posés (3 décembre) ? Le
+/// paquet seul ne le dit pas : sur la GT 1030, une mise à jour du module
+/// fermé l'a effacé (latelink=false, voir grenos-pilote-signe), le paquet
+/// restait « installé », et ce bouton répondait « redémarre » à chaque
+/// démarrage. Tous les noyaux, pas seulement celui qui tourne : juste après
+/// l'installation, le pilote est pour le noyau d'Ubuntu qui n'a pas encore
+/// démarré.
+fn module_nvidia_pose(modules: &Path) -> bool {
+    let Ok(noyaux) = fs::read_dir(modules) else { return false };
+    noyaux.flatten().any(|noyau| {
+        let k = noyau.path();
+        let mut dossiers = vec![k.join("updates/dkms")];
+        if let Ok(d) = fs::read_dir(k.join("kernel")) {
+            dossiers.extend(d.flatten().map(|e| e.path()).filter(|p| {
+                p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("nvidia-"))
+            }));
+        }
+        dossiers.iter().any(|d| {
+            fs::read_dir(d).is_ok_and(|mut f| {
+                f.any(|e| e.is_ok_and(|e| e.file_name().to_str().is_some_and(|n| n.starts_with("nvidia.ko"))))
+            })
+        })
+    })
+}
+
 #[tauri::command]
 pub async fn preparer_etat() -> Etat {
     let materiel = crate::materiel::resume();
@@ -67,9 +92,12 @@ pub async fn preparer_etat() -> Etat {
     // l'ancien, compilé par DKMS. Le « open » posé sur une Pascal (26
     // novembre, la GT 1030) ne la prend pas : le bouton revient, et la
     // variante fermée remplace l'autre (grenos-pilote-signe).
-    let pose = (!paquet.is_empty() && paquet_installe(&paquet))
+    // Et le module lui-même doit exister : sinon le bouton revient, et
+    // l'installation le relie (grenos-pilote-signe preparer).
+    let pose = ((!paquet.is_empty() && paquet_installe(&paquet))
         || paquet_installe("nvidia-kernel-open-dkms")
-        || paquet_installe("nvidia-kernel-dkms");
+        || paquet_installe("nvidia-kernel-dkms"))
+        && module_nvidia_pose(Path::new("/lib/modules"));
     let ligne = fs::read_to_string("/proc/cmdline").unwrap_or_default();
     let a_installer = crate::premier::pilote_nvidia_a_proposer(Path::new("/sys"), &ligne) && !pose;
     let cle_en_attente = !sortie("mokutil", &["--list-new"]).trim().is_empty();
@@ -136,6 +164,23 @@ mod essais {
         carte("0000:01:00.0", "0x10de", "0x030000", None);
         carte("0000:01:00.1", "0x10de", "0x040300", Some("snd_hda_intel"));
         assert_eq!(cartes_nvidia(&r), vec![String::new()], "la carte, sans pilote ; pas sa sortie son");
+        let _ = fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn le_paquet_ne_suffit_pas_il_faut_le_module() {
+        let r = std::env::temp_dir().join(format!("grenos-modules-{}", std::process::id()));
+        let bits = r.join("7.0.0-44-generic/kernel/nvidia-580/bits");
+        fs::create_dir_all(&bits).unwrap();
+        fs::write(bits.join("nvidia.ko.sig"), "").unwrap();
+        assert!(!module_nvidia_pose(&r), "GT 1030, 3 décembre : les objets sans nvidia.ko");
+        fs::write(bits.join("../nvidia.ko"), "").unwrap();
+        assert!(module_nvidia_pose(&r), "le module fermé relié");
+        fs::remove_file(bits.join("../nvidia.ko")).unwrap();
+        let dkms = r.join("6.12.0-1-amd64/updates/dkms");
+        fs::create_dir_all(&dkms).unwrap();
+        fs::write(dkms.join("nvidia.ko.xz"), "").unwrap();
+        assert!(module_nvidia_pose(&r), "le module compilé par DKMS");
         let _ = fs::remove_dir_all(&r);
     }
 }
