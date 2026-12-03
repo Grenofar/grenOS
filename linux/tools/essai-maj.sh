@@ -31,7 +31,9 @@ apt-get update -qq
 apt-get install -y -qq ca-certificates curl gnupg >/dev/null
 
 echo "--- notre depot, comme dans l'image ---"
-install -D -m 0644 linux/grenos-apt.gpg /usr/share/keyrings/grenos-apt.gpg
+# La clé qui a signé CE dépôt : la vraie sur main, une clé jetable sur une
+# branche (3 décembre 2026 : la clé privée ne sort plus de main).
+install -D -m 0644 "${CLE_DEPOT:-linux/grenos-apt.gpg}" /usr/share/keyrings/grenos-apt.gpg
 # Un depot « plat » (2 decembre) : celui que la CI vient de fabriquer
 # (file:/work/apt), ou celui publie sur GitHub — « ./ » plutot que
 # « stable main », les fichiers d'une Release GitHub n'ont pas de dossiers.

@@ -36,7 +36,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
+      # Le jeton d'écriture du dépôt ne reste PAS dans .git/config (audit du
+      # 3 décembre 2026) : ce job exécute le code des branches, qui aurait pu
+      # le lire et pousser sur main. Les étapes qui publient le reçoivent
+      # elles-mêmes (GH_TOKEN), et ne tournent que sur main.
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # Le runner a une douzaine de gigaoctets libres, et une image KDE en
       # demande le double le temps de la construire.
@@ -395,12 +401,34 @@ jobs:
       # autre sans pouvoir la garder. Sans secret, on ne fabrique RIEN : une clé
       # qu'on ne garde pas rendrait le dépôt invérifiable dès la construction
       # suivante.
+      #
+      # SEULEMENT SUR MAIN (audit de sécurité du 3 décembre 2026). Une branche
+      # `agent/**` ou `claude/**` exécute SON code dans ce job : ses hooks, ses
+      # outils, son build.sh. La clé privée posée ici restait sur le disque à
+      # sa portée — une branche piégée pouvait la lire et signer une fausse
+      # mise à jour pour toutes les machines. Une branche reçoit donc la
+      # PARTIE PUBLIQUE de la vraie clé (lue dans la pré-version `depot-apt`,
+      # pour l'image), et une clé JETABLE, fabriquée ici, pour signer son
+      # dépôt d'essai. Elle ne publie rien (voir « Publier le depot APT »).
       - name: La cle du depot
         id: key
         env:
-          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+          APT_SIGNING_KEY: ${{ github.ref == 'refs/heads/main' && secrets.APT_SIGNING_KEY || '' }}
         run: |
           set -u
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            curl -fsSL -o linux/grenos-apt.gpg "https://github.com/${GITHUB_REPOSITORY}/releases/download/depot-apt/grenos-apt.gpg"
+            curl -fsSL -o linux/grenos-apt.asc "https://github.com/${GITHUB_REPOSITORY}/releases/download/depot-apt/grenos-apt.asc"
+            export GNUPGHOME=$(mktemp -d)
+            chmod 700 "$GNUPGHOME"
+            gpg --batch --quiet --passphrase '' --quick-gen-key "grenOS essai de branche <essai@grenos.invalid>" ed25519 sign 1d
+            gpg --batch --armor --export-secret-keys > secret.asc
+            rm -rf "$GNUPGHOME"
+            echo "branche : cle publique reelle pour l'image, cle jetable pour le depot d'essai"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "vraie=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -z "${APT_SIGNING_KEY:-}" ]; then
             echo "::warning::Pas de secret APT_SIGNING_KEY : le depot APT ne sera ni signe ni publie."
             echo "ready=false" >> "$GITHUB_OUTPUT"
@@ -416,6 +444,7 @@ jobs:
           rm -rf "$GNUPGHOME"
           ls -l linux/grenos-apt.gpg linux/grenos-apt.asc
           echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "vraie=true" >> "$GITHUB_OUTPUT"
 
       # Le paquet grenos-desktop et le dépôt APT : c'est par là que grenOS se
       # met à jour depuis grenOS, en plus des correctifs Debian.
@@ -513,7 +542,10 @@ jobs:
           if [ "$code" = 200 ]; then echo "absent=false" >> "$GITHUB_OUTPUT"; else echo "absent=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Publier le depot APT
-        if: steps.key.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || steps.depot.outputs.absent == 'true')
+        # Seulement main, et seulement avec la vraie clé (3 décembre 2026) :
+        # l'exception « le dépôt n'existe pas encore » n'a plus lieu d'être,
+        # et une branche signe avec une clé jetable.
+        if: steps.key.outputs.vraie == 'true' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -561,6 +593,7 @@ jobs:
           # machine le lirait : signature, index plat, installation.
           docker run --rm -v "$PWD:/work" -w /work \
             -e DEBIAN_FRONTEND=noninteractive -e DEPOT="file:/work/apt" \
+            -e CLE_DEPOT="$([ "$GITHUB_REF" = refs/heads/main ] && echo linux/grenos-apt.gpg || echo apt/grenos-apt.gpg)" \
             debian:trixie sh /work/linux/tools/essai-maj.sh
           # Sur main, le depot PUBLIE, a son adresse : les redirections de
           # GitHub vers ses serveurs de fichiers comprises.
@@ -1136,12 +1169,16 @@ jobs:
       # Le tableau de bord vit dans Supabase : son silence ne dit rien de
       # grenOS. Le 2 decembre, le projet bloque (HTTP 402, stockage plein)
       # faisait rougir toute la construction a cette seule etape.
-      - name: Rapporter le verdict
+      #
+      # SANS SECRET ICI (audit de sécurité du 3 décembre 2026). Ce job exécute
+      # le code de la branche : la clé de service Supabase, qui ouvre toute la
+      # base et le stockage, y était à sa portée. On prépare seulement le
+      # verdict ; c'est le job `verdict`, sur une machine neuve qui n'exécute
+      # rien de la branche, qui l'envoie.
+      - name: Preparer le verdict
         if: always() && github.ref != 'refs/heads/main'
         continue-on-error: true
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           DOMAIN: linux
           PROBE: "true"
           IMAGE: ${{ steps.build.outcome }}
@@ -1163,10 +1200,6 @@ jobs:
             echo "::notice::Commit remplace : son run rendra le verdict."
             exit 0
           fi
-          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "::error::Verdict non transmis : secret SUPABASE_SERVICE_ROLE_KEY absent."
-            exit 1
-          fi
           if [ "$IMAGE" != "success" ]; then
             ST=failed; FL=compile_error
           elif [ "$BOOT" != "success" ]; then
@@ -1182,16 +1215,16 @@ jobs:
           done
           LOGTXT=$(tail -c 6000 combined.log 2>/dev/null || true)
           export ST FL LOGTXT
-          python3 scripts/ci-payload.py > payload.json
-          code=$(curl -s -o response.json -w '%{http_code}' -X POST \
-            "$SUPABASE_URL/rest/v1/runs" \
-            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
-            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
-            -H "content-type: application/json" \
-            -H "prefer: return=minimal" \
-            --data-binary @payload.json)
-          echo "verdict $ST : HTTP $code"
-          [ "$code" = "201" ] || { cat response.json; exit 1; }
+          mkdir -p verdict
+          python3 scripts/ci-payload.py > verdict/payload.json
+          echo "verdict $ST prepare"
+
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('verdict/payload.json') != ''
+        with:
+          name: verdict
+          path: verdict/payload.json
+          retention-days: 3
 
       - name: Publier la Release
         # Rien n'est publie sans les deux preuves : un bureau qui s'ouvre, et
@@ -1282,3 +1315,39 @@ jobs:
           # d'etre sur `main`. Promettre ici une publication qu'une branche
           # n'aura pas serait une promesse a l'ecran sans rien derriere.
           echo "les cinq preuves sont vertes : rien ne s'oppose a la publication"
+
+  # L'envoi du verdict au tableau de bord, SEUL à voir la clé de service
+  # (3 décembre 2026). Machine neuve, pas de checkout : il ne fait que poser
+  # le JSON préparé par le job `image`. Le contenu vient de la branche, mais
+  # ce n'est que de la donnée — aucun de ses programmes ne tourne ici.
+  verdict:
+    needs: image
+    if: always() && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    continue-on-error: true
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verdict
+          path: verdict
+      - name: Envoyer le verdict
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          [ -s verdict/payload.json ] || { echo "pas de verdict prepare"; exit 0; }
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::Verdict non transmis : secret SUPABASE_SERVICE_ROLE_KEY absent."
+            exit 1
+          fi
+          code=$(curl -s -o response.json -w '%{http_code}' -X POST \
+            "$SUPABASE_URL/rest/v1/runs" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "content-type: application/json" \
+            -H "prefer: return=minimal" \
+            --data-binary @verdict/payload.json)
+          echo "verdict : HTTP $code"
+          [ "$code" = "201" ] || { cat response.json; exit 1; }

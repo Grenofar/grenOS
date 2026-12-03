@@ -19,10 +19,12 @@ deux marchent toujours (`citer` = `list`). Les messages suivent la langue de
 grenOS (~/.config/grenos/langue, sinon $LANG), comme gren et grenget. Les
 accents et les majuscules ne comptent pas : `Créer` = `creer`.
 
-LA TABULATION : Tab complète le mot (commande, type, dossier, fichier) ; Tab
-encore passe au suivant, comme dans PowerShell. Rien à compléter : Tab montre,
-sous la ligne, comment la commande s'écrit. Pendant la frappe, la suite
-probable s'affiche en gris (→ ou Tab l'accepte).
+LA COMPLÉTION, COMME VS CODE (3 décembre) : pendant la frappe, une petite
+liste des suites possibles s'ouvre sous la ligne (commande, type, dossier,
+fichier). ↑ ↓ ou la molette choisissent, Tab ou un clic acceptent, Échap
+ferme, Ctrl+Espace la rouvre. La suite choisie s'affiche aussi en gris (→
+l'accepte). Rien à compléter : Tab montre, sous la ligne, comment la
+commande s'écrit.
 
 Python seul, sans GTK ni readline : l'éditeur de ligne est ici, parce que
 readline ne sait afficher ni la suite en gris ni la ligne d'aide.
@@ -1172,8 +1174,10 @@ def aide(args):
     print()
     print(gris(_("  French and English names both work: ", "  Les noms français et anglais marchent tous les deux : "))
           + cmd("creer") + gris(" = ") + cmd("create") + gris(", ") + cmd("citer") + gris(" = ") + cmd("list") + gris("."))
-    print(gris(_("  Tab completes (Tab again: the next one). Nothing to complete: Tab shows how to write it.",
-                 "  Tab complète (Tab encore : le suivant). Rien à compléter : Tab montre comment l'écrire.")))
+    print(gris(_("  While you type, a list of suggestions opens: ↑↓ or a click to choose, Tab to accept, Esc to close.",
+                 "  Pendant la frappe, une liste de propositions s'ouvre : ↑↓ ou un clic pour choisir, Tab pour accepter, Échap pour fermer.")))
+    print(gris(_("  Nothing to complete: Tab shows how to write it. Ctrl+Space reopens the list.",
+                 "  Rien à compléter : Tab montre comment l'écrire. Ctrl+Espace rouvre la liste.")))
     print(gris(_("  → accepts the grey suggestion · ↑ ↓ the history · Ctrl+C cancels the line.",
                  "  → accepte la suite en gris · ↑ ↓ l'historique · Ctrl+C annule la ligne.")))
     print(gris(_("  Linux commands work too (git, python3…); ! in front forces one: ",
@@ -1613,7 +1617,14 @@ TOUCHES = {
     "\x1b[3~": "suppr", "\x1b[1;5C": "mot-droite", "\x1b[1;5D": "mot-gauche",
     "\x1b[Z": "tab-arriere", "\x01": "debut", "\x05": "fin", "\x02": "gauche", "\x06": "droite",
     "\x10": "haut", "\x0e": "bas",
+    # La liste des propositions, façon VS Code (3 décembre) : Ctrl+Espace
+    # l'ouvre, Échap la ferme, Page haut / bas la parcourent par pages.
+    "\x00": "ouvrir-liste", "\x1b": "echap", "\x1b[5~": "page-haut", "\x1b[6~": "page-bas",
 }
+
+LISTE_LIGNES = 8           # propositions visibles à la fois, comme VS Code
+SOURIS_OUI = "\033[?1000h\033[?1006h"
+SOURIS_NON = "\033[?1000l\033[?1006l"
 
 
 class Saisie:
@@ -1638,7 +1649,7 @@ class Saisie:
             pret, _l, _x = select.select([self.fd], [], [], 0.05)
             if pret:
                 self.attente += self.decodeur.decode(os.read(self.fd, 4096))
-        m = re.match(r"\x1b(?:\[[0-9;]*[A-Za-z~]|O[A-Za-z]|.)?", self.attente, re.S)
+        m = re.match(r"\x1b(?:\[<[0-9;]*[mM]|\[[0-9;]*[A-Za-z~]|O[A-Za-z]|.)?", self.attente, re.S)
         seq = m.group(0)
         self.attente = self.attente[len(seq):]
         return seq
@@ -1650,7 +1661,7 @@ class Saisie:
             return "", False
         ctx = Contexte(self.texte)
         if ctx.partiel and ctx.candidats:
-            premier = ctx.candidats[0].rstrip(" ")
+            premier = self.choisi(ctx).rstrip(" ")
             n = len(ctx.partiel)
             if normal(premier[:n]) == normal(ctx.partiel) and len(premier) > n:
                 return premier[n:], False
@@ -1692,7 +1703,13 @@ class Saisie:
             morceaux.append(pale(suite, penche=modele))
         total = largeur(self.invite) + largeur(self.texte) + largeur(suite)
         dernier = (total - 1) // colonnes if total else 0
-        if self.ligne_aide and not final:
+        if self.liste and not final:
+            lignes = self.lignes_liste(colonnes)
+            self.liste["premier_rang"] = dernier + 1
+            for ligne in lignes:
+                morceaux.append("\n" + ligne)
+            fin_rang = dernier + len(lignes)
+        elif self.ligne_aide and not final:
             morceaux.append("\n" + tronquer(self.ligne_aide, colonnes - 1))
             fin_rang = dernier + 1
         elif total and total % colonnes == 0:
@@ -1713,8 +1730,134 @@ class Saisie:
         if col:
             morceaux.append(f"\033[{col}C")
         self.rangs = rang
+        if self.liste:
+            # Où est la ligne à l'écran ? Le terminal répond « ESC [ rang ; col R » :
+            # c'est ce qui permet de savoir sur quelle proposition tombe un clic.
+            morceaux.append("\033[6n")
+            self.liste["rang_question"] = rang
         sys.stdout.write("".join(morceaux))
         sys.stdout.flush()
+
+    # -- la liste des propositions (3 décembre) ----------------------------
+    #
+    # Grenofar : « comme VS Code, une petite interface avec les propositions,
+    # on peut cliquer dedans ou naviguer avec flèche haut bas, Tab pour
+    # accepter ». Elle s'ouvre toute seule pendant qu'on tape un mot qui a des
+    # suites possibles ; ↑ ↓ (ou la molette) choisissent, Tab accepte, un clic
+    # accepte, Échap ferme. Entrée lance la ligne telle qu'elle est écrite :
+    # c'est un terminal, pas un éditeur.
+    def choisi(self, ctx):
+        if self.liste and self.liste["candidats"] == ctx.candidats:
+            return self.liste["candidats"][self.liste["choix"]]
+        return ctx.candidats[0]
+
+    def ouvrir_liste(self, auto=False, garder=True):
+        ctx = Contexte(self.texte)
+        candidats = ctx.candidats[:200]
+        if self.pos != len(self.texte) or not candidats or ctx.bash:
+            self.fermer_liste()
+            return False
+        if auto and (not ctx.partiel or (len(candidats) == 1 and
+                     normal(candidats[0].rstrip(" ")) == normal(ctx.partiel))):
+            self.fermer_liste()
+            return False
+        avant = self.liste["candidats"][self.liste["choix"]] if (self.liste and garder) else None
+        choix = candidats.index(avant) if avant in candidats else 0
+        if not self.liste:
+            sys.stdout.write(SOURIS_OUI)
+        self.liste = {"ctx": ctx, "candidats": candidats, "choix": choix, "haut": 0,
+                      "premier_rang": 1, "rang_question": 0}
+        self.ligne_aide = ""
+        self.cadrer()
+        return True
+
+    def fermer_liste(self):
+        if self.liste:
+            self.liste = None
+            sys.stdout.write(SOURIS_NON)
+            sys.stdout.flush()
+
+    def cadrer(self):
+        l = self.liste
+        if l["choix"] < l["haut"]:
+            l["haut"] = l["choix"]
+        elif l["choix"] >= l["haut"] + LISTE_LIGNES:
+            l["haut"] = l["choix"] - LISTE_LIGNES + 1
+
+    def bouger(self, pas):
+        l = self.liste
+        n = len(l["candidats"])
+        if abs(pas) == 1:
+            l["choix"] = (l["choix"] + pas) % n
+        else:
+            l["choix"] = max(0, min(n - 1, l["choix"] + pas))
+        self.cadrer()
+
+    def accepter_liste(self):
+        l = self.liste
+        self.remplacer(l["ctx"].debut, self.inserer_candidat(l["ctx"], l["candidats"][l["choix"]]))
+        self.fermer_liste()
+        # Un dossier accepté : son contenu se propose tout de suite.
+        if self.texte.endswith("/"):
+            self.ouvrir_liste(auto=True, garder=False)
+
+    def lignes_liste(self, colonnes):
+        l = self.liste
+        visibles = l["candidats"][l["haut"]:l["haut"] + LISTE_LIGNES]
+        noms = []
+        for n in visibles:
+            v = n.rstrip(" ")
+            v = (v.rstrip("/").rpartition("/")[2] + "/") if v.endswith("/") else v.rpartition("/")[2]
+            noms.append(propre(v))
+        if l["ctx"].position_commande:
+            genre = _("command", "commande")
+        else:
+            genre = None
+        place = min(colonnes - 2, max(24, max(largeur(n) for n in noms) + 14))
+        lignes = []
+        for i, nom in enumerate(noms):
+            vrai = visibles[i].rstrip(" ")
+            sorte = genre or (_("folder", "dossier") if vrai.endswith("/") else "")
+            gauche = (" ▸ " if l["haut"] + i == l["choix"] else "   ") + nom
+            remplir = max(1, place - largeur(gauche) - largeur(sorte) - 1)
+            texte = tronquer(gauche + " " * remplir + sorte + " ", place)
+            texte += " " * max(0, place - largeur(texte))
+            if not COULEUR:
+                lignes.append(texte)
+            elif l["haut"] + i == l["choix"]:
+                lignes.append(f"\033[1;48;2;59;130;246;38;2;255;255;255m{texte}\033[0m")
+            else:
+                lignes.append(f"\033[48;2;30;35;52;38;2;{BLANC}m{texte}\033[0m")
+        n = len(l["candidats"])
+        bas = _(f"{l['choix'] + 1}/{n} · ↑↓ choose · Tab accept · Esc close",
+                f"{l['choix'] + 1}/{n} · ↑↓ choisir · Tab accepter · Échap fermer")
+        lignes.append(gris(tronquer(" " + bas, colonnes - 1)))
+        return lignes
+
+    def souris_ou_position(self, seq):
+        """Une réponse de position, ou un clic / la molette dans la liste."""
+        m = re.fullmatch(r"\x1b\[(\d+);(\d+)R", seq)
+        if m:
+            if self.liste:
+                self.liste["ecran"] = int(m.group(1)) - self.liste["rang_question"]
+            return True
+        m = re.fullmatch(r"\x1b\[<(\d+);(\d+);(\d+)([mM])", seq)
+        if not m:
+            return False
+        if not self.liste:
+            return True
+        bouton, y, presse = int(m.group(1)), int(m.group(3)), m.group(4) == "M"
+        if bouton == 64:
+            self.bouger(-1)
+        elif bouton == 65:
+            self.bouger(+1)
+        elif bouton == 0 and presse and "ecran" in self.liste:
+            i = y - (self.liste["ecran"] + self.liste["premier_rang"])
+            if 0 <= i < min(LISTE_LIGNES, len(self.liste["candidats"]) - self.liste["haut"]):
+                self.liste["choix"] = self.liste["haut"] + i
+                self.accepter_liste()
+        self.dessiner()
+        return True
 
     # -- les gestes
     def remplacer(self, debut, insertion):
@@ -1762,24 +1905,27 @@ class Saisie:
         commun = prefixe_commun([n.rstrip(" ") for n in candidats])
         if len(commun) > len(ctx.partiel) and commun.startswith(ctx.partiel):
             self.remplacer(ctx.debut, (ctx.guillemet or "") + commun)
-            self.montrer_liste(candidats, None)
+            self.ouvrir_liste(garder=False)
             return
-        sens_debut = 0 if sens > 0 else len(candidats) - 1
-        self.remplacer(ctx.debut, self.inserer_candidat(ctx, candidats[sens_debut]))
-        self.cycle = (ctx.debut, candidats, sens_debut, ctx)
-        self.montrer_liste(candidats, sens_debut)
+        # Plusieurs possibles : la liste, comme VS Code (3 décembre).
+        self.ouvrir_liste(garder=False)
+        if self.liste and sens < 0:
+            self.liste["choix"] = len(self.liste["candidats"]) - 1
+            self.cadrer()
 
     def accepter_suite(self):
         suite, modele = self.suite_grise()
         if suite and not modele:
             ctx = Contexte(self.texte)
-            self.remplacer(ctx.debut, self.inserer_candidat(ctx, ctx.candidats[0]))
+            self.remplacer(ctx.debut, self.inserer_candidat(ctx, self.choisi(ctx)))
+            self.fermer_liste()
             return True
         return False
 
     def lire_ligne(self, invite):
         self.invite, self.texte, self.pos = invite, "", 0
         self.rangs, self.ligne_aide, self.cycle = 0, "", None
+        self.liste = None
         self.indice, self.brouillon = len(self.historique), ""
         self.alt = ""
         ancien = termios.tcgetattr(self.fd)
@@ -1809,6 +1955,7 @@ class Saisie:
                 if fini is not None:
                     return fini
         finally:
+            self.fermer_liste()
             termios.tcsetattr(self.fd, termios.TCSADRAIN, ancien)
 
     def poser_alt(self):
@@ -1819,15 +1966,41 @@ class Saisie:
             self.pos += len(lettre)
 
     def geste(self, touche):
+        if touche.startswith("\x1b[") and self.souris_ou_position(touche):
+            return None
         t = TOUCHES.get(touche, touche)
         garder_cycle = False
+        if self.liste:
+            if t in ("haut", "bas", "tab-arriere", "page-haut", "page-bas"):
+                self.bouger({"haut": -1, "tab-arriere": -1, "bas": +1,
+                             "page-haut": -LISTE_LIGNES, "page-bas": +LISTE_LIGNES}[t])
+                self.dessiner()
+                return None
+            if t == "\t":
+                self.accepter_liste()
+                self.dessiner()
+                return None
+            if t == "echap":
+                self.fermer_liste()
+                self.dessiner()
+                return None
+        if t == "ouvrir-liste":
+            if not self.ouvrir_liste(garder=False):
+                self.ligne_aide = Contexte(self.texte).formulation()
+            self.dessiner()
+            return None
+        if t == "echap":
+            self.dessiner()
+            return None
         if t in ("\r", "\n"):
+            self.fermer_liste()
             self.ligne_aide = ""
             self.dessiner(final=True)
             sys.stdout.write("\n")
             sys.stdout.flush()
             return self.texte
         if t == "\x03":
+            self.fermer_liste()
             self.ligne_aide = ""
             self.dessiner(final=True)
             sys.stdout.write(gris("^C") + "\n")
@@ -1910,6 +2083,11 @@ class Saisie:
         if not garder_cycle:
             self.cycle = None
             self.ligne_aide = ""
+            # Taper ou effacer : la liste suit le mot ; se déplacer la ferme.
+            if (len(t) == 1 and t.isprintable()) or t in ("\x7f", "\x08", "\x17"):
+                self.ouvrir_liste(auto=True)
+            else:
+                self.fermer_liste()
         self.dessiner()
         return None
 

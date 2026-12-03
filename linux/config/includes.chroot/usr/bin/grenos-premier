@@ -124,7 +124,17 @@ def ouverture(login, automatique=True):
             fichier.writelines(lignes)
 
 
+def nom_affiche_sur(texte):
+    """Le nom affiché sans rien qui puisse s'injecter (3 décembre 2026) : ni
+    caractère de contrôle (un retour à la ligne ajoutait des lignes à
+    /etc/grenos/identite), ni « : , = < > \\ " ` $ », 64 caractères au plus."""
+    interdits = set(':,=<>\\"`$')
+    propre = "".join(c for c in texte if c.isprintable() and c not in interdits)[:64]
+    return " ".join(propre.split())
+
+
 def appliquer(login, affiche, disposition="fr", variante="", fuseau="Europe/Paris"):
+    affiche = nom_affiche_sur(affiche) or login
     """Renomme le compte, écrit qui habite ici, et rend le nom retenu."""
     # Le clavier et le fuseau, écrits avant tout le reste : ce sont eux qui
     # décident de ce que donne la prochaine touche tapée.

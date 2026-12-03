@@ -63,7 +63,7 @@ for service in grenos-premier.service grenos-preuve.service grenos-maj-verif.tim
                grenos-rapport-cle.service grenos-affichage-garde.service \
                grenos-revenir-ici.service grenos-demarrage.service \
                grenos-pilote-refuse.service grenos-flatpak-nvidia.service \
-               grenos-sans-mdp.service; do
+               grenos-sans-mdp.service grenos-verr-num.service; do
     systemctl enable "$service" >/dev/null 2>&1 || true
 done
 

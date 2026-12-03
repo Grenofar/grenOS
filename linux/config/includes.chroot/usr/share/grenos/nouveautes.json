@@ -2,6 +2,27 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-03-grenshell-liste",
+      "date": "2026-12-03",
+      "genre": "nouveaute",
+      "titre": "GrenShell propose ses suites dans une liste, comme VS Code",
+      "texte": "Pendant que tu tapes une commande dans GrenShell, une petite liste des suites possibles s'ouvre sous la ligne : commandes, types, dossiers, fichiers. Choisis avec les flèches haut et bas ou la molette, accepte avec Tab ou un clic, ferme avec Échap. Ctrl+Espace la rouvre."
+    },
+    {
+      "id": "2026-12-03-verr-num-toujours",
+      "date": "2026-12-03",
+      "genre": "correctif",
+      "titre": "Verr Num allumé à chaque démarrage, pour de bon",
+      "texte": "Verr Num s'allume maintenant aussi sur les écrans texte du démarrage, et grenOS réessaie quelques secondes si le clavier arrive après l'écran : il ne restait parfois éteint. Tu peux toujours l'éteindre avec la touche ; au démarrage suivant, il est de nouveau allumé."
+    },
+    {
+      "id": "2026-12-03-securite-noms-et-maj",
+      "date": "2026-12-03",
+      "genre": "correctif",
+      "titre": "Des mises à jour encore mieux gardées",
+      "texte": "La clé qui signe les mises à jour de grenOS ne sort plus jamais de la chaîne de publication officielle, le nom que tu choisis au premier démarrage ne peut plus rien glisser dans les réglages du système, et les fichiers temporaires des services système ne peuvent plus être détournés."
+    },
+    {
       "id": "2026-12-03-securite-mot-de-passe",
       "date": "2026-12-03",
       "genre": "correctif",

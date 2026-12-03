@@ -325,17 +325,18 @@ jobs:
 
       # Toujours executee : un run qui ne rapporte rien laisse une tache
       # bloquee en awaiting_verification jusqu'a intervention humaine.
+      # SANS SECRET (audit de sécurité du 3 décembre 2026) : ce job exécute le
+      # code de la branche d'agent ; la clé de service Supabase y était à sa
+      # portée. Il prépare le verdict, le job `verdict` l'envoie.
       - name: Rapporter le verdict
+        id: verdict
         if: always()
         env:
           # L'URL du projet n'est pas un secret : elle part deja en clair dans
           # le JavaScript du site a chaque visite. En exiger la configuration
           # ajoutait une etape, et une occasion de se tromper, pour aucun gain.
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
           # Celle-ci contourne toute la RLS : uniquement en secret, jamais en
           # variable, car les variables sont lisibles en clair dans les logs.
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          HAS_VAR_KEY: ${{ vars.SUPABASE_SERVICE_ROLE_KEY != '' }}
           PROBE: ${{ steps.probe.outputs.present }}
           BUILD: ${{ steps.build.outcome }}
           CLIPPY: ${{ steps.clippy.outcome }}
@@ -365,24 +366,6 @@ jobs:
           if [ -n "$HEAD_NOW" ] && [ "$HEAD_NOW" != "$GITHUB_SHA" ]; then
             echo "::notice::Commit remplace par ${HEAD_NOW:0:7} sur la branche : son run rendra le verdict."
             exit 0
-          fi
-
-          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "::error::Verdict non transmis : le secret SUPABASE_SERVICE_ROLE_KEY est absent."
-            echo "::error::https://github.com/Grenofar/grenOS/settings/secrets/actions/new"
-            exit 1
-          fi
-          # La longueur et le nombre de points, jamais la valeur. Un secret
-          # colle avec un retour a la ligne ou tronque casse le cadrage HTTP :
-          # le serveur lit le corps comme un en-tete et repond "Empty or
-          # invalid json", en accusant le corps qui n'y est pour rien.
-          echo "cle : ${#SUPABASE_SERVICE_ROLE_KEY} caracteres, $(printf %s "$SUPABASE_SERVICE_ROLE_KEY" | tr -cd . | wc -c) points"
-          case "$SUPABASE_SERVICE_ROLE_KEY" in
-            *[[:space:]]*) echo "::error::Le secret contient une espace ou un retour a la ligne. Recolle-le sans saut de ligne." ;;
-          esac
-
-          if [ "$HAS_VAR_KEY" = "true" ]; then
-            echo "::warning::Une variable SUPABASE_SERVICE_ROLE_KEY existe. Les variables sont lisibles en clair dans les logs : supprime-la."
           fi
 
           if [ "$PROBE" != "true" ]; then
@@ -445,7 +428,9 @@ jobs:
           export LOGTXT="$LOG"
           export RUNID="$GITHUB_RUN_ID"
           export URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          python3 scripts/ci-payload.py > payload.json
+          mkdir -p verdict
+          python3 scripts/ci-payload.py > verdict/payload.json
+          cp verdict/payload.json payload.json
 
           echo "payload.json : $(wc -c < payload.json) octets"
           if [ ! -s payload.json ]; then
@@ -460,13 +445,14 @@ jobs:
           cat payload.json
           echo "--- fin du corps ---"
 
-          # --fail-with-body : sans ca curl sort en 0 meme sur un 401, le
-          # verdict n'arrive jamais et la tache reste bloquee sans signal.
-          if ! curl -sS --fail-with-body -X POST "${SUPABASE_URL}/rest/v1/runs" -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" -H "Content-Type: application/json" -H "Prefer: return=minimal" --data-binary @payload.json; then
-            echo "::error::Supabase a refuse le verdict (voir la reponse ci-dessus)."
-            exit 1
-          fi
-          echo "Verdict transmis : $STATUS"
+          echo "Verdict prepare : $STATUS"
+
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('verdict/payload.json') != ''
+        with:
+          name: verdict
+          path: verdict/payload.json
+          retention-days: 3
 
       - name: Echouer si la verification a echoue
         if: always() && steps.probe.outputs.present == 'true'
@@ -477,3 +463,33 @@ jobs:
           [ "${{ steps.screen.outcome }}" = "success" ] || exit 1
           [ "${{ steps.input.outcome }}" = "success" ] || exit 1
           [ "${{ steps.net.outcome }}" = "success" ] || exit 1
+
+  # Seul à voir la clé de service (3 décembre 2026) : machine neuve, aucun
+  # checkout, il pose le JSON préparé par `verify`.
+  verdict:
+    needs: verify
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: verdict
+          path: verdict
+      - name: Envoyer le verdict
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          [ -s verdict/payload.json ] || { echo "pas de verdict prepare"; exit 0; }
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::Verdict non transmis : le secret SUPABASE_SERVICE_ROLE_KEY est absent."
+            exit 1
+          fi
+          if ! curl -sS --fail-with-body -X POST "${SUPABASE_URL}/rest/v1/runs" -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" -H "Content-Type: application/json" -H "Prefer: return=minimal" --data-binary @verdict/payload.json; then
+            echo "::error::Supabase a refuse le verdict (voir la reponse ci-dessus)."
+            exit 1
+          fi
+          echo "Verdict transmis"

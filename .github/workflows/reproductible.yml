@@ -54,22 +54,19 @@ jobs:
           sh scripts/construire-binaires.sh sans-essais
 
       - name: La partie publique de la cle du depot
-        env:
-          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
         run: |
           # La même clé que l'image publiée : sans elle, on prouverait la
-          # reproductibilité d'une autre image que celle qu'on livre. Elle vit
-          # dans le secret APT_SIGNING_KEY depuis le 2 décembre (le bucket
-          # Supabase qui la gardait a été bloqué : stockage plein).
-          [ -n "${APT_SIGNING_KEY:-}" ] || { echo "pas de cle : image sans depot grenOS"; exit 0; }
-          printf '%s\n' "$APT_SIGNING_KEY" > secret.asc
-          export GNUPGHOME=$(mktemp -d)
-          chmod 700 "$GNUPGHOME"
-          gpg --batch --quiet --import secret.asc
-          rm -f secret.asc
-          gpg --batch --export > linux/grenos-apt.gpg
-          gpg --batch --armor --export > linux/grenos-apt.asc
-          rm -rf "$GNUPGHOME"
+          # reproductibilité d'une autre image que celle qu'on livre.
+          #
+          # Seulement sa PARTIE PUBLIQUE, lue là où les machines la lisent
+          # (audit de sécurité du 3 décembre 2026). Ce flux tourne aussi sur
+          # les branches `claude/**`, et l'étape d'avant exécute leur code :
+          # la clé privée, même effacée aussitôt, passait sur une machine
+          # qu'une branche piégée avait pu préparer à la capter.
+          D="https://github.com/${GITHUB_REPOSITORY}/releases/download/depot-apt"
+          curl -fsSL -o linux/grenos-apt.gpg "$D/grenos-apt.gpg" \
+            && curl -fsSL -o linux/grenos-apt.asc "$D/grenos-apt.asc" \
+            || { rm -f linux/grenos-apt.gpg linux/grenos-apt.asc; echo "pas de cle : image sans depot grenOS"; }
 
       - name: Construire l image
         run: |

@@ -15,6 +15,10 @@ set -u
 
 BOITE=/tmp/grenos-billets
 MARQUE=/tmp/grenos-session
+# Des fichiers a nous pour les sorties d apt et de flatpak (3 decembre 2026) :
+# un nom fixe dans /tmp, ecrit en root, suivrait un lien pose par un autre.
+TMPAPT=$(mktemp)
+TMPFH=$(mktemp)
 
 # Le temoin de persistance est lu ICI, a la premiere ligne utile, et pas la ou
 # il est rapporte.
@@ -189,12 +193,12 @@ if [ -n "$depot" ]; then
     if apt-get update --error-on=any -qq \
             -o Dir::Etc::sourcelist="$depot" \
             -o Dir::Etc::sourceparts=/dev/null \
-            -o APT::Get::List-Cleanup=0 > /tmp/grenos-apt 2>&1; then
+            -o APT::Get::List-Cleanup=0 > "$TMPAPT" 2>&1; then
         dire "maj: depot joignable et signature acceptee"
     else
-        dire "maj: depot INJOIGNABLE : $(tr -d "\n" < /tmp/grenos-apt | cut -c1-110)"
+        dire "maj: depot INJOIGNABLE : $(tr -d "\n" < "$TMPAPT" | cut -c1-110)"
     fi
-    rm -f /tmp/grenos-apt
+    rm -f "$TMPAPT"
 fi
 
 # Et dpkg connait-il nos paquets ? Sans entree dans dpkg, apt n'a rien a
@@ -336,12 +340,12 @@ dire "perf : les plus gourmands = ${gourmands:-inconnus}"
 # qui cassait.
 if command -v flatpak >/dev/null 2>&1; then
     if timeout 90 flatpak remote-info flathub com.valvesoftware.Steam \
-            > /tmp/grenos-flathub 2>&1; then
+            > "$TMPFH" 2>&1; then
         dire "magasin : Flathub repond, une application peut s'installer"
     else
-        dire "magasin : FLATHUB INJOIGNABLE : $(tr -d "\n" < /tmp/grenos-flathub | cut -c1-110)"
+        dire "magasin : FLATHUB INJOIGNABLE : $(tr -d "\n" < "$TMPFH" | cut -c1-110)"
     fi
-    rm -f /tmp/grenos-flathub
+    rm -f "$TMPFH"
 else
     dire "magasin : flatpak absent, le magasin ne pourra rien installer"
 fi
@@ -555,6 +559,9 @@ i=0
 while [ "$i" -lt 450 ]; do
     # Les billets deposes par le bureau, dans l'ordre ou ils sont arrives.
     for billet in "$BOITE"/*; do
+        # Un lien n'est pas un billet : en root, le lire suivrait le lien
+        # vers n'importe quel fichier (3 decembre 2026).
+        if [ -L "$billet" ]; then rm -f "$billet"; continue; fi
         [ -f "$billet" ] || continue
         while IFS= read -r ligne; do
             [ -n "$ligne" ] && dire "$ligne"

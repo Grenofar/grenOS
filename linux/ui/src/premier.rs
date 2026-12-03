@@ -66,6 +66,20 @@ fn sans_accent(c: char) -> &'static str {
     }
 }
 
+/// Le nom affiché, tel qu'il peut entrer dans /etc/grenos/identite (une
+/// ligne `nom=…`) et dans le champ GECOS de `usermod -c` (audit de sécurité du
+/// 3 décembre 2026) : sans caractère de contrôle — un retour à la ligne y
+/// ajoutait des lignes au fichier —, sans « : » ni « , » ni « = », ni « < » « > »,
+/// et au plus 64 caractères.
+pub fn nom_affiche_sur(texte: &str) -> String {
+    let propre: String = texte
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, ':' | ',' | '=' | '<' | '>' | '\\' | '"' | '`' | '$'))
+        .take(64)
+        .collect();
+    propre.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// « Léa Martin » → « lea-martin ». Un compte Unix n'a ni accent ni espace.
 pub fn en_login(texte: &str) -> String {
     let mut propre = String::new();
@@ -606,7 +620,11 @@ pub async fn premier_terminer(
     }
     let index: usize = reponses.get("clavier_index").and_then(|i| i.parse().ok()).unwrap_or(0);
     let clavier = donnees.claviers.get(index).cloned().unwrap_or_else(|| donnees.claviers[0].clone());
-    let affiche = reponses.get("nom_affiche").filter(|s| !s.trim().is_empty()).cloned().unwrap_or_else(|| login.clone());
+    let affiche = reponses
+        .get("nom_affiche")
+        .map(|s| nom_affiche_sur(s))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| login.clone());
 
     // Le pourcentage de « Mise en place… » (21 novembre) : la page coche ses
     // cinq gestes au fil de CES annonces, pas d'une minuterie.
@@ -762,6 +780,15 @@ pub async fn reseau_connecter(nom: String, mot_de_passe: Option<String>) -> Resu
 
 #[cfg(test)]
 mod essais {
+
+    #[test]
+    fn un_nom_affiche_ne_peut_rien_injecter() {
+        assert_eq!(nom_affiche_sur("Léa Martin"), "Léa Martin");
+        assert_eq!(nom_affiche_sur("Léa\nlogin=root"), "Léaloginroot");
+        assert_eq!(nom_affiche_sur("  a:b,c  <script>  "), "abc script");
+        assert_eq!(nom_affiche_sur(&"x".repeat(200)).chars().count(), 64);
+    }
+
     use super::*;
 
     #[test]

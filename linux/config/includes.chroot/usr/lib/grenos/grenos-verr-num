@@ -1,24 +1,38 @@
 #!/bin/sh
-# Verr Num allumé tout seul, sur l'écran de connexion et dans la session
-# (28 novembre).
+# Verr Num allumé tout seul à chaque démarrage : sur les consoles texte, sur
+# l'écran de connexion et dans la session (28 novembre, renforcé le
+# 3 décembre).
 #
-# Grenofar : « fais qu'automatiquement Verr Num du clavier est activé ». Le
-# serveur X démarre avec Verr Num ÉTEINT, quoi qu'ait fait le BIOS : il
-# fallait l'allumer à la main pour taper un chiffre au pavé numérique, mot de
-# passe compris.
+# Grenofar : « fais qu'automatiquement Verr Num du clavier est activé », puis
+# le 3 décembre : « toujours actif au démarrage, désactivable mais
+# automatiquement actif au démarrage ». La touche l'éteint quand on veut ;
+# au démarrage suivant, il est de nouveau allumé.
 #
-# Lancé deux fois : par LightDM avant l'écran de connexion
-# (greeter-setup-script, 70-grenos-verr-num.conf, en root sur l'écran du
-# greeter), puis par grenos-session. Il n'allume que ce qui est éteint (une
-# touche Num_Lock de trop l'éteindrait) et ne touche pas un PORTABLE : sur
-# beaucoup, le pavé numérique est DANS les lettres (U, I, O, J, K, L…), et
-# Verr Num allumé y ferait taper des chiffres à la place des lettres.
+#   grenos-verr-num           le serveur X (écran de connexion, session)
+#   grenos-verr-num console   les consoles texte tty1 à tty6, au démarrage
+#
+# Le serveur X démarre avec Verr Num ÉTEINT, quoi qu'ait fait le BIOS. Lancé
+# deux fois : par LightDM avant l'écran de connexion (greeter-setup-script,
+# 70-grenos-verr-num.conf, en root sur l'écran du greeter), puis par
+# grenos-session.
+#
+# CE QUI LE FAISAIT RATER (3 décembre). Un seul essai, à l'instant où X
+# démarre : le clavier n'y est pas toujours encore branché (udev l'ajoute un
+# peu après), et la touche envoyée tombait dans le vide. On réessaie donc
+# quelques secondes, en fond, sans retenir LightDM. On n'allume que ce qui
+# est éteint (une touche Num_Lock de trop l'éteindrait).
+#
+# Jamais sur un PORTABLE : sur beaucoup, le pavé numérique est DANS les
+# lettres (U, I, O, J, K, L…), et Verr Num allumé y ferait taper des
+# chiffres à la place des lettres.
 #
 # Rend TOUJOURS 0 : LightDM n'ouvre pas l'écran de connexion si son
 # greeter-setup-script échoue. Un clavier mal réglé ne doit jamais coûter un
 # écran noir.
 
 CHASSIS=${GRENOS_CHASSIS:-/sys/class/dmi/id/chassis_type}
+# Les secondes des nouveaux essais, en fond (vide : aucun, pour les essais).
+RELANCES=${GRENOS_VERR_NUM_RELANCES-"1 2 3 5"}
 
 # Les types SMBIOS des portables et tablettes : portable (8), ordinateur
 # portable (9), notebook (10), de poche (11), sous-notebook (14), tablette
@@ -27,10 +41,37 @@ case "$(cat "$CHASSIS" 2>/dev/null)" in
     8|9|10|11|14|30|31|32) exit 0 ;;
 esac
 
+if [ "${1:-}" = console ]; then
+    # Les consoles texte : le noyau, lui, garde l'état de chaque tty. `-D`
+    # en fait l'état par défaut, celui qu'une console retrouve après un
+    # effacement.
+    command -v setleds >/dev/null 2>&1 || exit 0
+    for tty in ${GRENOS_TTYS:-/dev/tty1 /dev/tty2 /dev/tty3 /dev/tty4 /dev/tty5 /dev/tty6}; do
+        [ -e "$tty" ] || continue
+        setleds -D +num < "$tty" >/dev/null 2>&1 || true
+    done
+    exit 0
+fi
+
 command -v xset >/dev/null 2>&1 && command -v xdotool >/dev/null 2>&1 || exit 0
 
-# « 01: Num Lock:    off » dans `xset q` : on ne bascule que dans ce cas.
-if xset q 2>/dev/null | grep -q 'Num Lock: *off'; then
-    xdotool key Num_Lock >/dev/null 2>&1 || true
+allumer() {
+    # « 01: Num Lock:    off » dans `xset q` : on ne bascule que dans ce cas.
+    if xset q 2>/dev/null | grep -q 'Num Lock: *off'; then
+        xdotool key Num_Lock >/dev/null 2>&1 || true
+    fi
+}
+
+allumer
+
+if [ -n "$RELANCES" ]; then
+    # En fond, détaché : LightDM attend la fin de ce script avant d'ouvrir
+    # l'écran de connexion.
+    (
+        for attente in $RELANCES; do
+            sleep "$attente"
+            allumer
+        done
+    ) </dev/null >/dev/null 2>&1 &
 fi
 exit 0

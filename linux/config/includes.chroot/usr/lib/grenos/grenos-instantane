@@ -84,8 +84,11 @@ fi
 #    coupe : on le distingue d une vraie erreur, parce que les deux ne se
 #    corrigent pas pareil.
 ETIQUETTE="${1:-avant une mise a jour de grenOS}"
+# Un fichier a NOUS, jamais un nom fixe dans /tmp : en root, un nom fixe
+# suit le lien qu un autre compte y aurait pose (audit du 3 decembre 2026).
+SORTIE=$(mktemp)
 if timeout 600 timeshift --create --scripted \
-        --comments "grenOS : $ETIQUETTE" > /tmp/grenos-instantane 2>&1; then
+        --comments "grenOS : $ETIQUETTE" > "$SORTIE" 2>&1; then
     ETAT="fait"
     RAISON="$ETIQUETTE"
 else
@@ -95,9 +98,9 @@ else
         RAISON="coupe apres dix minutes, le demarrage continue"
     else
         ETAT="echec"
-        RAISON="timeshift a rendu $code : $(tr -d '\n' < /tmp/grenos-instantane \
+        RAISON="timeshift a rendu $code : $(tr -d '\n' < "$SORTIE" \
                 | cut -c1-90)"
     fi
 fi
-rm -f /tmp/grenos-instantane
+rm -f "$SORTIE"
 finir

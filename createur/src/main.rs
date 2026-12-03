@@ -203,6 +203,18 @@ fn empreinte(chemin: &Path, dire: &dyn Dire, etape: &str) -> Result<String, Stri
 /// L'ISO dans le cache, téléchargée seulement si elle manque ou ne
 /// correspond pas à l'empreinte publiée.
 fn obtenir_iso(version: &Version, dire: &dyn Dire) -> Result<PathBuf, String> {
+    // SANS EMPREINTE, PAS DE CLÉ (audit de sécurité du 3 décembre 2026).
+    // L'ISO était écrite telle quelle si GitHub ne publiait pas d'empreinte :
+    // une réponse altérée en route, sans « digest », passait sans contrôle.
+    // Et le nom du fichier, qui vient de la même réponse, ne doit pas pouvoir
+    // sortir du cache.
+    let empreinte_valide = version.empreinte.len() == 64 && version.empreinte.bytes().all(|c| c.is_ascii_hexdigit());
+    if !empreinte_valide {
+        return Err("GitHub ne publie pas d'empreinte SHA-256 pour cette image : elle ne peut pas être vérifiée, rien n'est écrit".into());
+    }
+    if version.fichier.is_empty() || version.fichier.contains(['/', '\\', ':']) || version.fichier.starts_with('.') {
+        return Err(format!("nom de fichier refusé : {}", version.fichier));
+    }
     let dossier = dossier_cache();
     fs::create_dir_all(&dossier).map_err(|e| e.to_string())?;
     let chemin = dossier.join(&version.fichier);

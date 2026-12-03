@@ -1,0 +1,17 @@
+# Verr Num allumé sur les consoles texte dès le démarrage (3 décembre) : voir
+# /usr/lib/grenos/grenos-verr-num. Le serveur X, lui, est réglé par LightDM et
+# par la session.
+[Unit]
+Description=grenOS : Verr Num allume au demarrage
+DefaultDependencies=no
+After=systemd-vconsole-setup.service
+Before=getty.target display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/grenos/grenos-verr-num console
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=sysinit.target
