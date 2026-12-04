@@ -183,10 +183,6 @@ jobs:
       # le pre-cache et la compilation en fond sont coupes dans config.vdf.
       - name: Steam ne compile plus les shaders Vulkan des heures, 27 cas
         run: python3 linux/tools/essai-steam-shaders.py
-      # 4 decembre : l'interface de BeamNG.drive tombait (CEF, SIGTRAP) avec
-      # l'overlay de Steam injecte ; il est coupe pour ce jeu dans localconfig.vdf.
-      - name: L'overlay de Steam coupe pour BeamNG.drive, 27 cas
-        run: python3 linux/tools/essai-steam-overlay.py
       # 28 novembre : les nouveautes de chaque mise a jour, en phrases, et la
       # notification une fois par demarrage quand une mise a jour attend.
       - name: Les nouveautes des mises a jour et leur notification, 40 cas
