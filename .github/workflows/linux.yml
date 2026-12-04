@@ -183,6 +183,10 @@ jobs:
       # le pre-cache et la compilation en fond sont coupes dans config.vdf.
       - name: Steam ne compile plus les shaders Vulkan des heures, 27 cas
         run: python3 linux/tools/essai-steam-shaders.py
+      # 4 decembre : l'interface de BeamNG.drive Linux (CEF) tombait plusieurs
+      # fois par partie ; le jeu demarre par Proton Experimental (config.vdf).
+      - name: BeamNG.drive demarre par Proton, 25 cas
+        run: python3 linux/tools/essai-steam-proton.py
       # 28 novembre : les nouveautes de chaque mise a jour, en phrases, et la
       # notification une fois par demarrage quand une mise a jour attend.
       - name: Les nouveautes des mises a jour et leur notification, 40 cas
