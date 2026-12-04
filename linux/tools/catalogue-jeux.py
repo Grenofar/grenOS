@@ -8,7 +8,10 @@ Un catalogue de jeux écrit de mémoire ment à la première mise à jour d'un
 * l'API publique du Steam Store donne le vrai nom, la gratuité, le genre et
   surtout si le jeu a une version Linux native (`platforms.linux`) ;
 * la liste d'AreWeAntiCheatYet dit, pour les jeux à anti-triche, si l'éditeur
-  l'a activé sous Linux (Supported/Running) ou le refuse (Denied/Broken).
+  l'a activé sous Linux (Supported/Running) ou le refuse (Denied/Broken) ;
+* la liste publique de GeForce NOW dit lesquels de ces jeux refusés se jouent
+  quand même en nuage : le jeu tourne sur un PC Windows de NVIDIA, l'anti-triche
+  y est en règle, donc aucun risque de bannissement.
 
 Les entrées qui ne viennent pas de Steam (Fortnite, Roblox, les jeux de
 Flathub…) sont gardées telles quelles : elles sont écrites à la main, avec
@@ -16,6 +19,8 @@ leur raison.
 
     python3 linux/tools/catalogue-jeux.py          # réécrit jeux.json
     python3 linux/tools/catalogue-jeux.py --essai  # montre sans écrire
+    python3 linux/tools/catalogue-jeux.py --nuage  # seulement l'étape GeForce NOW,
+                                                   # sur le jeux.json tel qu'il est
 
 Un appid refusé par Steam est signalé et sauté, jamais deviné.
 """
@@ -32,6 +37,8 @@ import urllib.request
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHEMIN = os.path.join(RACINE, "linux", "config", "includes.chroot", "usr", "share", "grenos", "jeux.json")
 AWACY = "https://raw.githubusercontent.com/AreWeAntiCheatYet/AreWeAntiCheatYet/HEAD/games.json"
+GFN = "https://static.nvidiagrid.net/supported-public-game-list/locales/gfnpc-fr-FR.json"
+GFN_ADRESSE = "https://play.geforcenow.com"
 STORE = "https://store.steampowered.com/api/appdetails?appids=%d&l=french&cc=fr"
 
 # Les jeux proposés, par appid Steam. L'ordre est celui de l'affichage.
@@ -120,10 +127,56 @@ def entree_steam(appid, donnees, anticheat):
     return entree
 
 
+def appids_geforce_now():
+    """Les appid Steam que GeForce NOW sait lancer, d'après sa liste publique."""
+    appids = set()
+    for jeu in lire(GFN):
+        m = re.search(r"/app/(\d+)", jeu.get("steamUrl") or "")
+        if m and jeu.get("status") == "AVAILABLE":
+            appids.add(int(m.group(1)))
+    return appids
+
+
+def en_nuage_si_possible(entree, gfn):
+    """Un jeu bloqué sous Linux mais présent sur GeForce NOW se joue en nuage.
+
+    Rien ne contourne l'anti-triche : le jeu tourne sous Windows chez NVIDIA,
+    comme l'éditeur le veut, et l'image arrive ici. Pas de risque de ban.
+    """
+    if entree.get("etat") != "indisponible" or entree.get("steam") not in gfn:
+        return entree
+    entree.update(etat="nuage", source="nuage", adresse=GFN_ADRESSE, note=(
+        "Bloqué sous Linux par son anti-triche, mais il se joue en nuage avec GeForce NOW : "
+        "le jeu tourne sur un PC Windows de NVIDIA, avec ton compte Steam, donc aucun risque "
+        "de bannissement. Il faut posséder le jeu (ou qu'il soit gratuit) ; offre gratuite "
+        "avec file d'attente."))
+    return entree
+
+
+def ecrire(catalogue):
+    with io.open(CHEMIN, "w", encoding="utf-8", newline="\n") as fichier:
+        json.dump(catalogue, fichier, ensure_ascii=False, indent=1)
+        fichier.write("\n")
+    print("écrit :", CHEMIN)
+
+
 def main():
     essai = "--essai" in sys.argv
     with io.open(CHEMIN, encoding="utf-8") as fichier:
         catalogue = json.load(fichier)
+
+    print("GeForce NOW…")
+    gfn = appids_geforce_now()
+    print("  %d jeux Steam en nuage" % len(gfn))
+    if "--nuage" in sys.argv:
+        for j in catalogue["jeux"]:
+            avant = j.get("etat")
+            en_nuage_si_possible(j, gfn)
+            if j.get("etat") != avant:
+                print("  en nuage :", j["nom"])
+        if not essai:
+            ecrire(catalogue)
+        return
 
     print("AreWeAntiCheatYet…")
     awacy = {}
@@ -148,7 +201,8 @@ def main():
         if not reponse.get("success") or reponse["data"].get("type") != "game":
             refuses.append(appid)
             continue
-        calcules.append(entree_steam(appid, reponse["data"], awacy.get(appid)))
+        calcules.append(en_nuage_si_possible(
+            entree_steam(appid, reponse["data"], awacy.get(appid)), gfn))
         print("  %-8d %-40s %s" % (appid, calcules[-1]["nom"][:40], calcules[-1]["etat"]))
         time.sleep(1.6)  # l'API du magasin limite à ~200 requêtes par 5 minutes
 
@@ -163,10 +217,7 @@ def main():
     print("%d jeux au catalogue (%d calculés), %d appid(s) refusé(s) : %s"
           % (len(jeux), len(calcules), len(refuses), refuses))
     if not essai:
-        with io.open(CHEMIN, "w", encoding="utf-8", newline="\n") as fichier:
-            json.dump(catalogue, fichier, ensure_ascii=False, indent=1)
-            fichier.write("\n")
-        print("écrit :", CHEMIN)
+        ecrire(catalogue)
 
 
 if __name__ == "__main__":

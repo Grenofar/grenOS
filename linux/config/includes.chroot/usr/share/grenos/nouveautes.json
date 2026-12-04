@@ -9,6 +9,13 @@
       "texte": "Quand un site ou une application propose une clé d'accès (passkey) — Firefox, Chromium, Opera, Brave, Discord, VS Code… —, grenOS ouvre sa fenêtre : « Ce PC » garde la clé ici, protégée par le mot de passe de ta session ; « Un téléphone ou une tablette » affiche un QR code à scanner avec l'appareil photo de ton Android ou de ton iPhone, qui doit être à côté du PC (le Bluetooth le vérifie). Dans Chromium, Opera ou Brave, choisis « Clé de sécurité USB » quand le navigateur demande où la garder. Tes clés se voient et se suppriment dans Réglages › Compte."
     },
     {
+      "id": "2026-12-04-jeux-bloques-en-nuage",
+      "date": "2026-12-04",
+      "genre": "nouveaute",
+      "titre": "Rainbow Six Siege, Apex, Destiny 2, Rust et Battlefield jouables en nuage",
+      "texte": "Ces jeux refusent de démarrer sous Linux à cause de leur anti-triche. GrenLaunch ne les marque plus « Pas sur Linux » : un bouton « Jouer en nuage » les ouvre dans GeForce NOW, où ils tournent sur un PC Windows de NVIDIA avec ton compte Steam. Rien n'est contourné, donc aucun risque de bannissement. Fortnite, lui, se joue toujours en nuage par Xbox Cloud Gaming, gratuitement."
+    },
+    {
       "id": "2026-12-03-pilote-nvidia-survit-maj",
       "date": "2026-12-03",
       "genre": "correctif",

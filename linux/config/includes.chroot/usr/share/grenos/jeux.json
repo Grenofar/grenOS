@@ -615,14 +615,15 @@
    "cle": "steam-1172470",
    "nom": "Apex Legends",
    "genre": "Action · Gratuit",
-   "etat": "indisponible",
-   "source": "aucune",
+   "etat": "nuage",
+   "source": "nuage",
    "steam": 1172470,
    "couleurs": [
     "#123013",
     "#28e0b3"
    ],
-   "note": "L'éditeur n'a pas activé Easy Anti-Cheat, Hyperion sous Linux : le jeu en ligne refuse de démarrer. Aucun réglage n'y change rien."
+   "note": "Bloqué sous Linux par son anti-triche, mais il se joue en nuage avec GeForce NOW : le jeu tourne sur un PC Windows de NVIDIA, avec ton compte Steam, donc aucun risque de bannissement. Il faut posséder le jeu (ou qu'il soit gratuit) ; offre gratuite avec file d'attente.",
+   "adresse": "https://play.geforcenow.com"
   },
   {
    "cle": "steam-578080",
@@ -641,14 +642,15 @@
    "cle": "steam-1085660",
    "nom": "Destiny 2",
    "genre": "Action · Gratuit",
-   "etat": "indisponible",
-   "source": "aucune",
+   "etat": "nuage",
+   "source": "nuage",
    "steam": 1085660,
    "couleurs": [
     "#12302b",
     "#2875e0"
    ],
-   "note": "L'éditeur n'a pas activé BattlEye sous Linux : le jeu en ligne refuse de démarrer. Aucun réglage n'y change rien."
+   "note": "Bloqué sous Linux par son anti-triche, mais il se joue en nuage avec GeForce NOW : le jeu tourne sur un PC Windows de NVIDIA, avec ton compte Steam, donc aucun risque de bannissement. Il faut posséder le jeu (ou qu'il soit gratuit) ; offre gratuite avec file d'attente.",
+   "adresse": "https://play.geforcenow.com"
   },
   {
    "cle": "steam-1938090",
@@ -667,14 +669,15 @@
    "cle": "steam-359550",
    "nom": "Tom Clancy's Rainbow Six Siege",
    "genre": "Action · Gratuit",
-   "etat": "indisponible",
-   "source": "aucune",
+   "etat": "nuage",
+   "source": "nuage",
    "steam": 359550,
    "couleurs": [
     "#123024",
     "#28a2e0"
    ],
-   "note": "L'éditeur n'a pas activé FairFight, BattlEye, R6 ShieldGuard sous Linux : le jeu en ligne refuse de démarrer. Aucun réglage n'y change rien."
+   "note": "Bloqué sous Linux par son anti-triche, mais il se joue en nuage avec GeForce NOW : le jeu tourne sur un PC Windows de NVIDIA, avec ton compte Steam, donc aucun risque de bannissement. Il faut posséder le jeu (ou qu'il soit gratuit) ; offre gratuite avec file d'attente.",
+   "adresse": "https://play.geforcenow.com"
   },
   {
    "cle": "steam-2073850",
@@ -862,14 +865,15 @@
    "cle": "steam-252490",
    "nom": "Rust",
    "genre": "Action",
-   "etat": "indisponible",
-   "source": "aucune",
+   "etat": "nuage",
+   "source": "nuage",
    "steam": 252490,
    "couleurs": [
     "#301226",
     "#e02e28"
    ],
-   "note": "L'éditeur n'a pas activé Easy Anti-Cheat, VAC sous Linux : le jeu en ligne refuse de démarrer. Aucun réglage n'y change rien."
+   "note": "Bloqué sous Linux par son anti-triche, mais il se joue en nuage avec GeForce NOW : le jeu tourne sur un PC Windows de NVIDIA, avec ton compte Steam, donc aucun risque de bannissement. Il faut posséder le jeu (ou qu'il soit gratuit) ; offre gratuite avec file d'attente.",
+   "adresse": "https://play.geforcenow.com"
   },
   {
    "cle": "steam-892970",
@@ -1993,14 +1997,15 @@
    "cle": "steam-1238810",
    "nom": "Battlefield V",
    "genre": "Action",
-   "etat": "indisponible",
-   "source": "aucune",
+   "etat": "nuage",
+   "source": "nuage",
    "steam": 1238810,
    "couleurs": [
     "#2e3012",
     "#52e028"
    ],
-   "note": "L'éditeur n'a pas activé FairFight, EA anticheat sous Linux : le jeu en ligne refuse de démarrer. Aucun réglage n'y change rien."
+   "note": "Bloqué sous Linux par son anti-triche, mais il se joue en nuage avec GeForce NOW : le jeu tourne sur un PC Windows de NVIDIA, avec ton compte Steam, donc aucun risque de bannissement. Il faut posséder le jeu (ou qu'il soit gratuit) ; offre gratuite avec file d'attente.",
+   "adresse": "https://play.geforcenow.com"
   },
   {
    "cle": "steam-2358720",
@@ -2448,14 +2453,15 @@
    "cle": "steam-1238840",
    "nom": "Battlefield 1",
    "genre": "Action",
-   "etat": "indisponible",
-   "source": "aucune",
+   "etat": "nuage",
+   "source": "nuage",
    "steam": 1238840,
    "couleurs": [
     "#243012",
     "#28e03e"
    ],
-   "note": "L'éditeur n'a pas activé FairFight, EA anticheat sous Linux : le jeu en ligne refuse de démarrer. Aucun réglage n'y change rien."
+   "note": "Bloqué sous Linux par son anti-triche, mais il se joue en nuage avec GeForce NOW : le jeu tourne sur un PC Windows de NVIDIA, avec ton compte Steam, donc aucun risque de bannissement. Il faut posséder le jeu (ou qu'il soit gratuit) ; offre gratuite avec file d'attente.",
+   "adresse": "https://play.geforcenow.com"
   },
   {
    "cle": "steam-1888160",
