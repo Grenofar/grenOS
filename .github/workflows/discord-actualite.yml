@@ -1,0 +1,46 @@
+# Recopie l'actualité du site sur le Discord de grenOS, toutes les 30 minutes
+# et à la demande (4 décembre). Un sujet ajouté à la page /actualite
+# (dépôt grenos-web-download, lib/actualite.ts) arrive dans #nouveautes ou
+# #annonces sans rien faire de plus. Voir docs/discord-bot.md.
+#
+# Sans secret DISCORD_TOKEN, le flux reste vert avec un avertissement : un
+# échec toutes les 30 minutes n'apprendrait rien de plus.
+name: discord-actualite
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      essai:
+        description: "Montrer ce qui partirait, sans rien poster"
+        type: boolean
+        default: false
+
+concurrency:
+  group: discord-actualite
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  actualite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/discord
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Poster ce qui manque
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+        run: |
+          if [ -z "$DISCORD_TOKEN" ]; then
+            echo "::warning::Pas de secret DISCORD_TOKEN : rien n'est recopié sur Discord."
+            exit 0
+          fi
+          node scripts/discord/actualite.mjs ${{ inputs.essai && '--essai' || '' }}

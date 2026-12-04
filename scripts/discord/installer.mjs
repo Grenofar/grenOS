@@ -9,6 +9,7 @@
 // Le script ne tourne que sur un serveur neuf (2 membres au plus : toi et le
 // bot), parce qu'il efface les salons et rôles existants avant de tout créer.
 import { readFileSync } from "node:fs";
+import { COMMANDES } from "./commandes.mjs";
 
 const JETON = process.env.DISCORD_TOKEN;
 const NOM_SERVEUR = process.env.DISCORD_SERVEUR ?? "grenOS";
@@ -87,7 +88,7 @@ const logo = `data:image/png;base64,${icone.toString("base64")}`;
 await api("PATCH", "/applications/@me", {
   icon: logo,
   description:
-    "Le bot de grenOS : /telecharger, /nouveautes, /aide, /grenos. https://grenos.vercel.app",
+    "Le bot de grenOS : /telecharger, /nouveautes, /actualite, /aide, /grenos. https://grenos.vercel.app",
 });
 await api("PATCH", "/users/@me", { avatar: logo });
 console.log("Logo posé sur l'application et le bot");
@@ -451,7 +452,7 @@ const annonce = await api("POST", `/channels/${salons.annonces}/messages`, {
         "• **Code source** : https://github.com/Grenofar/grenOS",
         "• **Reddit** : https://www.reddit.com/r/grenOS",
         "",
-        "Tape **/telecharger**, **/nouveautes**, **/aide** ou **/grenos** dans n'importe quel salon.",
+        "Tape **/telecharger**, **/nouveautes**, **/actualite**, **/aide** ou **/grenos** dans n'importe quel salon.",
       ].join("\n"),
     },
   ],
@@ -505,17 +506,6 @@ for (const g of guides) {
 console.log("Règles, annonce et guides publiés");
 
 // 7. Commandes du bot ---------------------------------------------------------
-await api("PUT", `/applications/${app.id}/guilds/${G}/commands`, [
-  { name: "telecharger", description: "Où et comment télécharger grenOS" },
-  {
-    name: "nouveautes", description: "Les dernières nouveautés de grenOS",
-    options: [{
-      type: 4, name: "nombre", description: "Combien (1 à 5)",
-      required: false, min_value: 1, max_value: 5,
-    }],
-  },
-  { name: "aide", description: "Comment demander de l'aide" },
-  { name: "grenos", description: "C'est quoi grenOS ? Les liens utiles" },
-]);
+await api("PUT", `/applications/${app.id}/guilds/${G}/commands`, COMMANDES);
 console.log("Commandes du bot déclarées");
 console.log("\nTerminé.");

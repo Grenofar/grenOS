@@ -1,10 +1,10 @@
 // Le bot Discord de grenOS.
 //
 // Discord appelle cette adresse à chaque commande tapée sur le serveur
-// (`/telecharger`, `/nouveautes`...). Rien ne tourne en continu : pas de
-// connexion ouverte à garder, donc rien à relancer ni à renouveler, et
-// Vercel ne facture rien. Les commandes elles-mêmes sont déclarées une fois
-// par scripts/discord/installer.mjs.
+// (`/telecharger`, `/nouveautes`, `/actualite`...). Rien ne tourne en
+// continu : pas de connexion ouverte à garder, donc rien à relancer ni à
+// renouveler, et Vercel ne facture rien. Les commandes elles-mêmes sont
+// déclarées par scripts/discord/commandes.mjs. Voir docs/discord-bot.md.
 import { createPublicKey, verify } from "node:crypto";
 
 export const runtime = "nodejs";
@@ -20,6 +20,7 @@ const SITE = "https://grenos.vercel.app";
 const DEPOT = "https://github.com/Grenofar/grenOS";
 const NOUVEAUTES =
   "https://raw.githubusercontent.com/Grenofar/grenOS/main/linux/config/includes.chroot/usr/share/grenos/nouveautes.json";
+const ACTUALITE = `${SITE}/actualite.json`;
 const VIOLET = 0x6d5ff0;
 
 // Une clé Ed25519 brute de 32 octets, enveloppée en SPKI pour node:crypto.
@@ -71,6 +72,25 @@ async function dernieresNouveautes(nombre: number): Promise<Nouveaute[]> {
   return (json.nouveautes ?? []).slice(0, nombre);
 }
 
+// Les sujets de la page /actualite du site, que scripts/discord/actualite.mjs
+// recopie aussi dans #nouveautes et #annonces.
+type Sujet = {
+  id: string;
+  genre: "probleme" | "nouveau" | "annonce";
+  quand: { fr: string };
+  titre: { fr: string };
+  texte: { fr: string };
+};
+
+async function actualite(): Promise<Sujet[]> {
+  const reponse = await fetch(ACTUALITE, { next: { revalidate: 300 } });
+  if (!reponse.ok) return [];
+  const json = (await reponse.json()) as { sujets?: Sujet[] };
+  return json.sujets ?? [];
+}
+
+const ICONE = { probleme: "⚠️", nouveau: "✨", annonce: "📢" } as const;
+
 function couper(texte: string, max: number) {
   return texte.length <= max ? texte : texte.slice(0, max - 1).trimEnd() + "…";
 }
@@ -107,6 +127,24 @@ async function commande(nom: string, options: { name: string; value: unknown }[]
         fields: liste.map((n) => ({
           name: `${n.genre === "correctif" ? "🔧" : "✨"} ${couper(n.titre, 240)}`,
           value: `${couper(n.texte, 900)}\n*${n.date}*`,
+        })),
+      });
+    }
+
+    case "actualite": {
+      const sujets = (await actualite()).slice(0, 8);
+      if (sujets.length === 0) {
+        return repondre(
+          { title: "Actualité", description: "Impossible de lire l'actualité pour l'instant." },
+          true,
+        );
+      }
+      return repondre({
+        title: "Ce qui se passe en ce moment",
+        url: `${SITE}/actualite`,
+        fields: sujets.map((s) => ({
+          name: `${ICONE[s.genre] ?? "📢"} ${couper(s.titre.fr, 240)}`,
+          value: `${couper(s.texte.fr, 400)}\n*${s.quand.fr}*`,
         })),
       });
     }
