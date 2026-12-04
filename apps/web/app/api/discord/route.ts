@@ -45,7 +45,7 @@ function signatureValide(corps: string, signature: string, horodatage: string) {
 
 type Encart = {
   title: string;
-  description: string;
+  description?: string;
   url?: string;
   color?: number;
   fields?: { name: string; value: string; inline?: boolean }[];
