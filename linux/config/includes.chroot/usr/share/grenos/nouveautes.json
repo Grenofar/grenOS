@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-04-steam-menus",
+      "date": "2026-12-04",
+      "genre": "correctif",
+      "titre": "Les menus de Steam ouvrent ce que tu y choisis",
+      "texte": "Dans Steam, cliquer sur « Propriétés… » (clic droit sur un jeu, ou la roue dentée) refermait le menu sans rien ouvrir. grenOS active le remède prévu par Steam, une fois, Steam fermé. Pour l'enlever : Steam › Paramètres › Interface › « Enable context menu focus compatibility mode »."
+    },
+    {
       "id": "2026-12-04-beamng-proton",
       "date": "2026-12-04",
       "genre": "correctif",

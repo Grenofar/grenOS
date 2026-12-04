@@ -187,6 +187,10 @@ jobs:
       # fois par partie ; le jeu demarre par Proton Experimental (config.vdf).
       - name: BeamNG.drive demarre par Proton, 25 cas
         run: python3 linux/tools/essai-steam-proton.py
+      # 4 decembre : « Proprietes » ne s'ouvrait pas depuis les menus de Steam ;
+      # son mode de compatibilite des menus est active dans son localStorage.
+      - name: Les menus de Steam ouvrent ce qu on y choisit, 31 cas
+        run: python3 linux/tools/essai-steam-menus.py
       # 28 novembre : les nouveautes de chaque mise a jour, en phrases, et la
       # notification une fois par demarrage quand une mise a jour attend.
       - name: Les nouveautes des mises a jour et leur notification, 40 cas

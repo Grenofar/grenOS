@@ -374,6 +374,14 @@ if [ -x /usr/lib/grenos/grenos-steam-proton ]; then
     nice -n 10 /usr/lib/grenos/grenos-steam-proton &
 fi
 
+# LES MENUS DE STEAM OUVRENT CE QU'ON Y CHOISIT (4 décembre). « Propriétés… »
+# se refermait sans rien ouvrir (défaut connu de Steam sous Linux). Le remède
+# de Valve, « context menu focus compatibility mode », est activé dans le
+# localStorage de Steam dès qu'il est fermé, une fois ; puis il s'arrête.
+if [ -x /usr/lib/grenos/grenos-steam-menus ]; then
+    nice -n 10 /usr/lib/grenos/grenos-steam-menus &
+fi
+
 # UNE NOTIFICATION QUAND UNE MISE À JOUR ATTEND (28 novembre). Grenofar :
 # « à chaque redémarrage il vérifie s'il y a une mise à jour, n'installe pas,
 # et s'il y en a, grenOS fait une notif ». La vérification est celle du

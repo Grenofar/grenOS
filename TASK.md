@@ -26,11 +26,17 @@
   relancé affiche « Proton Experimental » dans Propriétés › Compatibilité.
   essai-steam-proton.py : 25 cas. PAS ENCORE VU : le jeu joué par Proton
   sans écran gris (téléchargement de la version Windows à faire).
-- [à voir] Propriétés de Steam qui ne s'ouvrent plus par le menu, chez lui,
-  après la fermeture d'une fenêtre Propriétés (webhelper.txt : « Applying
-  safe browser shutdown workaround », puis plus aucun CreatingPopup) ;
-  steam://gameproperties/284160 les ouvre toujours. Steam relancé : à
-  revérifier à la main.
+- RÉGLÉ, vérifié chez lui : « Properties… » des menus de Steam ne s'ouvrait
+  pas (aucun CreatingPopup dans webhelper.txt ; steam://gameproperties/
+  l'ouvrait). Pas grenos-steam-manettes : mis en pause (kill -STOP), même
+  chose. Défaut connu de Steam (steam-for-linux #13711) ; remède de Valve,
+  Paramètres › Interface › « Enable context menu focus compatibility mode » :
+  activé, il ouvre à la main. Rangé dans le localStorage de Steam (LevelDB,
+  clé EnableContextMenuBlurDelay3, lue par steamui/sp.js).
+  `grenos-steam-menus` (session, Steam fermé et base non verrouillée, une
+  fois) y ajoute le lot. Sur sa vraie base : journal de 42 902 octets
+  récrit à l'octet près ; journal remis à l'état d'avant, programme lancé,
+  Steam relancé affiche le mode activé. essai-steam-menus.py : 31 cas.
 
 **3 décembre — Supabase bloqué EN ENTIER ; le site le dit (/actualite).**
 - MESURÉ : avec la vraie clé publique, la base répond 402 elle aussi (une
