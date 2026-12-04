@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+"""grenos-steam-menus — les menus de Steam ouvrent ce qu'on y choisit (4 décembre).
+
+Grenofar : « quand je clique sur propriété ça fait rien ».
+
+CE QUI A ÉTÉ VU SUR SON PC : clic droit sur un jeu (ou la roue dentée),
+« Properties… » : le menu se ferme, et Steam ne tente même pas de créer la
+fenêtre (webhelper.txt : aucun « CreatingPopup »). steam://gameproperties/<id>
+l'ouvre, lui. grenos-steam-manettes mis en pause (kill -STOP) : même chose,
+ce n'est pas lui. C'est un défaut connu de Steam sous Linux
+(ValveSoftware/steam-for-linux #13711), et Valve a son remède : Steam ›
+Paramètres › Interface › « Enable context menu focus compatibility mode ».
+Activé chez lui : « Properties… » s'ouvre à la main.
+
+OÙ STEAM LE RANGE : nulle part dans ses .vdf. Son interface lit
+localStorage « EnableContextMenuBlurDelay3 » == "true" (steamui/sp.js), pour
+l'origine https://steamloopback.host. Le localStorage de Chromium est une base
+LevelDB (config/htmlcache/Default/Local Storage/leveldb) ; Steam y a écrit,
+au clic, un lot de séquence 172 avec la clé
+    _https://steamloopback.host \\x00 \\x01 EnableContextMenuBlurDelay3
+et la valeur \\x01 true (\\x01 : texte en Latin-1).
+
+CE PROGRAMME ajoute ce même lot à la fin du journal de la base, au format de
+LevelDB (blocs de 32 Kio, CRC32C masqué, numéro de séquence suivant le
+dernier), et rien d'autre. Seulement :
+- Steam FERMÉ, et le verrou LOCK de la base libre (Chromium le tient tant
+  qu'il l'a ouverte) ;
+- UNE FOIS : noté dans ~/.local/state/grenos/steam-menus ;
+- si la clé n'y est pas déjà : "true" ou "false", c'est le choix de la
+  personne, qu'on ne touche pas ;
+- le journal d'avant est copié dans ~/.local/state/grenos/steam-menus-avant/.
+
+    grenos-steam-menus             à l'ouverture de session (grenos-session) :
+                                   une passe tout de suite, puis toutes les
+                                   10 s tant que ce n'est pas fait
+    grenos-steam-menus --une-fois  une passe, puis s'arrête
+"""
+import fcntl
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import time
+
+STEAM = "~/.var/app/com.valvesoftware.Steam/.local/share/Steam"
+BASE = "config/htmlcache/Default/Local Storage/leveldb"
+ETAT = "~/.local/state/grenos/steam-menus"
+AVANT = "~/.local/state/grenos/steam-menus-avant"
+CLE = b"_https://steamloopback.host\x00\x01EnableContextMenuBlurDelay3"
+VALEUR = b"\x01true"
+BLOC = 32768
+ENTETE = 7          # crc (4), longueur (2), type (1)
+PLEIN, PREMIER, MILIEU, DERNIER = 1, 2, 3, 4
+
+
+def dire(texte):
+    print(f"grenos: steam menus : {texte}", file=sys.stderr, flush=True)
+
+
+# ---- LevelDB (fonctions pures, essayées par essai-steam-menus.py) -------------------
+def _table_crc32c():
+    table = []
+    for n in range(256):
+        c = n
+        for _ in range(8):
+            c = (c >> 1) ^ 0x82F63B78 if c & 1 else c >> 1
+        table.append(c)
+    return table
+
+
+_TABLE = _table_crc32c()
+
+
+def crc32c(donnees, crc=0):
+    crc ^= 0xFFFFFFFF
+    for octet in donnees:
+        crc = _TABLE[(crc ^ octet) & 0xFF] ^ (crc >> 8)
+    return crc ^ 0xFFFFFFFF
+
+
+def masquer(crc):
+    """Le CRC tel que LevelDB l'écrit (util/crc32c.h, Mask)."""
+    return ((((crc >> 15) | (crc << 17)) & 0xFFFFFFFF) + 0xA282EAD8) & 0xFFFFFFFF
+
+
+def varint(nombre):
+    sortie = bytearray()
+    while nombre >= 0x80:
+        sortie.append((nombre & 0x7F) | 0x80)
+        nombre >>= 7
+    sortie.append(nombre)
+    return bytes(sortie)
+
+
+def lire_varint(donnees, i):
+    nombre = decalage = 0
+    while True:
+        if i >= len(donnees):
+            raise ValueError("varint coupé")
+        octet = donnees[i]
+        i += 1
+        nombre |= (octet & 0x7F) << decalage
+        decalage += 7
+        if octet < 0x80:
+            return nombre, i
+
+
+def enregistrements(donnees):
+    """Les enregistrements d'un fichier au format journal de LevelDB (.log ou
+    MANIFEST), fragments recollés. ValueError sur un CRC faux ou un fichier
+    coupé : on ne touche pas à ce qu'on ne lit pas entièrement."""
+    sortie, morceau, i = [], None, 0
+    while i < len(donnees):
+        reste = BLOC - i % BLOC
+        if reste < ENTETE:
+            i += reste            # la fin d'un bloc, bourrée de zéros
+            continue
+        if i + ENTETE > len(donnees):
+            raise ValueError("en-tête coupé")
+        crc, longueur, genre = struct.unpack_from("<IHB", donnees, i)
+        if genre == 0 and longueur == 0 and crc == 0:
+            # Des zéros préalloués : LevelDB sauterait au bloc suivant, et un
+            # ajout posé juste après ne serait jamais lu. On n'y touche pas.
+            raise ValueError("journal bourré de zéros")
+        corps = donnees[i + ENTETE:i + ENTETE + longueur]
+        if len(corps) != longueur or ENTETE + longueur > reste:
+            raise ValueError("enregistrement coupé")
+        if masquer(crc32c(bytes([genre]) + corps)) != crc:
+            raise ValueError(f"CRC faux à l'octet {i}")
+        i += ENTETE + longueur
+        if genre == PLEIN:
+            sortie.append(corps)
+        elif genre == PREMIER:
+            morceau = corps
+        elif genre == MILIEU and morceau is not None:
+            morceau += corps
+        elif genre == DERNIER and morceau is not None:
+            sortie.append(morceau + corps)
+            morceau = None
+        else:
+            raise ValueError(f"fragment inattendu (type {genre})")
+    return sortie
+
+
+def lot(sequence, cles_valeurs):
+    """Un WriteBatch de LevelDB : séquence (8), nombre (4), puis des Put."""
+    corps = struct.pack("<QI", sequence, len(cles_valeurs))
+    for cle, valeur in cles_valeurs:
+        corps += b"\x01" + varint(len(cle)) + cle + varint(len(valeur)) + valeur
+    return corps
+
+
+def contenu_lot(corps):
+    """(séquence, nombre, [(type, clé, valeur)]) d'un WriteBatch."""
+    if len(corps) < 12:
+        raise ValueError("lot trop court")
+    sequence, nombre = struct.unpack_from("<QI", corps, 0)
+    i, operations = 12, []
+    for _ in range(nombre):
+        genre = corps[i]
+        i += 1
+        longueur, i = lire_varint(corps, i)
+        cle = corps[i:i + longueur]
+        i += longueur
+        valeur = b""
+        if genre == 1:
+            longueur, i = lire_varint(corps, i)
+            valeur = corps[i:i + longueur]
+            i += longueur
+        elif genre != 0:
+            raise ValueError(f"opération inconnue {genre}")
+        operations.append((genre, cle, valeur))
+    return sequence, nombre, operations
+
+
+def manifeste(donnees):
+    """(numéro du journal courant, dernière séquence) d'un MANIFEST."""
+    journal = derniere = 0
+    for edition in enregistrements(donnees):
+        i = 0
+        while i < len(edition):
+            etiquette, i = lire_varint(edition, i)
+            if etiquette == 1:                      # comparateur
+                n, i = lire_varint(edition, i)
+                i += n
+            elif etiquette in (2, 3, 4, 9):         # journal, fichier suivant, séquence, ancien journal
+                valeur, i = lire_varint(edition, i)
+                if etiquette == 2:
+                    journal = valeur
+                elif etiquette == 4:
+                    derniere = max(derniere, valeur)
+            elif etiquette == 5:                    # pointeur de compaction
+                _, i = lire_varint(edition, i)
+                n, i = lire_varint(edition, i)
+                i += n
+            elif etiquette == 6:                    # fichier supprimé
+                _, i = lire_varint(edition, i)
+                _, i = lire_varint(edition, i)
+            elif etiquette == 7:                    # fichier ajouté
+                for _ in range(3):
+                    _, i = lire_varint(edition, i)
+                for _ in range(2):
+                    n, i = lire_varint(edition, i)
+                    i += n
+            else:
+                raise ValueError(f"MANIFEST : étiquette inconnue {etiquette}")
+    return journal, derniere
+
+
+def ajouter(journal, corps):
+    """Le texte d'un journal LevelDB auquel on ajoute l'enregistrement `corps`,
+    découpé comme LevelDB le fait (log_writer.cc)."""
+    sortie = bytearray(journal)
+    premier = True
+    while True:
+        reste = BLOC - len(sortie) % BLOC
+        if reste < ENTETE:
+            sortie += b"\x00" * reste
+            reste = BLOC
+        place = reste - ENTETE
+        morceau, corps = corps[:place], corps[place:]
+        if premier:
+            genre = PLEIN if not corps else PREMIER
+        else:
+            genre = DERNIER if not corps else MILIEU
+        crc = masquer(crc32c(bytes([genre]) + morceau))
+        sortie += struct.pack("<IHB", crc, len(morceau), genre) + morceau
+        premier = False
+        if not corps:
+            return bytes(sortie)
+
+
+def regler(fichiers, cle=CLE, valeur=VALEUR):
+    """fichiers : nom → contenu de la base (CURRENT, MANIFEST-*, *.log, *.ldb).
+    Rend (nom du journal, nouveau contenu), ou (None, None) si la clé y est
+    déjà. ValueError si la base n'a pas la forme attendue."""
+    courant = fichiers.get("CURRENT", b"").decode("ascii", "replace").strip()
+    if not courant.startswith("MANIFEST-") or courant not in fichiers:
+        raise ValueError("pas de MANIFEST courant")
+    numero, derniere = manifeste(fichiers[courant])
+    # LevelDB rejoue tous les journaux numérotés à partir de celui du MANIFEST
+    # (Chromium les réutilise sans le récrire) : le courant est le plus récent.
+    journaux = sorted((int(n[:-4]), n) for n in fichiers
+                      if n.endswith(".log") and n[:-4].isdigit() and int(n[:-4]) >= numero)
+    if not journaux:
+        raise ValueError("aucun journal")
+    nom = journaux[-1][1]
+    for autre, contenu in fichiers.items():
+        if autre.endswith(".log"):
+            for corps in enregistrements(contenu):
+                sequence, nombre, operations = contenu_lot(corps)
+                derniere = max(derniere, sequence + nombre - 1)
+                if any(c == cle for _, c, _ in operations):
+                    return None, None
+        elif autre.endswith(".ldb") and cle.rsplit(b"\x01", 1)[-1] in contenu:
+            return None, None   # écrite puis compactée : déjà choisie
+    return nom, ajouter(fichiers[nom], lot(derniere + 1, [(cle, valeur)]))
+
+
+# ---- Steam et l'état ---------------------------------------------------------------
+def steam_tourne():
+    """Steam Flatpak a-t-il une instance ? Dans le doute, oui."""
+    try:
+        sortie = subprocess.run(["flatpak", "ps", "--columns=application"],
+                                capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return "com.valvesoftware.Steam" in sortie
+
+
+def base_libre(base):
+    """Personne ne tient le verrou de la base (Chromium le prend en l'ouvrant)."""
+    try:
+        with open(os.path.join(base, "LOCK"), "a+b") as verrou:
+            fcntl.lockf(verrou, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.lockf(verrou, fcntl.LOCK_UN)
+        return True
+    except OSError:
+        return False
+
+
+def noter(etat, texte):
+    os.makedirs(os.path.dirname(etat), exist_ok=True)
+    with open(etat, "w", encoding="utf-8") as f:
+        f.write(texte + "\n")
+
+
+def passe(steam=STEAM, etat=ETAT, avant=AVANT, tourne=steam_tourne):
+    """Active le mode de compatibilité des menus si c'est à faire. Rend
+    « fait » (noté avant), « écrit », « déjà » (la clé y était), ou None :
+    rien de fait, à réessayer (Steam jamais ouvert, ou ouvert)."""
+    steam, etat, avant = (os.path.expanduser(c) for c in (steam, etat, avant))
+    if os.path.exists(etat):
+        return "fait"
+    base = os.path.join(steam, BASE)
+    if not os.path.isfile(os.path.join(base, "CURRENT")):
+        return None   # Steam jamais ouvert : la base n'existe pas encore
+    if tourne() or not base_libre(base):
+        return None
+    fichiers = {}
+    for nom in os.listdir(base):
+        if nom == "CURRENT" or nom.startswith("MANIFEST-") or nom.endswith((".log", ".ldb")):
+            with open(os.path.join(base, nom), "rb") as f:
+                fichiers[nom] = f.read()
+    nom, nouveau = regler(fichiers)
+    if nom is None:
+        noter(etat, "la personne avait déjà choisi")
+        return "déjà"
+    os.makedirs(avant, exist_ok=True)
+    shutil.copy2(os.path.join(base, nom), os.path.join(avant, nom))
+    chemin = os.path.join(base, nom)
+    with open(chemin, "ab") as f:
+        f.write(nouveau[len(fichiers[nom]):])
+    noter(etat, "mode de compatibilité des menus activé")
+    dire("mode de compatibilité des menus activé")
+    return "écrit"
+
+
+def veiller():
+    dernier = None
+    while True:
+        try:
+            if passe():
+                return
+        except Exception as souci:   # une base illisible : on le dit une fois, et on réessaie
+            if str(souci) != dernier:
+                dire(f"localStorage : {souci}, rien n'est écrit")
+                dernier = str(souci)
+        time.sleep(10)
+
+
+def main(arguments):
+    if arguments[:1] == ["--une-fois"]:
+        try:
+            resultat = passe()
+        except ValueError as souci:
+            dire(f"localStorage : {souci}, rien n'est écrit")
+            return 1
+        print(resultat or "à refaire (Steam ouvert ou jamais lancé)")
+        return 0
+    veiller()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
