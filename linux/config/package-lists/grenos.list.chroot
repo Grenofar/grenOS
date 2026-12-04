@@ -487,6 +487,14 @@ picom
 ## touche au lieu de taper son mot de passe (Réglages › Compte).
 libpam-u2f
 pamu2fcfg
+## Les clés d'accès (4 décembre) : le QR code que lit le téléphone (fenêtre
+## grenos-cles-acces-fenetre). Le reste (CTAP2, Noise, CBOR) est écrit dans
+## cles_acces.py et hybride.py avec python3-cryptography, déjà là.
+python3-qrcode
+## Ce sur quoi elles reposent, jusque-là arrivé par d'autres paquets : on le
+## nomme, pour qu'un départ de ces paquets ne les emporte pas.
+python3-cryptography
+python3-dbus
 ## Le lecteur d'images SVG. Papirus est un theme **en SVG** : sans lui,
 ## GdkPixbuf ne sait pas ouvrir ses fichiers, et ces icones ne s'affichent pas
 ## du tout. On reglait le theme et on ne pouvait pas le dessiner.

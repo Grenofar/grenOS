@@ -200,6 +200,10 @@
       case "reglages_dpi_lire": return 96;
       case "reglages_cle_etat": return { outil: true, cles: window.APERCU_CLES || 0 };
       case "reglages_cle_ajouter": await attendre(900); window.APERCU_CLES = (window.APERCU_CLES || 0) + 1; return "Clé enregistrée. À l'ouverture de session et pour les gestes d'administrateur, toucher la clé suffit ; le mot de passe marche toujours.";
+      case "reglages_cles_acces": return { pret: true, cles: window.APERCU_PASSKEYS || (window.APERCU_PASSKEYS = [
+        { id: "A", site: "github.com", nom: "lea", affiche: "Léa", cree: "2026-12-04 10:12", utilise: "2026-12-04 18:40" },
+        { id: "B", site: "accounts.google.com", nom: "lea@exemple.org", affiche: "Léa", cree: "2026-12-04 11:02", utilise: "" }]) };
+      case "reglages_cle_acces_oublier": window.APERCU_PASSKEYS = (window.APERCU_PASSKEYS || []).filter((c) => c.id !== a.id); return "Clé d'accès supprimée de ce PC. Pense à la retirer aussi dans les réglages du site.";
       case "reglages_cle_retirer": window.APERCU_CLES = 0; return "Clés retirées. Le mot de passe reste le seul moyen.";
       case "grenai_claude_code": return null;
       case "grenai_mcp_etat": return { branche: !!window.APERCU_MCP, desktop: false, code_installe: false, serveur: true };

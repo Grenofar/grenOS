@@ -390,6 +390,15 @@ if [ -x /usr/lib/grenos/grenos-presse-natif ]; then
     grenos-veilleur /usr/lib/grenos/grenos-presse-natif &
 fi
 
+# LES CLÉS D'ACCÈS (4 décembre). Grenofar : « un système de clé d'accès,
+# direct dans le PC ou un QR code à scanner depuis son mobile, comme
+# Windows ». Firefox et Chromium voient une clé de sécurité ; quand un site
+# en demande une, la fenêtre « Ce PC / Un téléphone » s'ouvre. Voir
+# /usr/lib/grenos/cles_acces.py.
+if [ -x /usr/lib/grenos/grenos-cles-acces ]; then
+    grenos-veilleur nice -n 5 /usr/lib/grenos/grenos-cles-acces &
+fi
+
 # LA VEILLE VERROUILLE (26 novembre) : avant toute mise en veille (capot,
 # bouton, menu), la session passe à l'écran de connexion ; au réveil, une
 # touche ou un clic le montre. Seulement avec LightDM, et hors clé live.

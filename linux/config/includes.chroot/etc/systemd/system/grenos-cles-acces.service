@@ -1,0 +1,24 @@
+[Unit]
+Description=grenOS : la cle d'acces virtuelle (relais uhid, voir cles_acces.py)
+After=systemd-udevd.service
+
+[Service]
+Type=simple
+ExecStartPre=-/sbin/modprobe uhid
+ExecStart=/usr/lib/grenos/grenos-cles-acces-relais
+Restart=on-failure
+RestartSec=2
+RuntimeDirectory=grenos-cles-acces
+RuntimeDirectoryMode=0755
+# Il ne lit aucune cle : rien a faire dans /home, rien a ecrire ailleurs.
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+NoNewPrivileges=yes
+DevicePolicy=closed
+DeviceAllow=/dev/uhid rw
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

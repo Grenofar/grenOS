@@ -274,6 +274,7 @@
           dire,
           note("Un mot de passe protège aussi l'installation de logiciels et les réglages du système.")),
         await carteNavigateur(),
+        await carteClesAcces(),
         await carteCle()];
     },
 
@@ -714,6 +715,35 @@
     if (cible) { D.cibleAppli = cible; delete D.pages[cle].dataset.garnie; }
     montrer(cle);
   };
+
+  // LES CLÉS D'ACCÈS (4 décembre) : les passkeys gardées sur ce PC. Quand un
+  // site en demande une, grenOS ouvre sa fenêtre « Ce PC / Un téléphone »
+  // (QR code), comme Windows Hello. Ici, on les voit et on les supprime.
+  async function carteClesAcces() {
+    const dire = el("p.note");
+    const zone = el("div");
+    const redessiner = async () => {
+      const e = await api.appeler("reglages_cles_acces");
+      zone.replaceChildren();
+      if (!e.cles.length) {
+        zone.append(note("Aucune clé d'accès sur ce PC pour l'instant."));
+      }
+      for (const c of e.cles) {
+        const qui = c.affiche && c.nom && c.affiche !== c.nom ? `${c.affiche} (${c.nom})` : (c.affiche || c.nom || "Compte sans nom");
+        const quand = c.utilise ? `utilisée le ${c.utilise}` : `créée le ${c.cree}`;
+        zone.append(ligne(`${c.site} — ${qui}`, el("div.rg-rangee", el("span.note", quand),
+          bouton("Supprimer", "discret", async () => {
+            try { dire.textContent = await api.appeler("reglages_cle_acces_oublier", { id: c.id }); } catch (err) { dire.textContent = String(err); }
+            redessiner();
+          }))));
+      }
+      if (!e.pret) zone.append(note("Le service des clés d'accès démarre avec la prochaine mise à jour ou au prochain redémarrage."));
+    };
+    await redessiner();
+    return carte(ligne("Clés d'accès", el("span", "Navigateurs et applications")),
+      zone, dire,
+      note("Quand un site propose une clé d'accès (passkey), grenOS demande où la garder : sur ce PC, protégée par ton mot de passe, ou sur ton téléphone en scannant un QR code — le Bluetooth du PC vérifie qu'il est à côté. Dans Chromium, Opera ou Brave, choisis « Clé de sécurité USB » quand il te le demande."));
+  }
 
   // LA CLÉ DE SÉCURITÉ (19 novembre) : une clé FIDO2/U2F (YubiKey…) qu'on
   // touche au lieu de taper son mot de passe. Facultative, jamais

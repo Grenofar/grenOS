@@ -486,6 +486,8 @@ fn main() {
             reglages::reglages_cle_etat,
             reglages::reglages_cle_ajouter,
             reglages::reglages_cle_retirer,
+            reglages::reglages_cles_acces,
+            reglages::reglages_cle_acces_oublier,
             reglages::reglages_barre,
             reglages::reglages_dpi,
             jeux::jeux_vue,

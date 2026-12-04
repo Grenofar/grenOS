@@ -539,6 +539,65 @@ pub fn reglages_cle_retirer() -> Result<String, String> {
     Ok("Clés retirées. Le mot de passe reste le seul moyen.".into())
 }
 
+// ------------------------------------------- les clés d'accès (passkeys)
+//
+// 4 décembre, Grenofar : « un système de clé d'accès, direct dans le PC ou un
+// QR code à scanner pour en utiliser une depuis son mobile, comme Windows ».
+// Les clés vivent dans ~/.local/share/grenos/cles-acces.json (écrit par
+// /usr/lib/grenos/cles_acces.py). Cette page les liste et les oublie ; elle
+// ne montre JAMAIS la clé privée.
+
+fn fichier_cles_acces() -> std::path::PathBuf {
+    let maison = std::env::var("HOME").unwrap_or_else(|_| "/root".into());
+    std::path::PathBuf::from(maison).join(".local/share/grenos/cles-acces.json")
+}
+
+/// Ce qu'on peut montrer d'une clé : le site, le compte, les dates.
+fn cles_acces_publiques(contenu: &str) -> Vec<Value> {
+    let v: Value = serde_json::from_str(contenu).unwrap_or(Value::Null);
+    v["cles"].as_array().map(|cles| cles.iter().map(|c| json!({
+        "id": c["id"].as_str().unwrap_or(""),
+        "site": c["site"].as_str().unwrap_or(""),
+        "nom": c["utilisateur"]["nom"].as_str().unwrap_or(""),
+        "affiche": c["utilisateur"]["affiche"].as_str().unwrap_or(""),
+        "cree": c["cree"].as_str().unwrap_or(""),
+        "utilise": c["utilise"].as_str().unwrap_or(""),
+    })).collect()).unwrap_or_default()
+}
+
+fn sans_cle_acces(contenu: &str, id: &str) -> Option<String> {
+    let mut v: Value = serde_json::from_str(contenu).ok()?;
+    let cles = v["cles"].as_array_mut()?;
+    let avant = cles.len();
+    cles.retain(|c| c["id"].as_str() != Some(id));
+    if cles.len() == avant { return None; }
+    serde_json::to_string_pretty(&v).ok()
+}
+
+#[tauri::command]
+pub fn reglages_cles_acces() -> Value {
+    let contenu = std::fs::read_to_string(fichier_cles_acces()).unwrap_or_default();
+    let pret = std::path::Path::new("/run/grenos-cles-acces/relais.sock").exists();
+    json!({ "pret": pret, "cles": cles_acces_publiques(&contenu) })
+}
+
+#[tauri::command]
+pub fn reglages_cle_acces_oublier(id: String) -> Result<String, String> {
+    let chemin = fichier_cles_acces();
+    let contenu = std::fs::read_to_string(&chemin).map_err(|_| "Aucune clé d'accès sur ce PC.".to_string())?;
+    let neuf = sans_cle_acces(&contenu, &id).ok_or("Cette clé d'accès n'existe plus.")?;
+    let provisoire = chemin.with_extension("json.neuf");
+    std::fs::write(&provisoire, neuf).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&provisoire, std::fs::Permissions::from_mode(0o600));
+    }
+    std::fs::rename(&provisoire, &chemin).map_err(|e| e.to_string())?;
+    dire("reglages : cle d'acces oubliee");
+    Ok("Clé d'accès supprimée de ce PC. Pense à la retirer aussi dans les réglages du site.".into())
+}
+
 #[cfg(test)]
 mod essais {
     use super::*;
@@ -556,6 +615,20 @@ mod essais {
         assert_eq!(nombre_cles(&c, "lea"), 0);
         assert_eq!(c, "tom:T1\n");
         assert_eq!(retirer_cles("lea:K1\n", "lea"), "");
+    }
+
+    #[test]
+    fn les_cles_d_acces_se_listent_sans_secret_et_s_oublient() {
+        let contenu = r#"{"cles":[{"id":"A","site":"exemple.org","utilisateur":{"id":"u","nom":"lea","affiche":"Léa"},"privee":"secret","cree":"2026-12-04 10:00","utilise":""},{"id":"B","site":"autre.org","utilisateur":{"id":"v","nom":"tom"},"privee":"secret2"}],"telephone":[]}"#;
+        let liste = cles_acces_publiques(contenu);
+        assert_eq!(liste.len(), 2);
+        assert_eq!(liste[0]["affiche"], "Léa");
+        assert!(!serde_json::to_string(&liste).unwrap().contains("secret"), "jamais la clé privée");
+        let reste = sans_cle_acces(contenu, "A").unwrap();
+        assert_eq!(cles_acces_publiques(&reste).len(), 1);
+        assert!(reste.contains("telephone"), "le reste du fichier ne bouge pas");
+        assert!(sans_cle_acces(contenu, "Z").is_none());
+        assert!(cles_acces_publiques("").is_empty());
     }
 
     #[test]

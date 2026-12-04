@@ -86,3 +86,38 @@ image is mapped separately at 0xFFFF_FFFF_8000_0000. So:
 
 `flags_of` currently returns the flags of the last entry only: XD can be in a
 higher level. Make it OR the XD bits of every level it walks, and document it.
+
+## Les clés d'accès (passkeys), 4 décembre 2026
+
+Comme Windows Hello : quand un site demande une clé d'accès, une fenêtre de
+grenOS propose « Ce PC » ou « Un téléphone ou une tablette » (QR code).
+
+- `grenos-cles-acces-relais` (root, `grenos-cles-acces.service`) crée par
+  `/dev/uhid` une clé FIDO2 **virtuelle**, et seulement elle : le descripteur
+  HID est écrit en dur. Il relaie les paquets de 64 octets vers la session,
+  sans lire aucune clé. `60-fido-id.rules` (systemd) donne le `/dev/hidrawN`
+  à la session active, comme une vraie clé USB.
+- `grenos-cles-acces` (session) parle CTAPHID et CTAP2 (`cles_acces.py`) ;
+  les clés sont des paires P-256 dans `~/.local/share/grenos/cles-acces.json`
+  (0600), non synchronisées. « Ce PC » vérifie le mot de passe de la session
+  par `unix_chkpwd` (UV) ; une session sans mot de passe confirme d'un clic
+  (UV non déclaré au site).
+- « Téléphone » : transport hybride FIDO (caBLE v2, `hybride.py`) — QR
+  `FIDO:/`, annonce Bluetooth déchiffrée, tunnel `wss://cable.ua5v.com` ou
+  `cable.auth.com`, Noise KNpsk0. La demande CTAP2 du navigateur part telle
+  quelle ; seuls les identifiants des clés vues passer sont retenus, pour
+  répondre « oui » au sondage silencieux (up=false) des navigateurs.
+
+Limites connues : un site qui exige une clé « de la plateforme »
+(`authenticatorAttachment: platform`) ne voit pas cette clé USB virtuelle ;
+une connexion avec `allowCredentials` vers une clé du téléphone jamais vue
+par grenOS est refusée au sondage (Chromium garde alors son propre QR code).
+
+Qui la voit : tout programme qui sait parler à une clé de sécurité USB par
+`/dev/hidraw` — Firefox, Chromium, Opera, Opera GX, Brave, les applications
+Electron (Discord, VS Code…), et libfido2 (OpenSSH `-sk`). Une application
+Flatpak la voit si elle a `devices=all` (Opera, Discord, VS Code l'ont ;
+Obsidian ou LibreOffice non, et ne font pas de WebAuthn). Mesuré le 4
+décembre sur un PC grenOS : `/dev/hidrawN` porte `ID_SECURITY_TOKEN=1` et le
+tag `uaccess`, et INIT, getInfo et un sondage up=false passent de bout en bout
+(noyau → relais → session).

@@ -63,9 +63,15 @@ for service in grenos-premier.service grenos-preuve.service grenos-maj-verif.tim
                grenos-rapport-cle.service grenos-affichage-garde.service \
                grenos-revenir-ici.service grenos-demarrage.service \
                grenos-pilote-refuse.service grenos-flatpak-nvidia.service \
-               grenos-sans-mdp.service grenos-verr-num.service; do
+               grenos-sans-mdp.service grenos-verr-num.service \
+               grenos-cles-acces.service; do
     systemctl enable "$service" >/dev/null 2>&1 || true
 done
+
+# Les clés d'accès (4 décembre) : le relais sert dès la mise à jour, sans
+# attendre un redémarrage. Dans le chroot de construction, systemctl refuse
+# de démarrer quoi que ce soit, et c'est très bien.
+systemctl restart --no-block grenos-cles-acces.service >/dev/null 2>&1 || true
 
 # `grenos-video.service` est rejoué ici et pas seulement livré, pour une raison
 # qui vaut d'être écrite : son fichier de préférences dépend de la CARTE, pas
