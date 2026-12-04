@@ -560,9 +560,6 @@ fournis = set(sys.builtin_module_names) | {
     # viennent de python3-qrcode, python3-dbus et python3-cryptography,
     # dans grenos.list.chroot.
     "struct", "hmac", "qrcode", "dbus", "cryptography",
-    # grenos-steam-overlay (4 decembre) : il charge le lecteur de .vdf de
-    # grenos-steam-shaders, un programme sans .py, par importlib.
-    "importlib",
 }
 
 modules = {n[:-3] for n in os.listdir(os.path.join(racine, "usr/lib/grenos"))

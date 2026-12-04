@@ -6,18 +6,20 @@
 
 ## 00000000. EN COURS — 26 novembre soir : temprep, et le pilote de la GT 1030
 
-**4 décembre — BeamNG.drive : « Le processus d'interface utilisateur ne
-répond pas ».**
-- MESURÉ chez lui (beamng.log, coredumpctl, sortie de Steam) : le processus
-  `--type=renderer` de CEF tombe sur SIGTRAP dans libcef.so, 9 à 30 s après
-  le lancement (8 fois le 1er, 18 le 2, 2 le 4) ; gameoverlayrenderer.so
-  était chargé dedans. Overlay décoché dans Steam : le jeu se lance et
-  l'interface tient (prouvé à la main, une fois).
-- ÉCRIT : `grenos-steam-overlay` (session, Steam fermé, une fois par compte)
-  pose apps › 284160 › OverlayAppEnable "0" dans localconfig.vdf, sans
-  toucher à une valeur déjà là. essai-steam-overlay.py : 27 cas. Sur son vrai
-  fichier, la valeur retirée puis remise par le programme redonne le texte
-  de Steam au caractère près. Pas encore vu sur un PC mis à jour.
+**4 décembre — BeamNG.drive : son Chromium intégré (CEF) plante. NON RÉGLÉ.**
+- Symptômes : « Le processus d'interface utilisateur ne répond pas », et les
+  écrans du tableau de bord gris (VehicleTex-@digidash_screen, @screen_gps).
+- MESURÉ : processus `--type=renderer` de CEF 150.0.20 (Chromium
+  150.0.7871.253) sur SIGTRAP dans libcef.so, pile 100 % libcef ; plusieurs
+  fois par partie depuis le 1er décembre. CEF y dessine en logiciel
+  (--disable-gpu, --js-flags=--jitless), journaux coupés (--log-severity=disable).
+- ÉCARTÉ, avec la preuve : l'overlay de Steam décoché (#9, annulé) —
+  gameoverlayrenderer.so reste injecté et les plantages continuent ;
+  LD_AUDIT / libshared-library-guard (piste foosoft.net) — pas chargé ici ;
+  vm.max_map_count (1 048 576, le processus en a ~1 300).
+- À SAVOIR : le jeu lie libmimalloc.so.3, chargé dans tous les processus de
+  CEF ; libffi 7 (runtime sniper) et 8 (GL de l'hôte) coexistent. Aucun
+  symbole publié pour cette version de CEF Linux.
 
 **3 décembre — Supabase bloqué EN ENTIER ; le site le dit (/actualite).**
 - MESURÉ : avec la vraie clé publique, la base répond 402 elle aussi (une

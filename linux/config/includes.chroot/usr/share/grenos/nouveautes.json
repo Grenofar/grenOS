@@ -2,13 +2,6 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
-      "id": "2026-12-04-beamng-overlay",
-      "date": "2026-12-04",
-      "genre": "correctif",
-      "titre": "BeamNG.drive ne perd plus son interface au lancement",
-      "texte": "Quelques secondes après le démarrage, BeamNG.drive pouvait afficher « Le processus d'interface utilisateur ne répond pas » et perdre ses menus. La cause : l'overlay de Steam, qui s'accroche à l'interface du jeu et la fait tomber. grenOS le coupe pour ce jeu seulement, une fois, Steam fermé. Pour le rallumer : Steam › BeamNG.drive › Propriétés › Général."
-    },
-    {
       "id": "2026-12-04-cles-acces",
       "date": "2026-12-04",
       "genre": "nouveaute",
