@@ -366,6 +366,15 @@ if [ -x /usr/lib/grenos/grenos-steam-shaders ]; then
     nice -n 10 /usr/lib/grenos/grenos-steam-shaders &
 fi
 
+# L'INTERFACE DE BEAMNG.DRIVE NE PLANTE PLUS (4 décembre). « Le processus
+# d'interface utilisateur ne répond pas » : l'overlay de Steam, injecté dans
+# le Chromium intégré du jeu (Linux natif), le fait tomber. Il est coupé pour
+# ce jeu dans localconfig.vdf dès que Steam est fermé, une fois par compte ;
+# puis il s'arrête.
+if [ -x /usr/lib/grenos/grenos-steam-overlay ]; then
+    nice -n 10 /usr/lib/grenos/grenos-steam-overlay &
+fi
+
 # UNE NOTIFICATION QUAND UNE MISE À JOUR ATTEND (28 novembre). Grenofar :
 # « à chaque redémarrage il vérifie s'il y a une mise à jour, n'installe pas,
 # et s'il y en a, grenOS fait une notif ». La vérification est celle du
