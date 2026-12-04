@@ -555,6 +555,11 @@ fournis = set(sys.builtin_module_names) | {
     # mots entre guillemets, la taille d un fichier, et le clavier brut de
     # son editeur de ligne. Tous dans la bibliotheque standard.
     "difflib", "shlex", "stat", "termios",
+    # cles d acces (4 decembre) : les trames CTAPHID et le HMAC sont dans la
+    # bibliotheque standard ; le QR code, D-Bus (Bluetooth) et la crypto
+    # viennent de python3-qrcode, python3-dbus et python3-cryptography,
+    # dans grenos.list.chroot.
+    "struct", "hmac", "qrcode", "dbus", "cryptography",
 }
 
 modules = {n[:-3] for n in os.listdir(os.path.join(racine, "usr/lib/grenos"))
