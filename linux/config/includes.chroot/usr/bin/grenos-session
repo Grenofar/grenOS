@@ -366,14 +366,6 @@ if [ -x /usr/lib/grenos/grenos-steam-shaders ]; then
     nice -n 10 /usr/lib/grenos/grenos-steam-shaders &
 fi
 
-# BEAMNG.DRIVE PAR SA VERSION WINDOWS (4 décembre). Son Chromium intégré, en
-# version Linux, tombe plusieurs fois par partie : menus perdus, écrans du
-# tableau de bord gris. Proton Experimental est posé pour ce jeu dans
-# config.vdf dès que Steam est fermé, une fois ; puis il s'arrête.
-if [ -x /usr/lib/grenos/grenos-steam-proton ]; then
-    nice -n 10 /usr/lib/grenos/grenos-steam-proton &
-fi
-
 # LES MENUS DE STEAM OUVRENT CE QU'ON Y CHOISIT (4 décembre). « Propriétés… »
 # se refermait sans rien ouvrir (défaut connu de Steam sous Linux). Le remède
 # de Valve, « context menu focus compatibility mode », est activé dans le

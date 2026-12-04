@@ -9,13 +9,6 @@
       "texte": "Dans Steam, cliquer sur « Propriétés… » (clic droit sur un jeu, ou la roue dentée) refermait le menu sans rien ouvrir. grenOS active le remède prévu par Steam, une fois, Steam fermé. Pour l'enlever : Steam › Paramètres › Interface › « Enable context menu focus compatibility mode »."
     },
     {
-      "id": "2026-12-04-beamng-proton",
-      "date": "2026-12-04",
-      "genre": "correctif",
-      "titre": "BeamNG.drive démarre par sa version Windows",
-      "texte": "La version Linux de BeamNG.drive perdait souvent ses menus (« Le processus d'interface utilisateur ne répond pas ») et laissait des écrans gris dans la voiture. grenOS la fait maintenant démarrer par sa version Windows, avec Proton Experimental, une fois, Steam fermé ; Steam télécharge ce qu'il faut au lancement suivant. Pour revenir à la version Linux : Steam › BeamNG.drive › Propriétés › Compatibilité."
-    },
-    {
       "id": "2026-12-04-cles-acces",
       "date": "2026-12-04",
       "genre": "nouveaute",
