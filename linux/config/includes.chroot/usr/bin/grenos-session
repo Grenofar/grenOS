@@ -374,6 +374,15 @@ if [ -x /usr/lib/grenos/grenos-steam-menus ]; then
     nice -n 10 /usr/lib/grenos/grenos-steam-menus &
 fi
 
+# LES ÉCRANS DES VOITURES DE BEAMNG.DRIVE S'AFFICHENT (4 décembre). Son
+# Chromium intégré tombait dans le conteneur de Steam : « NO TEXTURE » sur le
+# volant, écrans gris. Une option de lancement le fait partir hors du
+# conteneur, sans LD_AUDIT ni overlay ; posée dès que Steam est fermé, une
+# fois par compte ; puis il s'arrête.
+if [ -x /usr/lib/grenos/grenos-steam-sans-conteneur ]; then
+    nice -n 10 /usr/lib/grenos/grenos-steam-sans-conteneur &
+fi
+
 # UNE NOTIFICATION QUAND UNE MISE À JOUR ATTEND (28 novembre). Grenofar :
 # « à chaque redémarrage il vérifie s'il y a une mise à jour, n'installe pas,
 # et s'il y en a, grenOS fait une notif ». La vérification est celle du

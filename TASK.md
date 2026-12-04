@@ -6,7 +6,8 @@
 
 ## 00000000. EN COURS — 26 novembre soir : temprep, et le pilote de la GT 1030
 
-**4 décembre — BeamNG.drive : son Chromium intégré (CEF) plante. NON RÉGLÉ.**
+**4 décembre — BeamNG.drive : son Chromium intégré (CEF) plante. RÉGLÉ en
+le lançant hors du conteneur de Steam (voir la dernière ligne).**
 - Symptômes : « Le processus d'interface utilisateur ne répond pas », et les
   écrans du tableau de bord gris (VehicleTex-@digidash_screen, @screen_gps).
 - MESURÉ : processus `--type=renderer` de CEF 150.0.20 (Chromium
@@ -25,6 +26,23 @@
   traduit par vkd3d-proton, 852 Mo de caches écrits en une soirée) et a
   planté sur Italy (561 « failed to create anonymous texture »). Grenofar :
   « avant Proton, en Ultra, 70 fps, pas de lag ». On reste en version Linux.
+- ÉCARTÉ, avec la preuve : l'overlay RETIRÉ pour de bon
+  (PRESSURE_VESSEL_REMOVE_GAME_OVERLAY=1, overlay absent de tous les
+  processus) : l'écran tombe encore 6 s après l'apparition de la Vivace.
+- CAUSE PRÉCISÉE : tous les plantages tombent sur la même instruction,
+  libcef.so +0x8709b15 (`int3; ud2`, IMMEDIATE_CRASH) après une variable
+  propre au fil lue par __tls_get_addr et trouvée vide.
+- RÉGLÉ, vu chez lui : hors du conteneur pressure-vessel, 0 plantage en
+  4 min, Vivace comprise, volant affiché. Lancé par Steam hors du conteneur
+  mais avec son environnement : SIGSEGV à 7 s ; l'environnement relevé porte
+  LD_AUDIT=/app/links/$LIB/libshared-library-guard.so, LD_PRELOAD (overlay)
+  et ENABLE_VK_LAYER_VALVE_steam_overlay_1. `grenos-steam-sans-conteneur`
+  (session, Steam fermé, une fois par compte, option déjà là respectée) pose
+  une option de lancement qui, sur la chaîne du runtime seulement, lance
+  BinLinux/BeamNG.drive.x64 directement sans ces trois variables ; Proton et
+  autres formes passent tels quels. Posée par le programme, lancée par Steam :
+  CEF sans pressure-vessel, overlay ni guard. essai-steam-sans-conteneur.py :
+  31 cas.
 - RÉGLÉ, vérifié chez lui : « Properties… » des menus de Steam ne s'ouvrait
   pas (aucun CreatingPopup dans webhelper.txt ; steam://gameproperties/
   l'ouvrait). Pas grenos-steam-manettes : mis en pause (kill -STOP), même

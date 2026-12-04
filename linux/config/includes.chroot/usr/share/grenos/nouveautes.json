@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-04-beamng-ecrans",
+      "date": "2026-12-04",
+      "genre": "correctif",
+      "titre": "BeamNG.drive : les écrans des voitures s'affichent",
+      "texte": "Dans BeamNG.drive, les écrans du volant et du tableau de bord affichaient souvent « NO TEXTURE » ou restaient gris, et les menus pouvaient disparaître (« Le processus d'interface utilisateur ne répond pas »). grenOS fait maintenant démarrer le jeu sans passer par le conteneur de Steam, là où ces écrans plantaient. Le réglage se pose une fois, Steam fermé ; pour l'enlever : Steam › BeamNG.drive › Propriétés › Général › Options de lancement."
+    },
+    {
       "id": "2026-12-04-steam-menus",
       "date": "2026-12-04",
       "genre": "correctif",
