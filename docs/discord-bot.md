@@ -62,17 +62,22 @@ du bot dans ces salons et ne poste que les `id` qu'il n'y trouve pas. Le
 relancer ne double donc rien. **Ne change jamais l'`id` d'un sujet déjà
 publié** : il repartirait une seconde fois.
 
-La tâche GitHub
-[`discord-actualite.yml`](../.github/workflows/discord-actualite.yml) le lance
-toutes les 30 minutes (à :07 et :37). Elle a besoin du secret `DISCORD_TOKEN`
-dans le dépôt ; sans lui, elle reste verte avec un avertissement et ne poste
-rien.
+Deux tâches GitHub le lancent :
+
+- **dans le dépôt du site**, `.github/workflows/discord-actualite.yml`, à
+  chaque push qui touche `lib/actualite.ts` : le sujet part sur Discord tout de
+  suite. Elle tire le JSON du fichier lui-même, sans attendre Vercel ;
+- **ici**, [`discord-actualite.yml`](../.github/workflows/discord-actualite.yml),
+  toutes les 30 minutes (à :07 et :37), le filet si la première a raté.
+
+Chacune a besoin du secret `DISCORD_TOKEN` dans son dépôt ; sans lui, elle
+reste verte avec un avertissement et ne poste rien.
 
 ### Publier une actualité
 
 1. Ajouter un sujet en tête de son genre dans `lib/actualite.ts` du site, avec
    un `id` neuf (`AAAA-MM-JJ-quelques-mots`).
-2. Pousser le site. Dans la demi-heure, le sujet est sur Discord.
+2. Pousser le site. Le sujet est sur Discord dans la minute.
 
 Pour ne pas attendre : onglet **Actions** › **discord-actualite** ›
 **Run workflow** (case « essai » pour voir sans poster), ou en local :
@@ -106,8 +111,9 @@ node --env-file=.env.discord scripts/discord/installer.mjs
 DISCORD_TOKEN=...
 ```
 
-Le même jeton va dans le secret GitHub `DISCORD_TOKEN` du dépôt (Settings ›
-Secrets and variables › Actions), pour la tâche d'actualité. Il ne doit
+Le même jeton va dans le secret GitHub `DISCORD_TOKEN` des deux dépôts,
+grenOS et grenos-web-download (Settings › Secrets and variables › Actions),
+pour les tâches d'actualité. Il ne doit
 jamais apparaître dans un fichier suivi, un commit ou un journal : le dépôt
 est public. S'il fuit, le régénérer dans le portail développeur de Discord
 (Bot › Reset Token), puis remplacer les deux copies.

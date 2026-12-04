@@ -11,9 +11,13 @@
 // que les sujets qu'il n'y trouve pas. Le relancer ne double donc rien.
 //
 // Une nouveauté va dans #nouveautes (mention 🔔 Nouveautés), une annonce ou un
-// problème dans #annonces (mention 🔔 Annonces). La tâche GitHub
-// .github/workflows/discord-actualite.yml le lance toutes les 30 minutes.
+// problème dans #annonces (mention 🔔 Annonces). Il part à chaque push de
+// lib/actualite.ts sur le site (sa tâche discord-actualite.yml), et la tâche
+// .github/workflows/discord-actualite.yml d'ici repasse toutes les 30 minutes
+// pour le cas où cet envoi aurait raté.
 // Voir docs/discord-bot.md.
+
+import { readFileSync } from "node:fs";
 
 const JETON = process.env.DISCORD_TOKEN;
 if (!JETON) {
@@ -79,9 +83,16 @@ function encart(s) {
   };
 }
 
-const reponse = await fetch(SOURCE, { headers: { "Cache-Control": "no-cache" } });
-if (!reponse.ok) throw new Error(`${SOURCE} : HTTP ${reponse.status}`);
-const { sujets } = await reponse.json();
+// Une adresse, ou un fichier : la tâche du site, lancée à chaque push de
+// lib/actualite.ts, passe le JSON qu'elle vient d'en tirer, sans attendre
+// que Vercel ait déployé.
+async function lireSource() {
+  if (!/^https?:/.test(SOURCE)) return JSON.parse(readFileSync(SOURCE, "utf8"));
+  const reponse = await fetch(SOURCE, { headers: { "Cache-Control": "no-cache" } });
+  if (!reponse.ok) throw new Error(`${SOURCE} : HTTP ${reponse.status}`);
+  return reponse.json();
+}
+const { sujets } = await lireSource();
 console.log(`${sujets.length} sujet(s) sur ${SOURCE}`);
 
 const moi = await api("GET", "/users/@me");
