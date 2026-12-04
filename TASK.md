@@ -20,12 +20,11 @@
 - À SAVOIR : le jeu lie libmimalloc.so.3, chargé dans tous les processus de
   CEF ; libffi 7 (runtime sniper) et 8 (GL de l'hôte) coexistent. Aucun
   symbole publié pour cette version de CEF Linux.
-- ÉCRIT, posé chez lui : `grenos-steam-proton` (session, Steam fermé, une
-  fois) met CompatToolMapping › 284160 › proton_experimental dans config.vdf,
-  sans toucher à un outil déjà choisi. Lancé chez lui : « écrit », Steam
-  relancé affiche « Proton Experimental » dans Propriétés › Compatibilité.
-  essai-steam-proton.py : 25 cas. PAS ENCORE VU : le jeu joué par Proton
-  sans écran gris (téléchargement de la version Windows à faire).
+- ÉCARTÉ, essayé chez lui : Proton (#11, annulé). `grenos-steam-proton`
+  posait bien Proton Experimental, mais par Proton le jeu lague (DX12
+  traduit par vkd3d-proton, 852 Mo de caches écrits en une soirée) et a
+  planté sur Italy (561 « failed to create anonymous texture »). Grenofar :
+  « avant Proton, en Ultra, 70 fps, pas de lag ». On reste en version Linux.
 - RÉGLÉ, vérifié chez lui : « Properties… » des menus de Steam ne s'ouvrait
   pas (aucun CreatingPopup dans webhelper.txt ; steam://gameproperties/
   l'ouvrait). Pas grenos-steam-manettes : mis en pause (kill -STOP), même
