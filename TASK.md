@@ -6,6 +6,19 @@
 
 ## 00000000. EN COURS — 26 novembre soir : temprep, et le pilote de la GT 1030
 
+**4 décembre — BeamNG.drive : « Le processus d'interface utilisateur ne
+répond pas ».**
+- MESURÉ chez lui (beamng.log, coredumpctl, sortie de Steam) : le processus
+  `--type=renderer` de CEF tombe sur SIGTRAP dans libcef.so, 9 à 30 s après
+  le lancement (8 fois le 1er, 18 le 2, 2 le 4) ; gameoverlayrenderer.so
+  était chargé dedans. Overlay décoché dans Steam : le jeu se lance et
+  l'interface tient (prouvé à la main, une fois).
+- ÉCRIT : `grenos-steam-overlay` (session, Steam fermé, une fois par compte)
+  pose apps › 284160 › OverlayAppEnable "0" dans localconfig.vdf, sans
+  toucher à une valeur déjà là. essai-steam-overlay.py : 27 cas. Sur son vrai
+  fichier, la valeur retirée puis remise par le programme redonne le texte
+  de Steam au caractère près. Pas encore vu sur un PC mis à jour.
+
 **3 décembre — Supabase bloqué EN ENTIER ; le site le dit (/actualite).**
 - MESURÉ : avec la vraie clé publique, la base répond 402 elle aussi (une
   fausse clé reçoit 401 et trompe). Muets : le formulaire /contact du site
