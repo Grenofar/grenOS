@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""grenos-steam-sans-conteneur — les écrans des voitures de BeamNG.drive
+s'affichent (4 décembre).
+
+Grenofar, BeamNG.drive 0.40.6 en version Linux, Steam Flatpak : un « NO
+TEXTURE » jaune sur l'écran du volant, des écrans de tableau de bord noirs
+ou gris, et parfois « Le processus d'interface utilisateur ne répond pas ».
+
+CE QUI A ÉTÉ VU SUR SON PC :
+- Ces écrans, comme les menus, sont dessinés par le Chromium intégré au jeu
+  (CEF 150.0.20). Ses processus tombent sur SIGTRAP, tous au même endroit
+  de libcef.so (+0x8709b15 : `int3; ud2` après la lecture d'une variable
+  propre au fil, par __tls_get_addr, trouvée vide), 1 à 7 fois par partie.
+  L'écran dont le processus tombe reste sans image (beamng.log :
+  TS_PROCESS_CRASHED, « VehicleTex-@digidash_screen »).
+- Écartés, preuve à l'appui : l'overlay de Steam (retiré pour de bon par
+  PRESSURE_VESSEL_REMOVE_GAME_OVERLAY=1 : l'écran tombe encore 6 s après
+  l'apparition de la Vivace), Proton (lags, et un plantage sur Italy),
+  LD_AUDIT, vm.max_map_count.
+- Lancé HORS du conteneur de Steam (pressure-vessel, Steam Linux Runtime),
+  dans le Flatpak de Steam : 0 plantage en 4 minutes, Vivace comprise, et
+  l'écran du volant affiche le rapport et le régime. Dans le conteneur, le
+  processus de rendu mêle les bibliothèques du runtime à celles de l'hôte
+  (libffi 7 et 8 chargées ensemble) ; hors du conteneur, une seule.
+
+CE PROGRAMME pose, pour BeamNG.drive, l'option de lancement LANCEMENT dans
+userdata/<compte>/config/localconfig.vdf, là où Steam range celles qu'on
+tape dans Propriétés › Général :
+    UserLocalConfigStore › Software › Valve › Steam › apps › 284160 ›
+        "LaunchOptions"
+Elle reçoit de Steam sa commande entière (%command%) ; si elle y trouve la
+chaîne du runtime (« --verb=waitforexitandrun -- …/BinLinux/BeamNG.drive.x64 »),
+elle lance directement le jeu depuis son dossier, avec ses arguments ; sinon
+(Proton, autre format) elle laisse Steam lancer comme d'habitude.
+
+Hors du conteneur, l'environnement que Steam donne au lancement s'applique
+au jeu tel quel. Trois variables y sont retirées : LD_AUDIT
+(/app/links/$LIB/libshared-library-guard.so, du Flatpak de Steam), LD_PRELOAD
+(l'overlay) et ENABLE_VK_LAYER_VALVE_steam_overlay_1. Avec elles, essayé chez
+lui le 4 décembre à 23 h 05, le jeu tombe 7 s après le lancement (SIGSEGV
+dans libcef.so) ; c'est aussi LD_AUDIT qu'accuse, pour le même Steam Flatpak,
+foosoft.net « Fixing BeamNG.drive on Flatpak Steam » (2 septembre 2026). Sans
+elles, c'est l'environnement du lancement qui a tenu 4 minutes sans plantage.
+
+Steam FERMÉ seulement (il réécrit localconfig.vdf en quittant). UNE FOIS par
+compte : noté dans ~/.local/state/grenos/steam-sans-conteneur. Une option de
+lancement déjà là pour ce jeu est le choix de la personne : on n'y touche pas.
+
+    grenos-steam-sans-conteneur             à l'ouverture de session
+                                            (grenos-session) : une passe tout
+                                            de suite, puis toutes les 10 s
+                                            tant que ce n'est pas fait
+    grenos-steam-sans-conteneur --une-fois  une passe, puis s'arrête
+"""
+import glob
+import importlib.machinery
+import importlib.util
+import os
+import sys
+import time
+
+CONFIGS = "userdata/*/config/localconfig.vdf"
+ETAT = "~/.local/state/grenos/steam-sans-conteneur"
+RACINE = ("userlocalconfigstore",)
+STEAM_BLOC = RACINE + ("software", "valve", "steam")
+APPS = STEAM_BLOC + ("apps",)
+JEU = "284160"
+
+# Le jeu se lance par son programme Linux, depuis son dossier, avec les
+# arguments que Steam lui donne ; tout autre lancement passe tel quel.
+LANCEMENT = (
+    "sh -c '"
+    "n=0; for a; do n=$((n+1)); [ \"$a\" = --verb=waitforexitandrun ] && break; done; "
+    "i=0; j=; for a; do i=$((i+1)); [ $i -eq $((n+2)) ] && j=$a; done; "
+    "case \"$j\" in */BinLinux/BeamNG.drive.x64) "
+    "shift $((n+1)); cd \"${1%/*}/..\" && exec env -u LD_AUDIT -u LD_PRELOAD "
+    "-u ENABLE_VK_LAYER_VALVE_steam_overlay_1 \"$@\";; esac; "
+    "exec \"$@\"' grenos %command%"
+)
+
+
+def dire(texte):
+    print(f"grenos: steam sans conteneur : {texte}", file=sys.stderr, flush=True)
+
+
+# Le format de Steam, les lectures et les écritures sont ceux de
+# grenos-steam-shaders, à côté : un seul lecteur de .vdf pour les deux.
+_ICI = os.path.dirname(os.path.realpath(__file__))
+_chargeur = importlib.machinery.SourceFileLoader(
+    "grenos_steam_shaders", os.path.join(_ICI, "grenos-steam-shaders"))
+_spec = importlib.util.spec_from_loader("grenos_steam_shaders", _chargeur)
+shaders = importlib.util.module_from_spec(_spec)
+_chargeur.exec_module(shaders)
+lire_vdf, steam_tourne = shaders.lire_vdf, shaders.steam_tourne
+lire, ecrire, STEAM = shaders.lire, shaders.ecrire, shaders.STEAM
+
+
+def echapper(texte):
+    """Une valeur comme Steam l'écrit dans un .vdf : \\ et " échappés."""
+    return texte.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def lire_valeur(brut):
+    """L'inverse d'echapper, pour relire ce qu'on a écrit."""
+    sortie, i = [], 0
+    while i < len(brut):
+        if brut[i] == "\\" and i + 1 < len(brut):
+            sortie.append(brut[i + 1])
+            i += 2
+        else:
+            sortie.append(brut[i])
+            i += 1
+    return "".join(sortie)
+
+
+# ---- Le réglage (fonction pure, essayée par essai-steam-sans-conteneur.py)
+def regler(texte, jeu=JEU, lancement=LANCEMENT):
+    """localconfig.vdf avec l'option de lancement du jeu : (texte, changé ?).
+    Une option déjà là, même vide, est gardée.
+    ValueError si le fichier n'a pas la forme attendue : on n'y touche pas."""
+    blocs, valeurs = lire_vdf(texte)
+    if STEAM_BLOC not in blocs:
+        raise ValueError("pas de UserLocalConfigStore › Software › Valve › Steam")
+    if APPS + (jeu, "launchoptions") in valeurs:
+        return texte, False
+    t = "\t" * (len(APPS) + 1)
+    ligne = f'"LaunchOptions"\t\t"{echapper(lancement)}"'
+    if APPS + (jeu,) in blocs:
+        debut, ajout = blocs[APPS + (jeu,)][0], f"\n{t}{ligne}"
+    elif APPS in blocs:
+        t1 = "\t" * len(APPS)
+        debut, ajout = blocs[APPS][0], f'\n{t1}"{jeu}"\n{t1}{{\n{t}{ligne}\n{t1}}}'
+    else:
+        t2 = "\t" * len(STEAM_BLOC)
+        t1 = "\t" * len(APPS)
+        debut = blocs[STEAM_BLOC][0]
+        ajout = f'\n{t2}"apps"\n{t2}{{\n{t1}"{jeu}"\n{t1}{{\n{t}{ligne}\n{t1}}}\n{t2}}}'
+    return texte[:debut] + ajout + texte[debut:], True
+
+
+# ---- Steam et l'état ---------------------------------------------------------------
+def comptes_faits(etat):
+    try:
+        return set(lire(etat).split())
+    except OSError:
+        return set()
+
+
+def noter(etat, comptes):
+    os.makedirs(os.path.dirname(etat), exist_ok=True)
+    ecrire(etat, "".join(f"{c}\n" for c in sorted(comptes)))
+
+
+def passe(steam=STEAM, etat=ETAT, tourne=steam_tourne):
+    """Pose l'option pour chaque compte qui ne l'a pas encore eue. Rend
+    « fait » (tous notés avant), « écrit », « déjà » (rien à changer), ou
+    None : rien de fait ou pas tout, à réessayer (Steam jamais ouvert, ou
+    ouvert). ValueError sur un localconfig.vdf illisible, qui n'est pas touché."""
+    steam, etat = os.path.expanduser(steam), os.path.expanduser(etat)
+    faits = comptes_faits(etat)
+    a_voir = {}
+    for chemin in sorted(glob.glob(os.path.join(steam, CONFIGS))):
+        compte = chemin.split(os.sep)[-3]
+        if compte not in faits:
+            a_voir[compte] = chemin
+    if not a_voir:
+        return "fait" if faits else None
+    a_ecrire = {}
+    for compte, chemin in a_voir.items():
+        texte = lire(chemin)
+        nouveau, change = regler(texte)
+        if change:
+            a_ecrire[compte] = (chemin, texte, nouveau)
+        else:
+            faits.add(compte)
+    if not a_ecrire:
+        noter(etat, faits)
+        return "déjà"
+    if tourne():
+        if faits:
+            noter(etat, faits)
+        return None
+    for compte, (chemin, texte, nouveau) in a_ecrire.items():
+        if not os.path.exists(f"{chemin}.avant-grenos"):
+            ecrire(f"{chemin}.avant-grenos", texte)
+        ecrire(chemin, nouveau)
+        faits.add(compte)
+    noter(etat, faits)
+    dire("BeamNG.drive se lance hors du conteneur de Steam")
+    return "écrit"
+
+
+def veiller():
+    dernier = None
+    while True:
+        try:
+            if passe():
+                return
+        except Exception as souci:   # un fichier illisible : on le dit une fois, et on réessaie
+            if str(souci) != dernier:
+                dire(f"localconfig.vdf : {souci}, rien n'est écrit")
+                dernier = str(souci)
+        time.sleep(10)
+
+
+def main(arguments):
+    if arguments[:1] == ["--une-fois"]:
+        try:
+            resultat = passe()
+        except ValueError as souci:
+            dire(f"localconfig.vdf : {souci}, rien n'est écrit")
+            return 1
+        print(resultat or "à refaire (Steam ouvert ou jamais lancé)")
+        return 0
+    veiller()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
