@@ -20,6 +20,17 @@
 - À SAVOIR : le jeu lie libmimalloc.so.3, chargé dans tous les processus de
   CEF ; libffi 7 (runtime sniper) et 8 (GL de l'hôte) coexistent. Aucun
   symbole publié pour cette version de CEF Linux.
+- ÉCRIT, posé chez lui : `grenos-steam-proton` (session, Steam fermé, une
+  fois) met CompatToolMapping › 284160 › proton_experimental dans config.vdf,
+  sans toucher à un outil déjà choisi. Lancé chez lui : « écrit », Steam
+  relancé affiche « Proton Experimental » dans Propriétés › Compatibilité.
+  essai-steam-proton.py : 25 cas. PAS ENCORE VU : le jeu joué par Proton
+  sans écran gris (téléchargement de la version Windows à faire).
+- [à voir] Propriétés de Steam qui ne s'ouvrent plus par le menu, chez lui,
+  après la fermeture d'une fenêtre Propriétés (webhelper.txt : « Applying
+  safe browser shutdown workaround », puis plus aucun CreatingPopup) ;
+  steam://gameproperties/284160 les ouvre toujours. Steam relancé : à
+  revérifier à la main.
 
 **3 décembre — Supabase bloqué EN ENTIER ; le site le dit (/actualite).**
 - MESURÉ : avec la vraie clé publique, la base répond 402 elle aussi (une

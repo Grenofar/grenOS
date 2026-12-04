@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-04-beamng-proton",
+      "date": "2026-12-04",
+      "genre": "correctif",
+      "titre": "BeamNG.drive démarre par sa version Windows",
+      "texte": "La version Linux de BeamNG.drive perdait souvent ses menus (« Le processus d'interface utilisateur ne répond pas ») et laissait des écrans gris dans la voiture. grenOS la fait maintenant démarrer par sa version Windows, avec Proton Experimental, une fois, Steam fermé ; Steam télécharge ce qu'il faut au lancement suivant. Pour revenir à la version Linux : Steam › BeamNG.drive › Propriétés › Compatibilité."
+    },
+    {
       "id": "2026-12-04-cles-acces",
       "date": "2026-12-04",
       "genre": "nouveaute",
