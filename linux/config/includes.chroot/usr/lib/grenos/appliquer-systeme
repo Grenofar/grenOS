@@ -425,7 +425,9 @@ udevadm trigger --action=add --subsystem-match=usb --attr-match=bInterfaceClass=
 # commande avec `--device=input` montrait les js* et event*. On lui ouvre les
 # manettes (`input`, Flatpak 1.15.6 et plus : pas tout /dev), pour tous les
 # comptes et même avant qu'il soit installé : la règle système vaut aussi
-# pour un Sober posé dans le dossier de quelqu'un.
+# pour un Sober posé dans le dossier de quelqu'un. Le second verrou est dans
+# Sober lui-même (allow_gamepad_permission) : grenos-sober-manettes, à
+# l'ouverture de session.
 #
 # `flatpak override` refuse d'écrire quand /var/lib/flatpak n'a pas encore de
 # dépôt (image en construction, Flatpak jamais servi) : on écrit alors le

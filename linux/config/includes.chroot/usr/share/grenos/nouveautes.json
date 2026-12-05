@@ -6,7 +6,7 @@
       "date": "2026-12-05",
       "genre": "correctif",
       "titre": "Roblox reconnaît la manette",
-      "texte": "Dans Roblox, la manette (Xbox, PlayStation…) ne répondait pas : Sober, l'application qui fait tourner Roblox sous Linux, n'avait pas le droit de la voir. grenOS le lui donne, que Sober soit déjà installé ou non. Si Roblox était ouvert pendant la mise à jour, ferme-le et rouvre-le."
+      "texte": "Dans Roblox, la manette (Xbox, PlayStation…) ne répondait pas : Sober, l'application qui fait tourner Roblox sous Linux, n'avait pas le droit de la voir, et son réglage « manettes » était coupé. grenOS règle les deux, que Sober soit déjà installé ou non ; le réglage se pose une fois, Roblox fermé. Pour le couper : clic droit sur Sober dans le menu › Settings."
     },
     {
       "id": "2026-12-04-beamng-ecrans",
