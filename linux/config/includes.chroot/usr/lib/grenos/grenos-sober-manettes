@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""grenos-sober-manettes — Roblox reconnaît la manette (5 décembre).
+
+Grenofar : la manette n'arrive pas à se connecter à Roblox.
+
+DEUX VERROUS, VUS SUR SON PC. Roblox tourne sous Linux par Sober, un Flatpak.
+1. Le conteneur : Flathub ne donne à Sober que la carte graphique
+   (`devices=dri`), /dev/input n'y existe pas. appliquer-systeme lui ouvre
+   les manettes (`devices=input`), pour toute la machine.
+2. Sober lui-même : son config.json porte `"allow_gamepad_permission"`,
+   « Enables the service to use gamepads or controllers », faux par défaut
+   (vinegarhq.org/Sober/Configuration ; vinegarhq/sober #435 et #1317 : la
+   manette marche une fois passé à vrai). Chez Grenofar, il était faux.
+Les deux ouverts, la manette marche dans Roblox (5 décembre, sur son PC).
+
+À NE PAS CONFONDRE, vu le même jour : la manette branchée par câble ET
+connectée à l'adaptateur sans fil apparaissait deux fois, et ni l'une ni
+l'autre ne recevait les appuis, dans aucun jeu. Débrancher et rebrancher le
+câble l'a remise d'aplomb. Ce n'est pas l'affaire de ce programme.
+
+CE PROGRAMME passe le second à vrai, dans
+~/.var/app/org.vinegarhq.Sober/config/sober/config.json. Seulement :
+- Sober FERMÉ : il relit, et peut réécrire, ce fichier ;
+- le fichier existe (Sober l'écrit à son premier lancement) ;
+- UNE FOIS : noté dans ~/.local/state/grenos/sober-manettes ; qui le repasse
+  à faux ensuite (Sober › Réglages) garde son choix.
+On ne change que cette valeur, dans le texte : le fichier commence par des
+commentaires « // » que Sober tient à garder, un JSON réécrit les perdrait.
+
+    grenos-sober-manettes             à l'ouverture de session (grenos-session) :
+                                      une passe tout de suite, puis toutes les
+                                      30 s tant que ce n'est pas fait
+    grenos-sober-manettes --une-fois  une passe, puis s'arrête
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+
+SOBER = "org.vinegarhq.Sober"
+CONFIG = "~/.var/app/org.vinegarhq.Sober/config/sober/config.json"
+ETAT = "~/.local/state/grenos/sober-manettes"
+CLE = "allow_gamepad_permission"
+FAUX = re.compile(r'("' + CLE + r'"\s*:\s*)false\b')
+VRAI = re.compile(r'"' + CLE + r'"\s*:\s*true\b')
+
+
+def dire(texte):
+    print(f"grenos: sober manettes : {texte}", file=sys.stderr, flush=True)
+
+
+def regler(texte):
+    """Le texte de config.json avec les manettes permises. Rend None si elles
+    l'étaient déjà ; ValueError si le fichier n'a pas la forme attendue."""
+    if VRAI.search(texte):
+        return None
+    if FAUX.search(texte):
+        return FAUX.sub(r"\1true", texte, count=1)
+    # Clé absente (un Sober plus ancien ou plus récent) : on l'ajoute en tête
+    # de l'objet, Sober garde les clés qu'il connaît.
+    ouvre = re.search(r"^\{", texte, re.M)
+    if not ouvre:
+        raise ValueError("pas d'objet JSON")
+    i = ouvre.end()
+    return texte[:i] + '\n    "' + CLE + '": true,' + texte[i:]
+
+
+def sober_tourne():
+    """Sober a-t-il une instance ? Dans le doute, oui."""
+    try:
+        sortie = subprocess.run(["flatpak", "ps", "--columns=application"],
+                                capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return SOBER in sortie
+
+
+def noter(etat, texte):
+    os.makedirs(os.path.dirname(etat), exist_ok=True)
+    with open(etat, "w", encoding="utf-8") as f:
+        f.write(texte + "\n")
+
+
+def passe(config=CONFIG, etat=ETAT, tourne=sober_tourne):
+    """Rend « fait » (noté avant), « écrit », « déjà », ou None : rien de
+    fait, à réessayer (Sober jamais lancé, ou ouvert)."""
+    config, etat = os.path.expanduser(config), os.path.expanduser(etat)
+    if os.path.exists(etat):
+        return "fait"
+    if not os.path.isfile(config) or tourne():
+        return None
+    with open(config, encoding="utf-8") as f:
+        texte = f.read()
+    nouveau = regler(texte)
+    if nouveau is None:
+        noter(etat, "les manettes étaient déjà permises")
+        return "déjà"
+    provisoire = config + ".grenos"
+    with open(provisoire, "w", encoding="utf-8") as f:
+        f.write(nouveau)
+    os.replace(provisoire, config)
+    noter(etat, "manettes permises à Sober")
+    dire("manettes permises à Sober")
+    return "écrit"
+
+
+def veiller():
+    dernier = None
+    while True:
+        try:
+            if passe():
+                return
+        except (OSError, ValueError) as souci:
+            if str(souci) != dernier:
+                dire(f"config.json : {souci}, rien n'est écrit")
+                dernier = str(souci)
+        time.sleep(30)
+
+
+def main(arguments):
+    if arguments[:1] == ["--une-fois"]:
+        try:
+            resultat = passe()
+        except (OSError, ValueError) as souci:
+            dire(f"config.json : {souci}, rien n'est écrit")
+            return 1
+        print(resultat or "à refaire (Sober ouvert ou jamais lancé)")
+        return 0
+    veiller()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

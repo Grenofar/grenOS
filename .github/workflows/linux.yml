@@ -187,6 +187,10 @@ jobs:
       # son mode de compatibilite des menus est active dans son localStorage.
       - name: Les menus de Steam ouvrent ce qu on y choisit, 31 cas
         run: python3 linux/tools/essai-steam-menus.py
+      # 5 decembre : Roblox ne voyait pas la manette ; Sober a son propre
+      # interrupteur (allow_gamepad_permission), allume une fois, Sober ferme.
+      - name: Roblox reconnait la manette, 21 cas
+        run: python3 linux/tools/essai-sober-manettes.py
       # 4 decembre : les ecrans des voitures de BeamNG.drive restaient vides
       # (CEF tombait dans le conteneur) ; le jeu part hors du conteneur.
       - name: BeamNG.drive se lance hors du conteneur de Steam, 31 cas
