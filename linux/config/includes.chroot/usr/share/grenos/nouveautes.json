@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-05-roblox-manette",
+      "date": "2026-12-05",
+      "genre": "correctif",
+      "titre": "Roblox reconnaît la manette",
+      "texte": "Dans Roblox, la manette (Xbox, PlayStation…) ne répondait pas : Sober, l'application qui fait tourner Roblox sous Linux, n'avait pas le droit de la voir. grenOS le lui donne, que Sober soit déjà installé ou non. Si Roblox était ouvert pendant la mise à jour, ferme-le et rouvre-le."
+    },
+    {
       "id": "2026-12-04-beamng-ecrans",
       "date": "2026-12-04",
       "genre": "correctif",

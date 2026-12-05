@@ -416,6 +416,33 @@ done
 # « add » rejoué, rien n'est déconnecté.
 udevadm trigger --action=add --subsystem-match=usb --attr-match=bInterfaceClass=03 >/dev/null 2>&1 || true
 
+# ---- La manette dans Roblox (5 décembre) ------------------------------------
+#
+# Grenofar : la manette ne se connecte pas à Roblox. Sober (le seul Roblox de
+# Linux, un Flatpak) n'a de Flathub que `devices=dri` : la carte graphique,
+# rien d'autre. Dans son conteneur, /dev/input n'existe pas — vu sur sa
+# machine avec `flatpak run --command=sh org.vinegarhq.Sober`, et la même
+# commande avec `--device=input` montrait les js* et event*. On lui ouvre les
+# manettes (`input`, Flatpak 1.15.6 et plus : pas tout /dev), pour tous les
+# comptes et même avant qu'il soit installé : la règle système vaut aussi
+# pour un Sober posé dans le dossier de quelqu'un.
+#
+# `flatpak override` refuse d'écrire quand /var/lib/flatpak n'a pas encore de
+# dépôt (image en construction, Flatpak jamais servi) : on écrit alors le
+# fichier nous-mêmes. S'il existe déjà, c'est flatpak qui le complète, sans
+# perdre ce qu'il porte (le dossier ajouté par grenos-partitions, par exemple).
+SOBER_REGLE=/var/lib/flatpak/overrides/org.vinegarhq.Sober
+if command -v flatpak >/dev/null 2>&1 \
+        && ! grep -qs '^devices=.*\binput\b' "$SOBER_REGLE"; then
+    if ! flatpak override --system --device=input org.vinegarhq.Sober >/dev/null 2>&1 \
+            && [ ! -e "$SOBER_REGLE" ]; then
+        mkdir -p "$(dirname "$SOBER_REGLE")" \
+            && printf '[Context]\ndevices=input;\n' > "$SOBER_REGLE" || true
+    fi
+    grep -qs '^devices=.*\binput\b' "$SOBER_REGLE" \
+        && echo "grenos: les manettes ouvertes a Roblox (Sober)"
+fi
+
 # ---- Le droit de faire du son sans hoquet -----------------------------------
 #
 # Les limites de `/etc/security/limits.d/95-grenos-audio.conf` sont données au
