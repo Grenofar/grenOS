@@ -27,3 +27,10 @@ body[data-page="connexions"] { overflow: auto; }
    réseaux enregistrés hors de portée. */
 .cx-erreur { color: var(--danger); font-size: 13.5px; margin: 0; }
 .cx-titre { margin: 6px 2px 0; font-weight: 650; }
+/* 5 décembre : l'image de chaque appareil Bluetooth, l'adaptateur, et
+   « Son ici » / « Micro » quand c'est déjà le cas. */
+.cx-image { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--surface-haute); color: var(--texte-2); }
+.cx-image svg { width: 20px; height: 20px; }
+.cx-image.connecte { background: var(--accent); color: #fff; }
+.cx-ici { display: inline-flex; align-items: center; gap: 5px; color: var(--reussi); font-size: 13px; font-weight: 650; }
+.cx-ici svg { width: 15px; height: 15px; }

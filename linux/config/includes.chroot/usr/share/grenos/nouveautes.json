@@ -9,6 +9,13 @@
       "texte": "En mode « Automatiques », grenOS cherche les mises à jour à chaque démarrage et te demande de les installer : « Installer » ouvre Mises à jour, « Plus tard » laisse tout tel quel. En mode « Manuelles », grenOS ne cherche plus rien tout seul : il cherche seulement quand tu ouvres la page Mises à jour. Le choix se fait dans Mises à jour › Mode."
     },
     {
+      "id": "2026-12-05-bluetooth-adaptateur-son",
+      "date": "2026-12-05",
+      "genre": "nouveaute",
+      "titre": "Bluetooth : l'adaptateur, son pilote, et le choix de la sortie son",
+      "texte": "Dans Connexions › Bluetooth, grenOS dit d'abord s'il y a un adaptateur Bluetooth dans le PC : lequel, sa version et son pilote. S'il ne marche pas, il dit pourquoi (touche avion, service arrêté, pilote manquant) et « Installer le pilote » le télécharge et le remet en route. Chaque appareil a son image (casque, enceinte, manette, clavier…). Un casque ou une enceinte connecté propose « Son ici » pour que le son sorte par lui, et « Micro » pour utiliser son micro."
+    },
+    {
       "id": "2026-12-05-presse-papier-images-fichiers",
       "date": "2026-12-05",
       "genre": "nouveaute",
