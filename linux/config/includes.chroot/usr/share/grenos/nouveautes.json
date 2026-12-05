@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-05-presse-papier-images-fichiers",
+      "date": "2026-12-05",
+      "genre": "nouveaute",
+      "titre": "Win+V garde aussi les images et les fichiers copiés",
+      "texte": "L'historique du presse-papier (Win+V) ne gardait que du texte. Il garde maintenant les images copiées (une capture d'écran, une image copiée dans le navigateur), montrées en petit avec leur taille, et les fichiers ou dossiers copiés dans le gestionnaire de fichiers, montrés par leur nom et leur dossier. Choisis-en un puis colle avec Ctrl+V, dans une application ou dans un dossier. Les 8 images les plus récentes sont gardées, et rien n'est écrit sur le disque."
+    },
+    {
       "id": "2026-12-04-beamng-ecrans",
       "date": "2026-12-04",
       "genre": "correctif",

@@ -3,8 +3,13 @@
 //!
 //! Il tourne toute la session (lancé par grenos-session, relevé par
 //! grenos-veilleur) : il écoute le presse-papier et garde les 25 derniers
-//! textes copiés. Win+V lui envoie SIGUSR1 (`grenos-presse`) ; il montre la
-//! liste au-dessus de la barre.
+//! éléments copiés : des textes, et depuis le 5 décembre des images (une
+//! capture, une image copiée dans le navigateur) et des fichiers (copiés dans
+//! le gestionnaire de fichiers, montrés par leur nom). Win+V lui envoie
+//! SIGUSR1 (`grenos-presse`) ; il montre la liste au-dessus de la barre.
+//!
+//! Un fichier n'est gardé que par son adresse : s'il est déplacé ou effacé
+//! entre-temps, le recoller ne donne rien, comme sous Windows.
 //!
 //! RIEN N'EST ÉCRIT SUR LE DISQUE. Un mot de passe copié depuis un
 //! gestionnaire ne doit pas survivre à la session dans un fichier : la liste
@@ -16,12 +21,15 @@
 //! le presse-papier, et on colle avec Ctrl+V.
 
 use std::cell::RefCell;
+use std::hash::{Hash, Hasher};
+use std::path::PathBuf;
 use std::rc::Rc;
 
+use gtk::gdk_pixbuf::{InterpType, Pixbuf};
 use gtk::prelude::*;
-use gtk::{gdk, glib};
+use gtk::{gdk, gio, glib};
 
-use natif::historique::{apercu, Historique};
+use natif::historique::{apercu, Gardable, Historique};
 use natif::{classe, dire};
 
 const LARGEUR: i32 = 420;
@@ -40,15 +48,162 @@ const STYLE: &str = r#"
 #presse .pied { padding: 8px 14px 12px 14px; }
 "#;
 
+/// La vignette d'une image copiée, au plus : elle tient dans une ligne.
+const VIGNETTE_L: i32 = 360;
+const VIGNETTE_H: i32 = 96;
+
+/// Ce qu'on a copié.
+#[derive(Clone)]
+enum Element {
+    Texte(String),
+    /// L'image entière (pour la recoller) et son empreinte (pour la
+    /// reconnaître quand elle revient du presse-papier).
+    Image { image: Pixbuf, empreinte: u64 },
+    /// Des fichiers ou des dossiers : leurs adresses `file://`.
+    Fichiers(Vec<String>),
+}
+
+impl PartialEq for Element {
+    fn eq(&self, autre: &Element) -> bool {
+        match (self, autre) {
+            (Element::Texte(a), Element::Texte(b)) => a == b,
+            (Element::Image { empreinte: a, .. }, Element::Image { empreinte: b, .. }) => a == b,
+            (Element::Fichiers(a), Element::Fichiers(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+impl Gardable for Element {
+    fn gardable(&self) -> bool {
+        match self {
+            Element::Texte(t) => t.gardable(),
+            Element::Image { image, .. } => image.width() > 0 && image.height() > 0,
+            Element::Fichiers(f) => !f.is_empty(),
+        }
+    }
+    fn lourd(&self) -> bool {
+        matches!(self, Element::Image { .. })
+    }
+}
+
+/// L'empreinte d'une image : sa taille et ses couleurs, sans la transparence
+/// (le passage par le presse-papier peut l'ajouter ou l'enlever).
+fn empreinte(image: &Pixbuf) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let (l, ht) = (image.width() as usize, image.height() as usize);
+    let n = image.n_channels() as usize;
+    let pas = image.rowstride() as usize;
+    (l, ht).hash(&mut h);
+    let octets = image.read_pixel_bytes();
+    for y in 0..ht {
+        let ligne = &octets[y * pas..];
+        for x in 0..l {
+            let p = x * n;
+            if p + 3 <= ligne.len() {
+                ligne[p..p + 3].hash(&mut h);
+            }
+        }
+    }
+    h.finish()
+}
+
+fn chemin(uri: &str) -> Option<PathBuf> {
+    glib::filename_from_uri(uri).ok().map(|(p, _)| p)
+}
+
+fn nom(uri: &str) -> String {
+    chemin(uri)
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| uri.to_string())
+}
+
+/// L'icône d'un fichier ou d'un dossier, d'après son nom.
+fn icone(uri: &str) -> gtk::Image {
+    let chemin = chemin(uri);
+    let genre = match &chemin {
+        Some(p) if p.is_dir() => "inode/directory".to_string(),
+        Some(p) => gio::content_type_guess(Some(p), &[]).0.to_string(),
+        None => "application/octet-stream".to_string(),
+    };
+    // Une seule image : sa vignette plutôt qu'une icône.
+    if genre.starts_with("image/") {
+        if let Some(p) = &chemin {
+            let petit = std::fs::metadata(p).map(|m| m.len() < 40_000_000).unwrap_or(false);
+            if petit {
+                if let Ok(v) = Pixbuf::from_file_at_scale(p, 48, 48, true) {
+                    return gtk::Image::from_pixbuf(Some(&v));
+                }
+            }
+        }
+    }
+    gtk::Image::from_gicon(&gio::content_type_get_icon(&genre), gtk::IconSize::Dnd)
+}
+
+/// Une ligne de la liste.
+fn ligne(element: &Element) -> gtk::Widget {
+    match element {
+        Element::Texte(texte) => {
+            let l = gtk::Label::new(Some(&apercu(texte, 120)));
+            l.set_xalign(0.0);
+            l.set_line_wrap(true);
+            l.set_lines(3);
+            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            l.upcast()
+        }
+        Element::Image { image, .. } => {
+            let (l, h) = (image.width(), image.height());
+            let echelle = (VIGNETTE_L as f64 / l as f64).min(VIGNETTE_H as f64 / h as f64).min(1.0);
+            let (vl, vh) = (((l as f64 * echelle) as i32).max(1), ((h as f64 * echelle) as i32).max(1));
+            let colonne = gtk::Box::new(gtk::Orientation::Vertical, 4);
+            let vignette = gtk::Image::from_pixbuf(image.scale_simple(vl, vh, InterpType::Bilinear).as_ref());
+            vignette.set_halign(gtk::Align::Start);
+            colonne.pack_start(&vignette, false, false, 0);
+            let legende = gtk::Label::new(Some(&format!("Image · {l} × {h}")));
+            legende.set_xalign(0.0);
+            classe(&legende, "sous");
+            colonne.pack_start(&legende, false, false, 0);
+            colonne.upcast()
+        }
+        Element::Fichiers(uris) => {
+            let rang = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+            rang.pack_start(&icone(&uris[0]), false, false, 0);
+            let noms: Vec<String> = uris.iter().map(|u| nom(u)).collect();
+            let texte = if noms.len() == 1 {
+                noms[0].clone()
+            } else {
+                format!("{} éléments : {}", noms.len(), noms.join(", "))
+            };
+            let colonne = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            let l = gtk::Label::new(Some(&apercu(&texte, 120)));
+            l.set_xalign(0.0);
+            l.set_line_wrap(true);
+            l.set_lines(2);
+            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            colonne.pack_start(&l, false, false, 0);
+            // Où ils sont : le dossier du premier.
+            if let Some(dossier) = chemin(&uris[0]).and_then(|p| p.parent().map(|d| d.display().to_string())) {
+                let o = gtk::Label::new(Some(&dossier));
+                o.set_xalign(0.0);
+                o.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+                classe(&o, "sous");
+                colonne.pack_start(&o, false, false, 0);
+            }
+            rang.pack_start(&colonne, true, true, 0);
+            rang.upcast()
+        }
+    }
+}
+
 struct Presse {
-    historique: RefCell<Historique>,
+    historique: RefCell<Historique<Element>>,
     fenetre: gtk::Window,
     liste: gtk::ListBox,
     vide: gtk::Label,
     presse_papier: gtk::Clipboard,
-    /// Nous venons de mettre ce texte dans le presse-papier : l'écoute ne doit
-    /// pas le prendre pour une nouvelle copie.
-    pose: RefCell<Option<String>>,
+    /// Nous venons de mettre cet élément dans le presse-papier : l'écoute ne
+    /// doit pas le prendre pour une nouvelle copie.
+    pose: RefCell<Option<Element>>,
 }
 
 impl Presse {
@@ -141,17 +296,38 @@ impl Presse {
         // L'écoute : chaque nouveau propriétaire du presse-papier. gtk-rs 0.18
         // ne génère pas `connect_owner_change` pour GtkClipboard (le signal
         // porte un GdkEventOwnerChange) : on s'y branche par son nom.
+        //
+        // On demande d'abord ce que la copie propose (TARGETS) : des fichiers
+        // (le gestionnaire de fichiers offre aussi leurs chemins en texte :
+        // les fichiers passent avant), sinon du texte, sinon une image (un
+        // tableur offre une image de ses cellules à côté du texte : le texte
+        // passe avant).
         let q = p.clone();
         p.presse_papier.connect_local("owner-change", false, move |_| {
             let r = q.clone();
-            q.presse_papier.request_text(move |_, texte| {
-                let Some(texte) = texte else { return };
-                if r.pose.borrow().as_deref() == Some(texte) {
-                    *r.pose.borrow_mut() = None;
-                    return;
-                }
-                if r.historique.borrow_mut().ajouter(texte) && r.fenetre.is_visible() {
-                    r.remplir();
+            q.presse_papier.request_contents(&gdk::Atom::intern("TARGETS"), move |presse, cibles| {
+                let (uris, texte, image) =
+                    (cibles.targets_include_uri(), cibles.targets_include_text(), cibles.targets_include_image(false));
+                if uris {
+                    let s = r.clone();
+                    presse.request_uris(move |presse, liste| {
+                        let liste: Vec<String> = liste.iter().map(|u| u.to_string()).collect();
+                        if !liste.is_empty() && liste.iter().all(|u| u.starts_with("file://")) {
+                            s.recevoir(Element::Fichiers(liste));
+                        } else {
+                            s.lire_texte(presse);
+                        }
+                    });
+                } else if image && !texte {
+                    let s = r.clone();
+                    presse.request_image(move |_, image| {
+                        if let Some(image) = image {
+                            let e = empreinte(image);
+                            s.recevoir(Element::Image { image: image.clone(), empreinte: e });
+                        }
+                    });
+                } else {
+                    r.lire_texte(presse);
                 }
             });
             None
@@ -159,18 +335,71 @@ impl Presse {
         p
     }
 
+    fn lire_texte(self: &Rc<Self>, presse: &gtk::Clipboard) {
+        let r = self.clone();
+        presse.request_text(move |_, texte| {
+            if let Some(texte) = texte {
+                r.recevoir(Element::Texte(texte.to_string()));
+            }
+        });
+    }
+
+    fn recevoir(&self, element: Element) {
+        if self.pose.borrow().as_ref() == Some(&element) {
+            *self.pose.borrow_mut() = None;
+            return;
+        }
+        if self.historique.borrow_mut().ajouter(&element) && self.fenetre.is_visible() {
+            self.remplir();
+        }
+    }
+
+    /// Met un élément dans le presse-papier, sous toutes les formes qu'on
+    /// sait lui donner.
+    fn poser(&self, element: &Element) {
+        *self.pose.borrow_mut() = Some(element.clone());
+        match element {
+            Element::Texte(texte) => self.presse_papier.set_text(texte),
+            Element::Image { image, .. } => self.presse_papier.set_image(image),
+            Element::Fichiers(uris) => {
+                // Les fichiers, comme les copie un gestionnaire de fichiers :
+                // PCManFM, Nautilus et Thunar lisent « x-special/gnome-copied-
+                // files », les autres « text/uri-list », et un champ de texte
+                // reçoit les chemins.
+                let cibles = [
+                    gtk::TargetEntry::new("x-special/gnome-copied-files", gtk::TargetFlags::empty(), 0),
+                    gtk::TargetEntry::new("text/uri-list", gtk::TargetFlags::empty(), 1),
+                    gtk::TargetEntry::new("UTF8_STRING", gtk::TargetFlags::empty(), 2),
+                    gtk::TargetEntry::new("text/plain;charset=utf-8", gtk::TargetFlags::empty(), 2),
+                    gtk::TargetEntry::new("text/plain", gtk::TargetFlags::empty(), 2),
+                ];
+                let uris = uris.clone();
+                self.presse_papier.set_with_data(&cibles, move |_, donnees, info| match info {
+                    0 => {
+                        let texte = format!("copy\n{}", uris.join("\n"));
+                        donnees.set(&donnees.target(), 8, texte.as_bytes());
+                    }
+                    1 => {
+                        let liste: Vec<&str> = uris.iter().map(|u| u.as_str()).collect();
+                        donnees.set_uris(&liste);
+                    }
+                    _ => {
+                        let chemins: Vec<String> =
+                            uris.iter().map(|u| chemin(u).map(|p| p.display().to_string()).unwrap_or_else(|| u.clone())).collect();
+                        donnees.set_text(&chemins.join("\n"));
+                    }
+                });
+            }
+        }
+    }
+
     fn remplir(&self) {
         for enfant in self.liste.children() {
             self.liste.remove(&enfant);
         }
         let h = self.historique.borrow();
-        for texte in h.elements() {
-            let l = gtk::Label::new(Some(&apercu(texte, 120)));
-            l.set_xalign(0.0);
-            l.set_line_wrap(true);
-            l.set_lines(3);
-            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            self.liste.add(&l);
+        for element in h.elements() {
+            self.liste.add(&ligne(element));
         }
         self.vide.set_visible(h.elements().is_empty());
         self.liste.show_all();
@@ -181,11 +410,10 @@ impl Presse {
     }
 
     fn choisir(&self, rang: usize) {
-        let Some(texte) = self.historique.borrow().elements().get(rang).cloned() else { return };
-        *self.pose.borrow_mut() = Some(texte.clone());
-        self.presse_papier.set_text(&texte);
+        let Some(element) = self.historique.borrow().elements().get(rang).cloned() else { return };
+        self.poser(&element);
         // L'élément choisi remonte en tête, comme une nouvelle copie.
-        self.historique.borrow_mut().ajouter(&texte);
+        self.historique.borrow_mut().ajouter(&element);
         self.fenetre.hide();
         dire("presse : element copie depuis l historique");
     }
