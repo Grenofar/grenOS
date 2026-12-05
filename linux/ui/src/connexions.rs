@@ -455,7 +455,7 @@ pub(crate) fn sortie_bt_de(sorties: &str, adresse: &str) -> Option<String> {
     sorties
         .lines()
         .filter_map(|l| l.split('\t').nth(1).or_else(|| l.split_whitespace().nth(1)))
-        .find(|nom| nom.to_lowercase().starts_with(&cle))
+        .find(|nom| nom.to_lowercase().replace(':', "_").starts_with(&cle))
         .map(str::to_string)
 }
 
@@ -743,13 +743,16 @@ fn cle_bt(adresse: &str) -> String {
     adresse.replace(':', "_").to_lowercase()
 }
 
-/// La source (micro) d'un appareil : `bluez_input.AA_BB_….N`.
+/// La source (micro) d'un appareil : `bluez_input.AA_BB_….N`, ou
+/// `bluez_input.AA:BB:…` — la source que WirePlumber 0.5 laisse en place
+/// même en haute qualité, et qui passe d'elle-même en profil micro quand une
+/// application écoute (vu le 5 décembre avec un casque OW810).
 pub(crate) fn entree_bt_de(sources: &str, adresse: &str) -> Option<String> {
     let cle = format!("bluez_input.{}", cle_bt(adresse));
     sources
         .lines()
         .filter_map(|l| l.split('\t').nth(1).or_else(|| l.split_whitespace().nth(1)))
-        .find(|nom| nom.to_lowercase().starts_with(&cle) && !nom.ends_with(".monitor"))
+        .find(|nom| nom.to_lowercase().replace(':', "_").starts_with(&cle) && !nom.ends_with(".monitor"))
         .map(str::to_string)
 }
 
@@ -999,6 +1002,10 @@ mod essais {
         assert_eq!(entree_bt_de(sources, ad).as_deref(), Some("bluez_input.98_76_54_32_10_FE.0"));
         etat_son(&mut a, &c, sinks, sources, "alsa_output.usb-casque.analog-stereo", "bluez_input.98_76_54_32_10_FE.0");
         assert_eq!((a.son.as_str(), a.micro.as_str()), ("dispo", "ici"));
+        // WirePlumber 0.5 : la source porte l'adresse avec ses « : ».
+        let sources = "12915\tbluez_input.98:76:54:32:10:FE\tPipeWire\tfloat32le 1ch 48000Hz\tSUSPENDED\n";
+        etat_son(&mut a, &c, sinks, sources, "bluez_output.98_76_54_32_10_FE.1", "bluez_input.98:76:54:32:10:FE");
+        assert_eq!((a.son.as_str(), a.micro.as_str()), ("ici", "ici"));
         // Une enceinte sans micro ni carte connue : rien à proposer pour le micro.
         let mut e = Appareil { adresse: "AA:BB:CC:DD:EE:FF".into(), ..Default::default() };
         etat_son(&mut e, &c, sinks, "", "", "");
