@@ -306,7 +306,7 @@ fn garder_choix(reponses: &BTreeMap<String, String>) {
 /// que personne ne relisait : « Automatiques (recommandé) » n'allumait rien.
 fn regler_majs(mode: &str) {
     let mode = match mode {
-        "automatiques" | "demander" | "manuelles" => mode,
+        "manuelles" => mode,
         _ => "automatiques",
     };
     let ok = reussit("/usr/lib/grenos/grenos-maj-reglage", &["mode", mode]);

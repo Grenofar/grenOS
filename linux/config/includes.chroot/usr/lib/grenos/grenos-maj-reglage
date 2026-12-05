@@ -1,74 +1,94 @@
 #!/bin/sh
 # Le mode des mises à jour.
 #
-# Lancé en root par les Réglages, la fenêtre Mises à jour ou l'assistant de
-# première configuration, jamais directement. C'est un fichier qui décide : le
-# service d'installation automatique ne démarre pas s'il n'existe pas. Un
-# interrupteur qui se lit dans le système de fichiers vaut mieux qu'un réglage
-# caché dans une base.
+# Lancé en root par les Réglages, la fenêtre Mises à jour, l'assistant de
+# première configuration ou `appliquer-systeme`, jamais directement.
 #
-#   grenos-maj-reglage mode automatiques|demander|manuelles
-#   grenos-maj-reglage activer|couper|maintenant|etat
+#   grenos-maj-reglage mode automatiques|manuelles
+#   grenos-maj-reglage activer|couper|maintenant|appliquer|etat
 #
-# Les trois modes, ceux de l'assistant :
-#   automatiques  télécharger, mettre à jour les Flatpak, armer l'installation
-#                 au prochain démarrage (grenos-maj-auto, chaque jour) ;
-#   demander      télécharger et prévenir ; rien ne s'installe sans accord ;
-#   manuelles     compter, sans même télécharger.
+# DEUX MODES depuis le 5 décembre. Grenofar : « automatique, à chaque
+# démarrage il analyse et demande à installer, et l'autre mode est seulement
+# quand on va dans la page Mettre à jour ».
+#   automatiques  à chaque démarrage, grenos-maj-verif.timer cherche et
+#                 télécharge ; grenos-maj-notifier DEMANDE d'installer.
+#                 Rien ne s'installe sans un clic.
+#   manuelles     rien au démarrage, rien en fond : la page Mises à jour
+#                 cherche quand on l'ouvre.
 #
-# Le mode est écrit dans /etc/grenos/maj-mode. La marque maj-automatique reste
-# ce que lisent la condition du service et `appliquer-systeme` : « activer »
-# et « couper » gardent leur sens pour les Réglages qui les appellent encore.
+# « demander » (l'ancien troisième mode) devient « automatiques » : c'était
+# déjà « chercher et prévenir ». L'installation toute seule, chaque jour
+# (grenos-maj-auto.timer), n'existe plus : son minuteur est coupé partout et
+# la marque /etc/grenos/maj-automatique effacée, ce qui laisse
+# grenos-maj-auto.service sans condition remplie.
+#
+# Le mode est écrit dans /etc/grenos/maj-mode.
 
 set -eu
 
 MARQUE=/etc/grenos/maj-automatique
 MODE=/etc/grenos/maj-mode
 
+mode_actuel() {
+    case "$(cat "$MODE" 2>/dev/null || true)" in
+        manuelles) echo manuelles ;;
+        *) echo automatiques ;;
+    esac
+}
+
 poser_mode() {
     mkdir -p /etc/grenos
     printf '%s\n' "$1" > "$MODE"
     chmod 0644 "$MODE"
+    rm -f "$MARQUE"
+    systemctl disable --now grenos-maj-auto.timer >/dev/null 2>&1 || true
     if [ "$1" = automatiques ]; then
-        printf 'Les mises a jour sont preparees chaque jour et posees au redemarrage.\n' \
-            > "$MARQUE"
-        systemctl enable --now grenos-maj-auto.timer >/dev/null 2>&1 || true
+        # Pas de --now : la recherche est celle du DÉMARRAGE, pas du clic.
+        systemctl enable grenos-maj-verif.timer >/dev/null 2>&1 || true
     else
-        rm -f "$MARQUE"
-        systemctl disable --now grenos-maj-auto.timer >/dev/null 2>&1 || true
+        systemctl disable --now grenos-maj-verif.timer >/dev/null 2>&1 || true
     fi
 }
 
 case "${1:-etat}" in
 mode)
     case "${2:-}" in
-        automatiques|demander|manuelles)
-            poser_mode "$2"
-            echo "$2"
+        automatiques|demander)
+            poser_mode automatiques
+            echo automatiques
+            ;;
+        manuelles)
+            poser_mode manuelles
+            echo manuelles
             ;;
         *)
-            echo "usage: grenos-maj-reglage mode automatiques|demander|manuelles" >&2
+            echo "usage: grenos-maj-reglage mode automatiques|manuelles" >&2
             exit 2
             ;;
     esac
+    ;;
+appliquer)
+    # Remettre les minuteurs d'accord avec le mode écrit (après une mise à jour).
+    poser_mode "$(mode_actuel)"
+    mode_actuel
     ;;
 activer)
     poser_mode automatiques
     echo activer
     ;;
 couper)
-    poser_mode demander
+    poser_mode manuelles
     echo couper
     ;;
 maintenant)
-    # Vérifier tout de suite, sans attendre le minuteur.
+    # Vérifier tout de suite, sans attendre le démarrage.
     /usr/lib/grenos/grenos-maj-verif
     ;;
 etat)
-    if [ -e "$MARQUE" ]; then echo activer; else echo couper; fi
+    if [ "$(mode_actuel)" = automatiques ]; then echo activer; else echo couper; fi
     ;;
 *)
-    echo "usage: grenos-maj-reglage mode <m>|activer|couper|maintenant|etat" >&2
+    echo "usage: grenos-maj-reglage mode <m>|activer|couper|maintenant|appliquer|etat" >&2
     exit 2
     ;;
 esac

@@ -75,11 +75,10 @@
 
   function modes() {
     const options = [
-      ["automatiques", "eclair", "Automatiques", "Téléchargées en fond, installées au redémarrage. Applications à jour toutes seules."],
-      ["demander", "oeil", "Me demander", "Téléchargées et annoncées ; rien ne s'installe sans toi."],
-      ["manuelles", "reglages", "Manuelles", "Compter, rien de plus."],
+      ["automatiques", "eclair", "Automatiques", "À chaque démarrage, grenOS cherche et te demande d'installer."],
+      ["manuelles", "reglages", "Manuelles", "grenOS cherche seulement quand tu ouvres cette page."],
     ];
-    const g = el("div.choix.trois", { role: "radiogroup" });
+    const g = el("div.choix", { role: "radiogroup" });
     for (const [valeur, i, titre, note] of options) {
       const t = el("button.tuile", { role: "radio", type: "button", "aria-checked": String(etat.mode === valeur),
         onclick: async () => {
@@ -162,7 +161,11 @@
     habiller(await api.appeler("apparence"));
     cadre();
     window.grenos.pret();
-    rafraichir();
+    await rafraichir();
+    // Ouvrir la page, c'est demander (5 décembre) : en « Manuelles », rien ne
+    // cherche ailleurs, donc la page cherche dès qu'elle s'ouvre. En
+    // « Automatiques », seulement si le démarrage n'a encore rien trouvé.
+    if (!enCours && !etat.arme && (etat.mode === "manuelles" || !etat.date)) verifier();
     // La fenêtre se tient à jour toute seule (3 décembre) : ouverte avant la
     // vérification du démarrage, elle montre ce qu'apporte la mise à jour dès
     // que la vérification l'a écrit, sans rien cliquer. Lire maj_etat ne coûte

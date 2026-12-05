@@ -5,18 +5,24 @@
 Grenofar : « fais qu'à chaque redémarrage il vérifie s'il y a une mise à jour,
 n'installe pas, et s'il y en a, grenOS fait une notif ».
 
+5 décembre, deux modes seulement. Grenofar : « automatique, à chaque
+démarrage il analyse et demande à installer, et l'autre mode est seulement
+quand on va dans la page Mettre à jour ». En « Automatiques », la notification
+DEMANDE : « Installer » ouvre Mises à jour, rien ne s'installe sans ce clic.
+En « Manuelles », on se tait : la page cherche quand on l'ouvre.
+
 LA VÉRIFICATION existe déjà : grenos-maj-verif (root, minuteur
-grenos-maj-verif.timer, quelques minutes après chaque démarrage puis chaque
-jour). Elle n'installe rien : elle compte dans /run/grenos/maj, télécharge
+grenos-maj-verif.timer, une minute après chaque démarrage, en mode
+« Automatiques » seulement). Elle n'installe rien : elle compte dans /run/grenos/maj, télécharge
 selon le mode, et écrit ce qu'apporte la mise à jour dans
 /run/grenos/maj-nouveautes.json. Le jour où ceci a été écrit, elle ne marchait
 PAS : un commentaire cassé la faisait sortir en 2 depuis le 24 septembre.
 
 CE PROGRAMME, dans la session (grenos-session) : il lit /run/grenos/maj
 toutes les minutes. Dès qu'un compte > 0 y paraît, une notification — combien,
-et les premières nouveautés en phrases ; « Voir » ouvre Mises à jour. UNE fois
-par démarrage (une marque dans $XDG_RUNTIME_DIR, effacé à l'arrêt), puis il
-s'arrête. En mode « Manuelles » (« compter, rien de plus »), il se tait.
+les premières nouveautés en phrases, et « Installer ? » ; « Installer » ouvre
+Mises à jour. UNE fois par démarrage (une marque dans $XDG_RUNTIME_DIR, effacé à
+l'arrêt), puis il s'arrête. En mode « Manuelles », il se tait.
 
     grenos-maj-notifier             la veille de la session
     grenos-maj-notifier --une-fois  une lecture, une notification s'il y a lieu
@@ -51,12 +57,12 @@ def lire_compte(texte):
     return n if n >= 0 else None
 
 
-def lire_mode(texte, automatique):
-    """Le mode des mises à jour, comme grenos-ui le lit (maj.rs)."""
-    t = (texte or "").strip()
-    if t in ("automatiques", "demander", "manuelles"):
-        return t
-    return "automatiques" if automatique else "demander"
+def lire_mode(texte, automatique=False):
+    """Le mode des mises à jour, comme grenos-ui le lit (maj.rs) : « manuelles »
+    ou « automatiques » — l'ancien « demander » et l'absence de fichier
+    comptent pour « automatiques ». `automatique` (l'ancienne marque) ne change
+    plus rien ; il reste pour les appels d'avant."""
+    return "manuelles" if (texte or "").strip() == "manuelles" else "automatiques"
 
 
 def titres(texte_nouveautes, combien=3):
@@ -78,10 +84,8 @@ def message(nombre, mode, nouveautes, arme=False):
     paquets = f"{nombre} paquet{'s' if nombre > 1 else ''}"
     if arme:
         corps = f"{paquets}, installé{'s' if nombre > 1 else ''} au prochain redémarrage, avant le bureau."
-    elif mode == "automatiques":
-        corps = f"{paquets} à installer. Ils se poseront d'eux-mêmes à un prochain redémarrage."
     else:
-        corps = f"{paquets} à installer. Rien ne s'installe sans toi."
+        corps = f"{paquets} à installer. Les installer maintenant ?"
     if nouveautes:
         corps += "\nNouveau : " + " · ".join(nouveautes)
     return titre, corps
@@ -102,16 +106,18 @@ def marque():
 
 
 def notifier(titre, corps):
-    """La notification, et « Voir » qui ouvre Mises à jour. Attend la réponse
-    (notify-send --action implique --wait) : on est seul dans ce processus."""
+    """La notification, « Installer » qui ouvre Mises à jour et « Plus tard ».
+    Attend la réponse (notify-send --action implique --wait) : on est seul
+    dans ce processus."""
     try:
         choix = subprocess.run(
-            ["notify-send", "--app-name=grenOS", f"--icon={ICONE}", "--action=voir=Voir",
+            ["notify-send", "--app-name=grenOS", f"--icon={ICONE}",
+             "--action=installer=Installer", "--action=plus-tard=Plus tard",
              titre, corps], capture_output=True, text=True).stdout.strip()
     except OSError as souci:
         dire(f"notify-send : {souci}")
         return
-    if choix == "voir":
+    if choix == "installer":
         subprocess.Popen(["grenos-maj"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
 
