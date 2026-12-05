@@ -374,6 +374,14 @@ if [ -x /usr/lib/grenos/grenos-steam-menus ]; then
     nice -n 10 /usr/lib/grenos/grenos-steam-menus &
 fi
 
+# ROBLOX RECONNAÎT LA MANETTE (5 décembre). Sober, le Roblox de Linux, a
+# son propre interrupteur pour les manettes (allow_gamepad_permission),
+# coupé par défaut. Il est allumé dans son config.json dès que Sober est
+# fermé, une fois ; puis il s'arrête.
+if [ -x /usr/lib/grenos/grenos-sober-manettes ]; then
+    nice -n 10 /usr/lib/grenos/grenos-sober-manettes &
+fi
+
 # LES ÉCRANS DES VOITURES DE BEAMNG.DRIVE S'AFFICHENT (4 décembre). Son
 # Chromium intégré tombait dans le conteneur de Steam : « NO TEXTURE » sur le
 # volant, écrans gris. Une option de lancement le fait partir hors du

@@ -9,6 +9,13 @@
       "texte": "L'historique du presse-papier (Win+V) ne gardait que du texte. Il garde maintenant les images copiées (une capture d'écran, une image copiée dans le navigateur), montrées en petit avec leur taille, et les fichiers ou dossiers copiés dans le gestionnaire de fichiers, montrés par leur nom et leur dossier. Choisis-en un puis colle avec Ctrl+V, dans une application ou dans un dossier. Les 8 images les plus récentes sont gardées, et rien n'est écrit sur le disque."
     },
     {
+      "id": "2026-12-05-roblox-manette",
+      "date": "2026-12-05",
+      "genre": "correctif",
+      "titre": "Roblox reconnaît la manette",
+      "texte": "Dans Roblox, la manette (Xbox, PlayStation…) ne répondait pas : Sober, l'application qui fait tourner Roblox sous Linux, n'avait pas le droit de la voir, et son réglage « manettes » était coupé. grenOS règle les deux, que Sober soit déjà installé ou non ; le réglage se pose une fois, Roblox fermé. Pour le couper : clic droit sur Sober dans le menu › Settings."
+    },
+    {
       "id": "2026-12-04-beamng-ecrans",
       "date": "2026-12-04",
       "genre": "correctif",
