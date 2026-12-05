@@ -1,0 +1,135 @@
+#!/bin/sh
+# Remettre le Bluetooth en marche, pour Connexions › Bluetooth (5 décembre).
+#
+# Grenofar : « dans Bluetooth, il dit s'il y a un adaptateur ou pas, il
+# donne un pilote ». Lancé en administrateur (sudo -n ou pkexec), sans
+# argument venu de la page sauf « tous » :
+#
+#   grenos-bluetooth-pilote         l'adaptateur trouvé
+#   grenos-bluetooth-pilote tous    aucun adaptateur reconnu : les
+#                                   micrologiciels de tous les fabricants
+#
+# Dans l'ordre :
+# 1. le blocage logiciel (rfkill) est levé — la touche avion matérielle,
+#    elle, ne se lève qu'au clavier ;
+# 2. le micrologiciel de l'adaptateur est installé s'il manque : d'après le
+#    fabricant USB, et d'après ce que le noyau a réclamé sans le trouver
+#    (« Direct firmware load for rtl_bt/… failed ») ;
+# 3. le pilote (btusb) est rechargé, pour qu'il relise le micrologiciel ;
+# 4. le service bluetooth est activé et relancé, l'adaptateur allumé.
+#
+# La dernière ligne de la sortie (ou de l'erreur) est la phrase que la page
+# affiche.
+
+set -u
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+
+refus() { echo "$*" >&2; exit 1; }
+dire() { echo "grenos: bluetooth : $*" > /dev/kmsg 2>/dev/null || true; }
+
+[ "$(id -u)" = 0 ] || refus "Il faut les droits d'administrateur."
+case "${1:-}" in ""|tous) ;; *) refus "Demande inconnue." ;; esac
+
+# ---- 1. Le blocage logiciel ----------------------------------------------------
+for r in /sys/class/rfkill/rfkill*; do
+    [ "$(cat "$r/type" 2>/dev/null)" = bluetooth ] || continue
+    [ "$(cat "$r/soft" 2>/dev/null)" = 1 ] && echo 0 > "$r/soft" 2>/dev/null && dire "debloque"
+    [ "$(cat "$r/hard" 2>/dev/null)" = 1 ] && coupe=1
+done
+[ "${coupe:-0}" = 1 ] && refus "Le Bluetooth est coupé par un interrupteur du PC (souvent la touche avion, Fn + une touche avec une antenne) : appuie dessus, puis réessaie."
+
+# ---- 2. Le micrologiciel --------------------------------------------------------
+paquets=""
+installe() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"; }
+ajouter() {
+    installe "$1" && return 0
+    case " $paquets " in *" $1 "*) ;; *) paquets="$paquets $1" ;; esac
+}
+par_fabricant() {
+    case "$1" in
+        0bda) ajouter firmware-realtek ;;
+        8087) ajouter firmware-iwlwifi ;;
+        0cf3) ajouter firmware-atheros ;;
+        0e8d) ajouter firmware-mediatek ;;
+        0a5c) ajouter firmware-brcm80211; ajouter bluez-firmware ;;
+    esac
+}
+
+trouve=""
+for i in /sys/bus/usb/devices/*:*; do
+    [ "$(cat "$i/bInterfaceClass" 2>/dev/null)" = e0 ] || continue
+    [ "$(cat "$i/bInterfaceSubClass" 2>/dev/null)" = 01 ] || continue
+    [ "$(cat "$i/bInterfaceProtocol" 2>/dev/null)" = 01 ] || continue
+    parent=${i%:*}
+    trouve="$trouve $(cat "$parent/idVendor" 2>/dev/null):$(cat "$parent/idProduct" 2>/dev/null)"
+    par_fabricant "$(cat "$parent/idVendor" 2>/dev/null)"
+done
+ls /sys/class/bluetooth/hci* >/dev/null 2>&1 && trouve="$trouve hci"
+
+# Ce que le noyau a demandé sans le trouver. Les modules d'Intel, Realtek et
+# des autres fabricants sont souvent revendus sous d'autres identifiants USB
+# (Foxconn, Lite-On, AzureWave…) : le nom du fichier réclamé, lui, ne ment pas.
+for f in $(dmesg 2>/dev/null | sed -n 's/.*firmware load for \([^ ]*\) failed.*/\1/p; s/.*[Ff]irmware file \([^ ]*\).*/\1/p' | sort -u); do
+    case "$f" in
+        rtl_bt/*) ajouter firmware-realtek ;;
+        intel/ibt*|intel/*/ibt*) ajouter firmware-iwlwifi ;;
+        qca/*) ajouter firmware-atheros ;;
+        mediatek/*) ajouter firmware-mediatek ;;
+        brcm/*) ajouter firmware-brcm80211 ;;
+        BCM*) ajouter bluez-firmware ;;
+    esac
+done
+
+if [ "${1:-}" = tous ]; then
+    for p in firmware-realtek firmware-iwlwifi firmware-atheros firmware-mediatek firmware-brcm80211 bluez-firmware; do
+        ajouter "$p"
+    done
+fi
+
+[ -n "$trouve" ] || [ "${1:-}" = tous ] || refus "Aucun adaptateur Bluetooth n'est branché sur ce PC."
+
+if [ -n "$paquets" ]; then
+    dire "installe$paquets"
+    # Sans réseau, apt ne trouve rien : la liste des paquets est rafraîchie
+    # seulement si la première tentative échoue.
+    # shellcheck disable=SC2086
+    if ! timeout 300 apt-get install -y -q -o DPkg::Lock::Timeout=120 $paquets >/dev/null 2>&1; then
+        timeout 300 apt-get update -q -o DPkg::Lock::Timeout=120 >/dev/null 2>&1
+        # shellcheck disable=SC2086
+        timeout 300 apt-get install -y -q -o DPkg::Lock::Timeout=120 $paquets >/dev/null 2>&1 \
+            || refus "Le pilote n'a pas pu être téléchargé ($paquets ) : vérifie la connexion Internet (le câble ou le Wi-Fi), puis réessaie."
+    fi
+fi
+
+# ---- 3. Le pilote du noyau ---------------------------------------------------------
+# Rechargé : il relit le micrologiciel et recrée l'adaptateur.
+modprobe -r btusb >/dev/null 2>&1
+modprobe btusb >/dev/null 2>&1
+
+# ---- 4. Le service ----------------------------------------------------------------
+systemctl unmask bluetooth >/dev/null 2>&1
+systemctl enable bluetooth >/dev/null 2>&1
+systemctl restart bluetooth >/dev/null 2>&1
+
+i=0
+while [ $i -lt 15 ]; do
+    if [ -n "$(timeout 5 bluetoothctl list 2>/dev/null)" ]; then
+        timeout 10 bluetoothctl power on >/dev/null 2>&1
+        dire "fonctionne"
+        if [ -n "$paquets" ]; then
+            echo "Le pilote est installé ($paquets ) : le Bluetooth fonctionne."
+        else
+            echo "Le Bluetooth fonctionne."
+        fi
+        exit 0
+    fi
+    sleep 1
+    i=$((i + 1))
+done
+
+dire "ne repond pas"
+if [ -z "$trouve" ]; then
+    refus "Les pilotes Bluetooth sont installés, mais aucun adaptateur ne répond. Une clé USB Bluetooth est-elle branchée ? Débranche-la, rebranche-la, puis réessaie."
+fi
+refus "Le pilote est en place, mais l'adaptateur ne répond toujours pas. Débranche-le et rebranche-le (ou redémarre le PC), puis réessaie."

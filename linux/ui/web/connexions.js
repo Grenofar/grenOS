@@ -10,6 +10,12 @@
 // demander, et s'il échoue la page le REDEMANDE, tant que la personne ne
 // renonce pas ; « Oublier » un réseau ou un appareil ; les appareils
 // Bluetooth par leur nom et leur genre (enceinte, clavier…).
+//
+// 5 décembre (Grenofar) : l'onglet Bluetooth dit d'abord s'il y a un
+// adaptateur — lequel, son pilote, sa version — ou pourquoi il ne marche
+// pas, avec un bouton qui installe le pilote ; chaque appareil a son image
+// (casque, enceinte, manette…) ; un casque ou une enceinte connecté propose
+// « Son ici » et « Micro » : on choisit par où le son sort.
 "use strict";
 (function () {
   const { api, el, svg, habiller, aurore, pret } = window.grenos;
@@ -29,8 +35,9 @@
     return c;
   }
 
-  function ligne(titre, sous, connecte, droite) {
+  function ligne(titre, sous, connecte, droite, image) {
     return el("div.cx-ligne.carte.verre",
+      image ? el(`span.cx-image${connecte ? ".connecte" : ""}`, svg(image)) : null,
       el("div.cx-texte", el("strong", titre), el(`small${connecte ? ".connecte" : ""}`, sous)),
       ...droite);
   }
@@ -166,9 +173,16 @@
     telephone: "téléphone", ordinateur: "ordinateur",
   };
 
+  const FORMES = { casque: "casque", enceinte: "enceinte", micro: "micro" };
+  const IMAGES = { clavier: "clavier", souris: "souris", manette: "manette", telephone: "telephone", ordinateur: "ordinateur" };
+  function imageBt(a) { return a.genre === "audio" ? (a.forme === "micro" ? "micro" : a.forme === "enceinte" ? "enceinte" : "casque") : IMAGES[a.genre] || "bt"; }
+
   function sousTitreBt(a) {
-    const genre = GENRES[a.genre] || "";
-    if (a.connecte) return genre ? `connecté — ${genre}` : "connecté";
+    const genre = (a.genre === "audio" && FORMES[a.forme]) || GENRES[a.genre] || "";
+    if (a.connecte) {
+      const son = [a.son === "ici" ? "le son sort ici" : "", a.micro === "ici" ? "micro utilisé" : ""].filter(Boolean).join(", ");
+      return [genre ? `connecté — ${genre}` : "connecté", son].filter(Boolean).join(" · ");
+    }
     if (a.apparie) return genre ? `associé — ${genre}` : "associé";
     return genre ? `${genre} — à associer` : "à associer";
   }
@@ -176,7 +190,18 @@
   async function poserBt() {
     const liste = (await api.appeler("connexions_bt_liste")) || [];
     D.bt.replaceChildren(...liste.map((a) => ligne(a.nom, sousTitreBt(a), a.connecte, [
-      a.apparie ? bouton("Oublier", "discret", async () => {
+      // Le son : par où il sort, et le micro.
+      a.connecte && a.son === "dispo" ? bouton("Son ici", "principal", () => {
+        dire(`Le son passe sur ${a.nom}…`);
+        return agir("connexions_bt_sortie", { adresse: a.adresse, nom: a.nom }, poserBt);
+      }) : null,
+      a.connecte && a.son === "ici" ? el("span.cx-ici", svg("son"), "Son ici") : null,
+      a.connecte && a.micro === "dispo" ? bouton("Micro", "discret", () => {
+        dire(`Le micro de ${a.nom} s'active…`);
+        return agir("connexions_bt_micro", { adresse: a.adresse, nom: a.nom }, poserBt);
+      }) : null,
+      a.connecte && a.micro === "ici" ? el("span.cx-ici", svg("micro"), "Micro") : null,
+      a.apparie && !a.connecte ? bouton("Oublier", "discret", async () => {
         if (await confirmer(`Oublier ${a.nom} ?`, "Il faudra l'associer de nouveau pour s'en servir."))
           await agir("connexions_bt_oublier", { adresse: a.adresse, nom: a.nom }, poserBt);
       }) : null,
@@ -186,9 +211,46 @@
           dire(a.apparie ? `Connexion à ${a.nom}…` : `Association avec ${a.nom}… (laisse-le en mode association)`);
           await agir("connexions_bt_lier", { adresse: a.adresse, nom: a.nom }, poserBt);
         }),
-    ].filter(Boolean))));
+    ].filter(Boolean), imageBt(a))));
     if (liste.length) dire(`${liste.length} appareil${liste.length > 1 ? "s" : ""}.`);
     else dire("Aucun appareil. Mets ton enceinte ou ton casque en mode association, puis « Rechercher ».");
+  }
+
+  // ---- L'adaptateur : là ou pas, lequel, son pilote --------------------------
+  const ETATS = {
+    marche: "fonctionne",
+    coupe: "coupé par la touche avion ou un interrupteur du PC",
+    bloque: "bloqué par le système",
+    service: "le service Bluetooth est arrêté",
+    pilote: "trouvé, mais il ne démarre pas : il lui manque son pilote",
+  };
+
+  async function poserAdaptateur() {
+    const a = await api.appeler("connexions_bt_adaptateur");
+    if (!a) return null;
+    const marche = a.etat === "marche";
+    let sous;
+    if (a.etat === "absent") {
+      sous = "Aucun adaptateur Bluetooth dans ce PC.";
+    } else {
+      sous = [ETATS[a.etat] || a.etat, a.version ? `Bluetooth ${a.version}` : "", a.pilote ? `pilote ${a.pilote}` : ""].filter(Boolean).join(" · ");
+    }
+    const reparer = (texte, genre, tous) => bouton(texte, genre, async () => {
+      dire(tous ? "Installation des pilotes Bluetooth (le mot de passe peut être demandé)…" : "Réparation du Bluetooth (le mot de passe peut être demandé)…");
+      try { dire(await api.appeler("connexions_bt_reparer", { tous })); } catch (e) { dire(String(e)); }
+      const etat = await poserAdaptateur();
+      if (etat && etat.etat === "marche") { D.interBt.disabled = false; D.interBt.checked = true; poserBt(); }
+    });
+    const droite = a.etat === "absent" ? [reparer("Installer les pilotes", "discret", true)]
+      : a.etat === "coupe" ? []
+      : marche ? [reparer("Réparer", "discret", false)]
+      : [reparer(a.etat === "pilote" ? "Installer le pilote" : "Réparer", "principal", false)];
+    D.adaptateur.replaceChildren(ligne(a.nom ? `Adaptateur : ${a.nom}` : "Adaptateur Bluetooth", sous, marche, droite, "bt"));
+    D.noteBt.textContent = a.etat === "absent"
+      ? "Une clé USB Bluetooth (5.0 ou plus récente) suffit : branche-la, puis « Installer les pilotes » si elle n'apparaît pas ici. Dans une machine virtuelle, il faut d'abord partager l'adaptateur depuis l'hôte."
+      : a.etat === "coupe" ? "Appuie sur la touche avion (souvent Fn + une touche avec une antenne), puis rouvre cette page."
+      : "";
+    return a;
   }
 
   async function chercherBt() {
@@ -220,6 +282,7 @@
     D.bt = el("div.cx-liste");
     D.noteWifi = el("p.note.cx-note");
     D.noteBt = el("p.note.cx-note");
+    D.adaptateur = el("div.cx-liste");
     D.interWifi = interrupteur(async (v) => { await api.appeler("connexions_wifi_radio", { actif: v }); setTimeout(rafraichir, 2000); });
     D.interBt = interrupteur(async (v) => { await api.appeler("connexions_bt_radio", { actif: v }); setTimeout(poserBt, 2000); });
     document.body.append(el("div.page-connexions",
@@ -228,7 +291,7 @@
         el("button.actif", { "data-cle": "wifi", onclick: () => choisir("wifi") }, svg("wifi"), "Wi-Fi"),
         el("button", { "data-cle": "bt", onclick: () => choisir("bt") }, svg("bt"), "Bluetooth")),
       page("wifi", "Wi-Fi", D.interWifi, chercherWifi, D.wifi, D.noteWifi),
-      page("bt", "Bluetooth", D.interBt, chercherBt, D.bt, D.noteBt),
+      page("bt", "Bluetooth", D.interBt, chercherBt, [D.adaptateur, D.bt], D.noteBt),
       D.dire));
     pret();
     // « grenos-ui connexions:bt » (le panneau du son) ouvre l'onglet Bluetooth,
@@ -241,7 +304,7 @@
     D.interWifi.checked = e.wifi_on; D.interWifi.disabled = !e.wifi_la;
     D.interBt.checked = e.bt_on; D.interBt.disabled = !e.bt_la;
     if (!e.wifi_la) D.noteWifi.textContent = "Aucune carte Wi-Fi sur cette machine. Le câble, lui, fonctionne sans rien régler.";
-    if (!e.bt_la) D.noteBt.textContent = "Aucun matériel Bluetooth sur cette machine. Dans une machine virtuelle, il faut d'abord le partager depuis l'hôte.";
-    else poserBt();
+    poserAdaptateur();
+    if (e.bt_la) poserBt();
   })();
 })();
