@@ -77,13 +77,12 @@ fn nombre(chemin: &str) -> Option<u32> {
     lire(chemin).trim().parse().ok()
 }
 
+/// Deux modes depuis le 5 décembre : « automatiques » (chercher à chaque
+/// démarrage et demander d'installer) et « manuelles » (chercher seulement
+/// quand on ouvre la page). L'ancien « demander » et l'absence de fichier
+/// comptent pour « automatiques », comme dans grenos-maj-reglage.
 pub fn mode() -> String {
-    let lu = lire("/etc/grenos/maj-mode");
-    match lu.trim() {
-        m @ ("automatiques" | "demander" | "manuelles") => m.to_string(),
-        _ if std::path::Path::new("/etc/grenos/maj-automatique").exists() => "automatiques".into(),
-        _ => "demander".into(),
-    }
+    if lire("/etc/grenos/maj-mode").trim() == "manuelles" { "manuelles".into() } else { "automatiques".into() }
 }
 
 fn arme() -> bool {
@@ -117,7 +116,7 @@ fn privilegie_lancer(arguments: &[&str]) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn maj_mode(mode: String) -> Result<(), String> {
-    if !["automatiques", "demander", "manuelles"].contains(&mode.as_str()) {
+    if !["automatiques", "manuelles"].contains(&mode.as_str()) {
         return Err("mode inconnu".into());
     }
     privilegie_lancer(&[REGLAGE, "mode", &mode])

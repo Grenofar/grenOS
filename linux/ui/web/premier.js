@@ -438,10 +438,9 @@
   ecrans.majs = () => [
     entete("Mises à jour", "Garder grenOS à jour", "Les correctifs de sécurité comptent plus que tout le reste : c'est par là qu'une machine se fait prendre."),
     groupe("majs", [
-      { valeur: "automatiques", icone: "eclair", titre: "Automatiques (recommandé)", note: "Téléchargées en fond, installées au redémarrage avant le bureau. Les applications se mettent à jour seules." },
-      { valeur: "demander", icone: "oeil", titre: "Me demander", note: "grenOS télécharge et prévient ; rien ne s'installe sans ton accord." },
-      { valeur: "manuelles", icone: "reglages", titre: "Manuelles", note: "grenOS compte les mises à jour, et c'est tout." },
-    ], { colonnes: "trois" }),
+      { valeur: "automatiques", icone: "eclair", titre: "Automatiques (recommandé)", note: "À chaque démarrage, grenOS cherche les mises à jour et te demande de les installer." },
+      { valeur: "manuelles", icone: "reglages", titre: "Manuelles", note: "grenOS cherche seulement quand tu ouvres Mises à jour." },
+    ], { colonnes: "deux-col" }),
     el("p.note", "Jamais pendant ta session : une installation interrompue en plein travail est la façon classique de casser un système."),
   ];
 
@@ -553,7 +552,7 @@
     const c = infos.donnees.claviers[Number(R.clavier_index)] || infos.donnees.claviers[0];
     const usage = (infos.donnees.usages.find((u) => u.cle === R.usage) || {}).titre || R.usage;
     const MOTS = { auto: "Automatique", nuit: "Sombre", jour: "Clair", aucune: "Aucune", minimale: "Minimale", complete: "Complète",
-      automatiques: "Automatiques", demander: "Me demander", manuelles: "Manuelles", rapide: "Rapide", personnalise: "Personnalisé", dev: "Dev",
+      automatiques: "Automatiques", manuelles: "Manuelles", rapide: "Rapide", personnalise: "Personnalisé", dev: "Dev",
       complets: "Complets", equilibres: "Équilibrés", performance: "Performance max" };
     const lignes = [
       ["compte", "Compte", `${R.compte}@${infos.machine}${mdp.actif && mdp.mot ? " · mot de passe" : ""}`],

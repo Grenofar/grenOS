@@ -54,7 +54,7 @@ systemctl daemon-reload >/dev/null 2>&1 || true
 # redemarrer » ; l armer ici la ferait tourner a chaque demarrage. Un glob
 # serait donc faux. La liste reste, et `grenos-surveiller-demarrage` y entre
 # explicitement — elle doit tourner a CHAQUE demarrage, c est tout son objet.
-for service in grenos-premier.service grenos-preuve.service grenos-maj-verif.timer \
+for service in grenos-premier.service grenos-preuve.service \
                grenos-console-propre.service grenos-sonde-arret.service \
                grenos-splash-arret.service grenos-performances.service \
                grenos-surveiller-demarrage.service \
@@ -80,13 +80,12 @@ systemctl restart --no-block grenos-cles-acces.service >/dev/null 2>&1 || true
 # service la remesure à chaque démarrage ; l'activer ici garantit qu'une
 # machine déjà posée l'obtient par mise à jour, sans image.
 
-# L'installation automatique des mises à jour suit ce que la personne a choisi :
-# on ne l'allume jamais de notre propre initiative.
-if [ -e /etc/grenos/maj-automatique ]; then
-    systemctl enable grenos-maj-auto.timer >/dev/null 2>&1 || true
-else
-    systemctl disable grenos-maj-auto.timer >/dev/null 2>&1 || true
-fi
+# Les mises à jour suivent le mode choisi (5 décembre) : « Automatiques »
+# arme la recherche au démarrage (grenos-maj-verif.timer), « Manuelles » la
+# coupe. L'installation toute seule chaque jour (grenos-maj-auto.timer) n'existe
+# plus : grenos-maj-reglage la coupe partout. « demander », l'ancien mode,
+# devient « automatiques ».
+/usr/lib/grenos/grenos-maj-reglage appliquer >/dev/null 2>&1 || true
 
 # Les signatures de l'antivirus ne se téléchargent pas toutes seules.
 #

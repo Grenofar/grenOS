@@ -1,5 +1,7 @@
 #!/bin/sh
-# Y a-t-il quelque chose à installer ? Regardé toutes les nuits, en fond.
+# Y a-t-il quelque chose à installer ? Regardé à chaque démarrage en mode
+# « Automatiques » (grenos-maj-verif.timer), ou quand la page Mises à jour
+# s'ouvre en mode « Manuelles ».
 #
 # Ce service tourne en root parce que lire les dépôts en demande le droit. Il
 # n'installe rien : il compte, et il écrit le résultat là où le bureau peut le

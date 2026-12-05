@@ -394,8 +394,9 @@ fi
 # UNE NOTIFICATION QUAND UNE MISE À JOUR ATTEND (28 novembre). Grenofar :
 # « à chaque redémarrage il vérifie s'il y a une mise à jour, n'installe pas,
 # et s'il y en a, grenOS fait une notif ». La vérification est celle du
-# minuteur (grenos-maj-verif, root) ; celui-ci lit son compte et l'annonce une
-# fois par démarrage, avec les nouveautés, puis s'arrête.
+# minuteur (grenos-maj-verif, root) ; celui-ci lit son compte et DEMANDE
+# d'installer, une fois par démarrage, avec les nouveautés, puis s'arrête.
+# 5 décembre : en mode « Manuelles », rien ne cherche au démarrage et il se tait.
 if [ -x /usr/lib/grenos/grenos-maj-notifier ]; then
     nice -n 10 /usr/lib/grenos/grenos-maj-notifier &
 fi

@@ -327,8 +327,8 @@
       api.ecouter("maj-fin", async (f) => { barre.style.width = "100%"; phrase.textContent = f.texte; if (!f.bien) details.open = true; await relire(); });
       const auto = interrupteur(e.mode === "automatiques", async (actif) => {
         try {
-          await api.appeler("maj_mode", { mode: actif ? "automatiques" : "demander" });
-          direAuto.textContent = actif ? "Les mises à jour s'installeront toutes seules, chaque jour — au redémarrage, avant le bureau." : "Les mises à jour ne s'installeront plus toutes seules.";
+          await api.appeler("maj_mode", { mode: actif ? "automatiques" : "manuelles" });
+          direAuto.textContent = actif ? "À chaque démarrage, grenOS cherchera les mises à jour et te demandera de les installer." : "grenOS ne cherchera plus tout seul : seulement quand tu ouvres Mises à jour.";
         } catch (x) { direAuto.textContent = String(x); auto.checked = !actif; }
       });
       const verifier = async () => {

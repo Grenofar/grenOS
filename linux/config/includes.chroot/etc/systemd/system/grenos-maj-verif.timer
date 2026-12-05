@@ -1,26 +1,20 @@
-# Une fois par jour, et à CHAQUE démarrage, quelques minutes après.
+# Le mode « Automatiques » : chercher les mises à jour à CHAQUE démarrage, une
+# minute après l'allumage, puis grenos-maj-notifier demande d'installer.
 #
-# `Persistent` rattrape la vérification manquée quand la machine était
-# éteinte : sans lui, un ordinateur allumé deux heures par jour ne
-# vérifierait jamais rien.
+# 5 décembre : plus de recherche chaque jour ni de rattrapage (`Persistent`).
+# Grenofar : « automatique, à chaque démarrage il analyse et demande à
+# installer, et l'autre mode est seulement quand on va dans la page Mettre à
+# jour ». En mode « Manuelles », ce minuteur est désactivé
+# (grenos-maj-reglage) et rien ne cherche tout seul.
 #
-# 28 novembre : le tirage au sort montait à 30 minutes, appliqué aussi au
-# démarrage — la vérification pouvait arriver 35 minutes après l'allumage,
-# quand la personne a déjà fini. Grenofar veut qu'« à chaque redémarrage il
-# vérifie » et que grenOS le notifie (grenos-maj-notifier) : 5 minutes au plus.
-#
-# 3 décembre : encore trop tard — « à chaque démarrage » veut dire dès que le
-# bureau est là. Une minute après l'allumage, deux au plus. Le service tourne
-# en priorité basse (Nice, IO idle) : il ne prend rien à la personne.
+# Le service tourne en priorité basse (Nice, IO idle) : il ne prend rien à la
+# personne.
 
 [Unit]
-Description=grenOS : chercher les mises a jour, chaque jour
+Description=grenOS : chercher les mises a jour au demarrage
 
 [Timer]
 OnBootSec=1min
-OnUnitActiveSec=1d
-RandomizedDelaySec=1min
-Persistent=true
 
 [Install]
 WantedBy=timers.target

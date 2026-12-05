@@ -133,23 +133,23 @@ verifier(nt.lire_compte("12\n") == 12 and nt.lire_compte("0") == 0, "le compte d
 verifier(nt.lire_compte("inconnu\n") is None and nt.lire_compte("") is None and nt.lire_compte(None) is None,
          "« inconnu », vide ou absent : on ne sait pas")
 verifier(nt.lire_mode("manuelles\n", False) == "manuelles" and nt.lire_mode(None, True) == "automatiques"
-         and nt.lire_mode(None, False) == "demander", "le mode, comme grenos-ui le lit")
+         and nt.lire_mode(None, False) == "automatiques" and nt.lire_mode("demander\n") == "automatiques",
+         "deux modes, comme grenos-ui les lit : l'ancien « demander » et l'absence comptent pour « automatiques »")
 A_VENIR = json.dumps({"a_venir": [A, B, C, dict(A, id="d", titre="D")]})
 verifier(nt.titres(A_VENIR) == ["A", "B", "C"], "les trois premières nouveautés")
 verifier(nt.titres("{abîmé") == [] and nt.titres("") == [], "nouveautés illisibles : la notification part sans elles")
 
-titre, corps = nt.message(37, "demander", ["A", "B"])
-verifier(titre == "Mise à jour de grenOS disponible" and corps.startswith("37 paquets à installer. Rien ne s'installe sans toi."),
-         "« Me demander » : combien, et rien sans toi")
+titre, corps = nt.message(37, "automatiques", ["A", "B"])
+verifier(titre == "Mise à jour de grenOS disponible" and corps.startswith("37 paquets à installer. Les installer maintenant ?"),
+         "« Automatiques » : combien, et on DEMANDE d'installer")
 verifier(corps.endswith("\nNouveau : A · B"), "les nouveautés en phrases, sous le compte")
-verifier(nt.message(1, "demander", [])[1] == "1 paquet à installer. Rien ne s'installe sans toi.", "un seul paquet : au singulier, sans « Nouveau »")
-verifier("se poseront d'eux-mêmes" in nt.message(5, "automatiques", [])[1], "« Automatiques » : ils se poseront seuls")
-verifier("installés au prochain redémarrage" in nt.message(5, "demander", [], arme=True)[1], "déjà armée : au prochain redémarrage")
+verifier(nt.message(1, "automatiques", [])[1] == "1 paquet à installer. Les installer maintenant ?", "un seul paquet : au singulier, sans « Nouveau »")
+verifier("installés au prochain redémarrage" in nt.message(5, "automatiques", [], arme=True)[1], "déjà armée : au prochain redémarrage")
 verifier(nt.message(5, "manuelles", ["A"]) is None, "« Manuelles » : on se tait")
-verifier(nt.message(0, "demander", ["A"]) is None and nt.message(None, "demander", []) is None, "rien, ou on ne sait pas : on se tait")
+verifier(nt.message(0, "automatiques", ["A"]) is None and nt.message(None, "automatiques", []) is None, "rien, ou on ne sait pas : on se tait")
 
 with tempfile.TemporaryDirectory() as d:
-    fichiers = {nt.COMPTE: "4\n", nt.MODE: "demander\n", nt.NOUVEAUTES: A_VENIR}
+    fichiers = {nt.COMPTE: "4\n", nt.MODE: "automatiques\n", nt.NOUVEAUTES: A_VENIR}
     envoyees = []
     m = f"{d}/{nt.MARQUE}"
 
@@ -166,7 +166,7 @@ with tempfile.TemporaryDirectory() as d:
     fichiers[nt.MODE] = "manuelles\n"
     verifier(passe() is None and len(envoyees) == 1, "« Manuelles » : pas de notification")
     del fichiers[nt.COMPTE]
-    fichiers[nt.MODE] = "demander\n"
+    fichiers[nt.MODE] = "automatiques\n"
     verifier(passe() is None, "pas encore de vérification depuis le démarrage : on attend")
 
 if FAUTES:
