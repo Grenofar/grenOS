@@ -305,6 +305,12 @@ pub struct Appareil {
     apparie: bool,
     /// « audio », « clavier », « souris », « manette », « telephone »… ou vide.
     genre: String,
+    /// Pour le son : « casque », « enceinte » ou « micro » — l'image de la ligne.
+    forme: String,
+    /// Connecté et audio : « ici » (le son sort par lui), « dispo », ou vide.
+    son: String,
+    /// Son micro : « ici » (utilisé), « dispo », ou vide.
+    micro: String,
 }
 
 /// Une adresse Bluetooth : six paires hexadécimales. On ne passe rien d'autre
@@ -329,6 +335,16 @@ pub(crate) fn genre_de(icone: &str) -> &'static str {
         "input-gaming" => "manette",
         "phone" => "telephone",
         "computer" => "ordinateur",
+        _ => "",
+    }
+}
+
+/// L'image d'un appareil audio : casque, micro, ou enceinte.
+pub(crate) fn forme_de(icone: &str) -> &'static str {
+    match icone.trim() {
+        "audio-headset" | "audio-headphones" => "casque",
+        "audio-input-microphone" => "micro",
+        i if i.starts_with("audio") => "enceinte",
         _ => "",
     }
 }
@@ -360,6 +376,7 @@ pub(crate) fn appareil_de(adresse: &str, nom_liste: &str, info: &str) -> Apparei
             alias = v.trim().to_string();
         } else if let Some(v) = ligne.strip_prefix("Icon:") {
             a.genre = genre_de(v).to_string();
+            a.forme = forme_de(v).to_string();
         } else if let Some(v) = ligne.strip_prefix("Paired:") {
             a.apparie = v.trim() == "yes";
         } else if let Some(v) = ligne.strip_prefix("Connected:") {
@@ -408,7 +425,16 @@ pub async fn connexions_bt_liste() -> Vec<Appareil> {
         return Vec::new();
     }
     let appareils = adresses_de(&texte(&tous)).into_iter().take(40).map(|(adresse, nom)| info(&adresse, &nom)).collect();
-    a_montrer(appareils)
+    let mut montres = a_montrer(appareils);
+    // Le son des appareils audio connectés : par où il sort, et le micro.
+    if montres.iter().any(|a| a.connecte && a.genre == "audio") {
+        let (c, sinks, sources) = (cartes(), pactl(&["list", "short", "sinks"]), pactl(&["list", "short", "sources"]));
+        let (sortie, entree) = (pactl(&["get-default-sink"]), pactl(&["get-default-source"]));
+        for a in montres.iter_mut().filter(|a| a.connecte && a.genre == "audio") {
+            etat_son(a, &c, &sinks, &sources, sortie.trim(), entree.trim());
+        }
+    }
+    montres
 }
 
 #[tauri::command]
@@ -516,6 +542,329 @@ pub async fn connexions_bt_oublier(adresse: String, nom: String) -> Result<Strin
     }
 }
 
+// ---- L'adaptateur Bluetooth ------------------------------------------------------
+//
+// 5 décembre, Grenofar : « dans Bluetooth, il dit s'il y a un adaptateur ou
+// pas, il donne un pilote ». La page disait seulement « aucun matériel » ou
+// rien. Elle dit maintenant LE matériel (« Realtek Bluetooth Radio »), son
+// pilote du noyau (btusb) et sa version, et pourquoi il ne marche pas quand
+// il ne marche pas : coupé par la touche avion, bloqué, service arrêté, ou
+// pilote/micrologiciel manquant. Ces trois derniers se réparent d'un clic
+// (`grenos-bluetooth-pilote`, en administrateur).
+
+/// Ce que la machine dit d'elle-même, lu dans /sys et auprès de BlueZ.
+#[derive(Default)]
+pub(crate) struct LuBt {
+    /// Les interfaces USB Bluetooth (classe e0/01/01) : (vendeur, fabricant, produit, pilote).
+    pub usb: Vec<(String, String, String, String)>,
+    /// Les pilotes des contrôleurs hciN que le noyau a créés.
+    pub hci: Vec<String>,
+    /// rfkill bluetooth : (bloqué par logiciel, coupé par le matériel).
+    pub rfkill: Vec<(bool, bool)>,
+    pub service: bool,
+    /// `bluetoothctl list` voit un contrôleur.
+    pub bluez: bool,
+    /// `bluetoothctl show`.
+    pub show: String,
+}
+
+#[derive(Serialize, Debug, PartialEq, Default)]
+pub struct Adaptateur {
+    /// « marche », « coupe », « bloque », « service », « pilote » ou « absent ».
+    etat: String,
+    /// Le matériel, tel qu'il se nomme : « Realtek Bluetooth Radio ».
+    nom: String,
+    /// Le pilote du noyau : « btusb ».
+    pilote: String,
+    /// La version du Bluetooth : « 5.3 ».
+    version: String,
+}
+
+/// Le fabricant d'après l'identifiant USB, quand l'appareil ne le dit pas.
+pub(crate) fn fabricant_de(vendeur: &str) -> &'static str {
+    match vendeur.to_lowercase().as_str() {
+        "0bda" => "Realtek",
+        "8087" => "Intel",
+        "0cf3" => "Qualcomm Atheros",
+        "0e8d" => "MediaTek",
+        "0a5c" => "Broadcom",
+        "0a12" => "CSR",
+        "0b05" => "ASUS",
+        "2357" => "TP-Link",
+        _ => "",
+    }
+}
+
+/// « Version: 0x0c (12) » → « 5.3 » (numéros HCI de la norme).
+pub(crate) fn version_bt_de(show: &str) -> String {
+    let code = show
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Version:"))
+        .and_then(|v| v.split_whitespace().next())
+        .and_then(|v| u32::from_str_radix(v.trim_start_matches("0x"), 16).ok());
+    match code {
+        Some(0) => "1.0", Some(1) => "1.1", Some(2) => "1.2", Some(3) => "2.0", Some(4) => "2.1",
+        Some(5) => "3.0", Some(6) => "4.0", Some(7) => "4.1", Some(8) => "4.2", Some(9) => "5.0",
+        Some(10) => "5.1", Some(11) => "5.2", Some(12) => "5.3", Some(13) => "5.4", Some(14) => "6.0",
+        Some(15) => "6.1",
+        _ => "",
+    }
+    .to_string()
+}
+
+pub(crate) fn adaptateur_de(lu: &LuBt) -> Adaptateur {
+    let etat = if lu.rfkill.iter().any(|r| r.1) {
+        "coupe"
+    } else if lu.rfkill.iter().any(|r| r.0) {
+        "bloque"
+    } else if lu.bluez {
+        "marche"
+    } else if lu.hci.is_empty() && lu.usb.is_empty() {
+        "absent"
+    } else if !lu.service {
+        "service"
+    } else {
+        "pilote"
+    };
+    let (nom, pilote_usb) = match lu.usb.first() {
+        Some((vendeur, fabricant, produit, pilote)) => {
+            let fabricant = if fabricant.trim().is_empty() { fabricant_de(vendeur).to_string() } else { fabricant.trim().to_string() };
+            let produit = produit.trim();
+            let nom = if produit.is_empty() {
+                format!("{fabricant} Bluetooth").trim().to_string()
+            } else if fabricant.is_empty() || produit.to_lowercase().starts_with(&fabricant.split_whitespace().next().unwrap_or("").to_lowercase()) {
+                produit.to_string()
+            } else {
+                format!("{fabricant} {produit}")
+            };
+            (nom, pilote.clone())
+        }
+        None if !lu.hci.is_empty() => ("Adaptateur Bluetooth intégré".to_string(), String::new()),
+        None => (String::new(), String::new()),
+    };
+    let pilote = lu.hci.iter().find(|p| !p.is_empty()).cloned().unwrap_or(pilote_usb);
+    Adaptateur { etat: etat.into(), nom, pilote, version: if lu.bluez { version_bt_de(&lu.show) } else { String::new() } }
+}
+
+fn lire_sys(chemin: &std::path::Path) -> String {
+    std::fs::read_to_string(chemin).map(|t| t.trim().to_string()).unwrap_or_default()
+}
+
+fn nom_du_lien(chemin: &std::path::Path) -> String {
+    std::fs::read_link(chemin)
+        .ok()
+        .and_then(|l| l.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_default()
+}
+
+fn lire_bt() -> LuBt {
+    use std::path::Path;
+    let mut lu = LuBt::default();
+    if let Ok(d) = std::fs::read_dir("/sys/bus/usb/devices") {
+        for e in d.flatten() {
+            let nom = e.file_name().to_string_lossy().into_owned();
+            let i = e.path();
+            if !nom.contains(':') || lire_sys(&i.join("bInterfaceClass")) != "e0" || lire_sys(&i.join("bInterfaceSubClass")) != "01" || lire_sys(&i.join("bInterfaceProtocol")) != "01" {
+                continue;
+            }
+            let parent = Path::new("/sys/bus/usb/devices").join(nom.split(':').next().unwrap_or(""));
+            lu.usb.push((lire_sys(&parent.join("idVendor")), lire_sys(&parent.join("manufacturer")), lire_sys(&parent.join("product")), nom_du_lien(&i.join("driver"))));
+        }
+    }
+    lu.usb.sort();
+    if let Ok(d) = std::fs::read_dir("/sys/class/bluetooth") {
+        for e in d.flatten() {
+            // hci0:256 est une connexion, pas un contrôleur.
+            if !e.file_name().to_string_lossy().contains(':') {
+                lu.hci.push(nom_du_lien(&e.path().join("device/driver")));
+            }
+        }
+    }
+    if let Ok(d) = std::fs::read_dir("/sys/class/rfkill") {
+        for e in d.flatten() {
+            if lire_sys(&e.path().join("type")) == "bluetooth" {
+                lu.rfkill.push((lire_sys(&e.path().join("soft")) == "1", lire_sys(&e.path().join("hard")) == "1"));
+            }
+        }
+    }
+    lu.service = texte(&avec_delai(5, "systemctl", &["is-active", "bluetooth"])).trim() == "active";
+    // Sans contrôleur dans le noyau, BlueZ n'en verra pas : on ne lui demande
+    // rien (il attendrait son délai — la leçon du 26 septembre).
+    if !lu.hci.is_empty() && lu.service {
+        let liste = bluetoothctl(8, &["list"]);
+        lu.bluez = reussi(&liste) && !texte(&liste).trim().is_empty();
+        if lu.bluez {
+            lu.show = texte(&bluetoothctl(8, &["show"]));
+        }
+    }
+    lu
+}
+
+#[tauri::command]
+pub async fn connexions_bt_adaptateur() -> Adaptateur {
+    adaptateur_de(&lire_bt())
+}
+
+/// Débloquer, installer le micrologiciel qui manque, recharger le pilote,
+/// relancer le service : `grenos-bluetooth-pilote`, en administrateur.
+/// `tous` : installer les micrologiciels de TOUS les fabricants (aucun
+/// adaptateur reconnu, mais une clé est peut-être branchée).
+#[tauri::command]
+pub async fn connexions_bt_reparer(tous: bool) -> Result<String, String> {
+    let mut c: Vec<String> = vec!["600".into()];
+    c.extend(crate::systeme::privilegie());
+    c.push("/usr/lib/grenos/grenos-bluetooth-pilote".into());
+    if tous {
+        c.push("tous".into());
+    }
+    let o = commande("timeout").args(&c).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
+    let derniere = |b: &[u8]| String::from_utf8_lossy(b).trim().lines().last().unwrap_or("").to_string();
+    crate::systeme::dire(&format!("connexions : bluetooth pilote -> {}", if o.status.success() { "fait" } else { "refuse" }));
+    if o.status.success() {
+        Ok(derniere(&o.stdout))
+    } else if o.status.code() == Some(126) {
+        Err("Annulé : le mot de passe n'a pas été donné.".into())
+    } else {
+        let e = derniere(&o.stderr);
+        Err(if e.is_empty() { "La réparation du Bluetooth a échoué.".into() } else { e })
+    }
+}
+
+// ---- Le son d'un appareil Bluetooth connecté --------------------------------------
+//
+// 5 décembre, Grenofar : « sélectionner la sortie son connectée en
+// Bluetooth ». Un casque connecté propose « Son ici » (la haute qualité,
+// A2DP) et « Micro » (le profil casque-micro, HFP : le son passe en qualité
+// téléphone, c'est le Bluetooth qui veut ça). PipeWire nomme la carte
+// `bluez_card.AA_BB_…`, la sortie `bluez_output.AA_BB_…`, le micro
+// `bluez_input.AA_BB_…`.
+
+fn cle_bt(adresse: &str) -> String {
+    adresse.replace(':', "_").to_lowercase()
+}
+
+/// La source (micro) d'un appareil : `bluez_input.AA_BB_….N`.
+pub(crate) fn entree_bt_de(sources: &str, adresse: &str) -> Option<String> {
+    let cle = format!("bluez_input.{}", cle_bt(adresse));
+    sources
+        .lines()
+        .filter_map(|l| l.split('\t').nth(1).or_else(|| l.split_whitespace().nth(1)))
+        .find(|nom| nom.to_lowercase().starts_with(&cle) && !nom.ends_with(".monitor"))
+        .map(str::to_string)
+}
+
+/// La carte de l'appareil dans `pactl -f json list cards` : (nom, profil actif).
+pub(crate) fn carte_bt_de(cartes: &serde_json::Value, adresse: &str) -> Option<(String, String)> {
+    let cle = format!("bluez_card.{}", cle_bt(adresse));
+    cartes.as_array()?.iter().find_map(|c| {
+        let nom = c["name"].as_str()?;
+        nom.to_lowercase().starts_with(&cle).then(|| (nom.to_string(), c["active_profile"].as_str().unwrap_or("").to_string()))
+    })
+}
+
+/// Le meilleur profil disponible dont le nom commence par `prefixe`
+/// (« a2dp-sink » ou « headset-head-unit »).
+pub(crate) fn profil_bt_de(cartes: &serde_json::Value, adresse: &str, prefixe: &str) -> Option<String> {
+    let cle = format!("bluez_card.{}", cle_bt(adresse));
+    let carte = cartes.as_array()?.iter().find(|c| c["name"].as_str().map(|n| n.to_lowercase().starts_with(&cle)).unwrap_or(false))?;
+    carte["profiles"]
+        .as_object()?
+        .iter()
+        .filter(|(nom, p)| nom.starts_with(prefixe) && p["available"].as_bool().unwrap_or(true))
+        .max_by_key(|(_, p)| p["priority"].as_u64().unwrap_or(0))
+        .map(|(nom, _)| nom.clone())
+}
+
+fn cartes() -> serde_json::Value {
+    serde_json::from_str(&pactl(&["-f", "json", "list", "cards"])).unwrap_or(serde_json::Value::Null)
+}
+
+/// « ici » (c'est la sortie / le micro utilisé), « dispo » (on peut le
+/// choisir), ou vide.
+fn etat_son(a: &mut Appareil, cartes: &serde_json::Value, sinks: &str, sources: &str, sortie: &str, entree: &str) {
+    let carte = carte_bt_de(cartes, &a.adresse);
+    let s = sortie_bt_de(sinks, &a.adresse);
+    a.son = match (&s, &carte) {
+        (Some(s), _) if s == sortie => "ici",
+        (Some(_), _) | (None, Some(_)) => "dispo",
+        _ => "",
+    }
+    .into();
+    let e = entree_bt_de(sources, &a.adresse);
+    a.micro = match e {
+        Some(e) if e == entree => "ici".into(),
+        Some(_) => "dispo".into(),
+        None if profil_bt_de(cartes, &a.adresse, "headset-head-unit").is_some() => "dispo".into(),
+        None => String::new(),
+    };
+}
+
+/// Attendre que PipeWire crée le nœud (quelques secondes après un changement).
+fn attendre_noeud(liste: &[&str], trouver: impl Fn(&str) -> Option<String>) -> Option<String> {
+    for _ in 0..10 {
+        if let Some(n) = trouver(&pactl(liste)) {
+            return Some(n);
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    None
+}
+
+#[tauri::command]
+pub async fn connexions_bt_sortie(adresse: String, nom: String) -> Result<String, String> {
+    if !adresse_valide(&adresse) {
+        return Err("Adresse Bluetooth invalide.".into());
+    }
+    let c = cartes();
+    // En profil micro, la sortie existe mais en qualité téléphone : on
+    // repasse en haute qualité.
+    if let (Some((carte, actif)), Some(a2dp)) = (carte_bt_de(&c, &adresse), profil_bt_de(&c, &adresse, "a2dp-sink")) {
+        if !actif.starts_with("a2dp-sink") {
+            pactl(&["set-card-profile", &carte, &a2dp]);
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+    match attendre_noeud(&["list", "short", "sinks"], |s| sortie_bt_de(s, &adresse)) {
+        Some(sortie) => {
+            choisir_sortie(&sortie);
+            crate::systeme::dire("connexions : bluetooth son ici");
+            Ok(format!("Le son sort maintenant par {nom}."))
+        }
+        None => Err(format!("{nom} n'offre pas de sortie de son. Déconnecte-le puis reconnecte-le.")),
+    }
+}
+
+#[tauri::command]
+pub async fn connexions_bt_micro(adresse: String, nom: String) -> Result<String, String> {
+    if !adresse_valide(&adresse) {
+        return Err("Adresse Bluetooth invalide.".into());
+    }
+    let c = cartes();
+    if entree_bt_de(&pactl(&["list", "short", "sources"]), &adresse).is_none() {
+        match (carte_bt_de(&c, &adresse), profil_bt_de(&c, &adresse, "headset-head-unit")) {
+            (Some((carte, _)), Some(hfp)) => {
+                pactl(&["set-card-profile", &carte, &hfp]);
+            }
+            _ => return Err(format!("{nom} n'a pas de micro utilisable en Bluetooth.")),
+        }
+    }
+    let Some(entree) = attendre_noeud(&["list", "short", "sources"], |s| entree_bt_de(s, &adresse)) else {
+        return Err(format!("Le micro de {nom} n'a pas répondu. Déconnecte-le puis reconnecte-le."));
+    };
+    pactl(&["set-default-source", &entree]);
+    for ligne in pactl(&["list", "short", "source-outputs"]).lines() {
+        if let Some(index) = ligne.split_whitespace().next() {
+            pactl(&["move-source-output", index, &entree]);
+        }
+    }
+    // Le son du casque suit : en profil micro, c'est sa seule sortie.
+    if let Some(sortie) = sortie_bt_de(&pactl(&["list", "short", "sinks"]), &adresse) {
+        choisir_sortie(&sortie);
+    }
+    crate::systeme::dire("connexions : bluetooth micro ici");
+    Ok(format!("Le micro de {nom} est utilisé. En mode micro, le Bluetooth transmet le son en qualité téléphone : « Son ici » revient à la haute qualité."))
+}
+
 #[cfg(test)]
 mod essais {
     use super::*;
@@ -589,6 +938,74 @@ mod essais {
     }
 
     #[test]
+    fn adaptateur_dit_ce_qu_il_est_et_pourquoi_il_ne_marche_pas() {
+        let realtek = ("0bda".to_string(), "Realtek".to_string(), "Bluetooth Radio".to_string(), "btusb".to_string());
+        let marche = LuBt { usb: vec![realtek.clone()], hci: vec!["btusb".into()], rfkill: vec![(false, false)], service: true, bluez: true, show: "Controller E8:00:00:00:00:01 (public)\n\tVersion: 0x0c (12)\n".into() };
+        assert_eq!(adaptateur_de(&marche), Adaptateur { etat: "marche".into(), nom: "Realtek Bluetooth Radio".into(), pilote: "btusb".into(), version: "5.3".into() });
+        // La touche avion passe avant tout le reste, puis le blocage logiciel.
+        assert_eq!(adaptateur_de(&LuBt { rfkill: vec![(true, true)], ..LuBt { usb: vec![realtek.clone()], ..Default::default() } }).etat, "coupe");
+        assert_eq!(adaptateur_de(&LuBt { rfkill: vec![(true, false)], bluez: true, ..Default::default() }).etat, "bloque");
+        // Le matériel est là, BlueZ ne le voit pas : service arrêté, ou pilote.
+        let sans_pilote = LuBt { usb: vec![("0cf3".into(), String::new(), String::new(), String::new())], service: true, ..Default::default() };
+        let a = adaptateur_de(&sans_pilote);
+        assert_eq!((a.etat.as_str(), a.nom.as_str(), a.pilote.as_str(), a.version.as_str()), ("pilote", "Qualcomm Atheros Bluetooth", "", ""));
+        assert_eq!(adaptateur_de(&LuBt { service: false, ..sans_pilote }).etat, "service");
+        assert_eq!(adaptateur_de(&LuBt { hci: vec!["hci_uart".into()], service: true, bluez: true, ..Default::default() }).nom, "Adaptateur Bluetooth intégré");
+        assert_eq!(adaptateur_de(&LuBt::default()), Adaptateur { etat: "absent".into(), ..Default::default() });
+        // Un produit qui porte déjà le nom de son fabricant n'est pas doublé.
+        let intel = LuBt { usb: vec![("8087".into(), "Intel Corp.".into(), "Intel Wireless Bluetooth".into(), "btusb".into())], ..Default::default() };
+        assert_eq!(adaptateur_de(&intel).nom, "Intel Wireless Bluetooth");
+        assert_eq!(version_bt_de("\tVersion: 0x09 (9)\n"), "5.0");
+        assert_eq!(version_bt_de("rien"), "");
+    }
+
+    #[test]
+    fn formes_des_appareils_audio() {
+        assert_eq!(forme_de("audio-headset"), "casque");
+        assert_eq!(forme_de("audio-headphones"), "casque");
+        assert_eq!(forme_de("audio-card"), "enceinte");
+        assert_eq!(forme_de("audio-input-microphone"), "micro");
+        assert_eq!(forme_de("input-gaming"), "");
+        let casque = appareil_de("98:76:54:32:10:FE", "Casque", "\tName: Casque\n\tIcon: audio-headset\n");
+        assert_eq!((casque.genre.as_str(), casque.forme.as_str()), ("audio", "casque"));
+    }
+
+    // `pactl -f json list cards` d'un casque connecté (PipeWire 1.4), réduit.
+    const CARTES: &str = r#"[{"name":"alsa_card.pci-0000_00_1f.3","active_profile":"output:analog-stereo","profiles":{}},
+      {"name":"bluez_card.98_76_54_32_10_FE","active_profile":"a2dp-sink","profiles":{
+        "off":{"priority":0,"available":true},
+        "a2dp-sink-sbc":{"priority":18,"available":true},
+        "a2dp-sink":{"priority":19,"available":true},
+        "headset-head-unit-cvsd":{"priority":1,"available":true},
+        "headset-head-unit":{"priority":3,"available":true},
+        "headset-head-unit-msbc":{"priority":2,"available":false}}}]"#;
+
+    #[test]
+    fn son_et_micro_d_un_casque() {
+        let c: serde_json::Value = serde_json::from_str(CARTES).unwrap();
+        let ad = "98:76:54:32:10:FE";
+        assert_eq!(carte_bt_de(&c, ad), Some(("bluez_card.98_76_54_32_10_FE".into(), "a2dp-sink".into())));
+        assert_eq!(profil_bt_de(&c, ad, "a2dp-sink").as_deref(), Some("a2dp-sink"));
+        // Le meilleur profil micro DISPONIBLE (msbc ne l'est pas).
+        assert_eq!(profil_bt_de(&c, ad, "headset-head-unit").as_deref(), Some("headset-head-unit"));
+        assert_eq!(carte_bt_de(&c, "AA:BB:CC:DD:EE:FF"), None);
+        let sinks = "36\talsa_output.usb-casque.analog-stereo\tPipeWire\n70\tbluez_output.98_76_54_32_10_FE.1\tPipeWire\n";
+        let sources = "71\tbluez_output.98_76_54_32_10_FE.1.monitor\tPipeWire\n";
+        let mut a = Appareil { adresse: ad.into(), connecte: true, genre: "audio".into(), ..Default::default() };
+        etat_son(&mut a, &c, sinks, sources, "bluez_output.98_76_54_32_10_FE.1", "alsa_input.x");
+        assert_eq!((a.son.as_str(), a.micro.as_str()), ("ici", "dispo"));
+        // En profil micro : la source existe, et c'est elle qui est utilisée.
+        let sources = "72\tbluez_input.98_76_54_32_10_FE.0\tPipeWire\n";
+        assert_eq!(entree_bt_de(sources, ad).as_deref(), Some("bluez_input.98_76_54_32_10_FE.0"));
+        etat_son(&mut a, &c, sinks, sources, "alsa_output.usb-casque.analog-stereo", "bluez_input.98_76_54_32_10_FE.0");
+        assert_eq!((a.son.as_str(), a.micro.as_str()), ("dispo", "ici"));
+        // Une enceinte sans micro ni carte connue : rien à proposer pour le micro.
+        let mut e = Appareil { adresse: "AA:BB:CC:DD:EE:FF".into(), ..Default::default() };
+        etat_son(&mut e, &c, sinks, "", "", "");
+        assert_eq!((e.son.as_str(), e.micro.as_str()), ("", ""));
+    }
+
+    #[test]
     fn adresses() {
         assert!(adresse_valide("AA:bb:01:23:45:67"));
         assert!(!adresse_valide("AA:bb:01:23:45"));
@@ -649,6 +1066,16 @@ case "$*" in
     printf '36\talsa_output.usb-casque.analog-stereo\tPipeWire\ts16le 2ch 48000Hz\tRUNNING\n'
     [ -f "$ICI/connecte" ] && printf '61\tbluez_output.AA_BB_CC_DD_EE_FF.1\tPipeWire\ts16le 2ch 48000Hz\tSUSPENDED\n' ;;
   "list short sink-inputs") printf '85\t36\t84\tPipeWire\tfloat32le 2ch 48000Hz\n' ;;
+  "list short sources") [ -f "$ICI/hfp" ] && printf '72\tbluez_input.AA_BB_CC_DD_EE_FF.0\tPipeWire\ts16le 1ch 16000Hz\tSUSPENDED\n' ;;
+  "list short source-outputs") printf '90\t59\t89\tPipeWire\tfloat32le 1ch 48000Hz\n' ;;
+  "-f json list cards")
+    [ -f "$ICI/connecte" ] || { echo '[]'; exit 0; }
+    if [ -f "$ICI/hfp" ]; then p=headset-head-unit; else p=a2dp-sink; fi
+    echo '[{"name":"bluez_card.AA_BB_CC_DD_EE_FF","active_profile":"'$p'","profiles":{"a2dp-sink":{"priority":19,"available":true},"headset-head-unit":{"priority":3,"available":true}}}]' ;;
+  "set-card-profile bluez_card.AA_BB_CC_DD_EE_FF headset-head-unit") touch "$ICI/hfp" ;;
+  "set-card-profile bluez_card.AA_BB_CC_DD_EE_FF a2dp-sink") rm -f "$ICI/hfp" ;;
+  "set-default-sink "*) echo "${2}" > "$ICI/defaut" ;;
+  "get-default-sink") cat "$ICI/defaut" 2>/dev/null ;;
   *) exit 0 ;;
 esac
 "#;
@@ -729,6 +1156,22 @@ esac
         // Le son passe sur l'enceinte, et ce qui jouait la suit.
         assert!(appels.contains(&"pactl set-default-sink bluez_output.AA_BB_CC_DD_EE_FF.1".to_string()));
         assert!(appels.contains(&"pactl move-sink-input 85 bluez_output.AA_BB_CC_DD_EE_FF.1".to_string()));
+        // La liste le dit : le son sort ici, le micro peut être choisi.
+        let liste = attendre(connexions_bt_liste());
+        assert_eq!((liste[0].son.as_str(), liste[0].micro.as_str(), liste[0].forme.as_str()), ("ici", "dispo", "enceinte"));
+        // « Micro » : profil casque-micro, puis le micro et ce qui l'écoute.
+        std::fs::remove_file(&j).unwrap();
+        attendre(connexions_bt_micro("AA:BB:CC:DD:EE:FF".into(), "JBL Flip 5".into())).unwrap();
+        let appels = journal(&j);
+        let ordre = |l: &str| appels.iter().position(|x| x == l).unwrap_or_else(|| panic!("{l} absent : {appels:?}"));
+        assert!(ordre("pactl set-card-profile bluez_card.AA_BB_CC_DD_EE_FF headset-head-unit") < ordre("pactl set-default-source bluez_input.AA_BB_CC_DD_EE_FF.0"));
+        assert!(appels.contains(&"pactl move-source-output 90 bluez_input.AA_BB_CC_DD_EE_FF.0".to_string()));
+        // « Son ici » : retour en haute qualité.
+        std::fs::remove_file(&j).unwrap();
+        assert_eq!(attendre(connexions_bt_sortie("AA:BB:CC:DD:EE:FF".into(), "JBL Flip 5".into())).unwrap(), "Le son sort maintenant par JBL Flip 5.");
+        let appels = journal(&j);
+        assert!(appels.contains(&"pactl set-card-profile bluez_card.AA_BB_CC_DD_EE_FF a2dp-sink".to_string()), "{appels:?}");
+        assert!(attendre(connexions_bt_micro("--help".into(), "x".into())).is_err());
         // Oublier, puis on n'accepte qu'une adresse.
         assert_eq!(attendre(connexions_bt_oublier("AA:BB:CC:DD:EE:FF".into(), "JBL Flip 5".into())).unwrap(), "JBL Flip 5 est oublié.");
         assert!(attendre(connexions_bt_oublier("--help".into(), "x".into())).is_err());
