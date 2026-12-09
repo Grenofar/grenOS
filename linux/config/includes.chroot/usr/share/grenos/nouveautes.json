@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-09-maj-depot-tiers",
+      "date": "2026-12-09",
+      "genre": "correctif",
+      "titre": "Un dépôt d'un autre éditeur ne bloque plus les mises à jour",
+      "texte": "Si un dépôt ajouté par une autre application ne peut pas être lu (par exemple un vieux dépôt NVIDIA dont la signature n'est plus acceptée), grenOS le laisse de côté, le nomme dans le détail, et se met à jour quand même. Avant, Mises à jour s'arrêtait sur « Les dépôts n'ont pas pu être lus. Vérifie le réseau. » alors que le réseau allait bien."
+    },
+    {
       "id": "2026-12-09-trousseau-connexion",
       "date": "2026-12-09",
       "genre": "correctif",

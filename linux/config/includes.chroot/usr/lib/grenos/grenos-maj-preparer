@@ -26,7 +26,10 @@ etape() { printf '@etape %s %s\n' "$1" "$2"; }
 fin() { printf '@fin %s %s\n' "$1" "$2"; exit 0; }
 
 etape 3 "Lecture des dépôts…"
-if ! apt-get update 2>&1; then
+# grenos-lire-depots (9 décembre) : un dépôt d'un autre éditeur illisible
+# (le vieux CUDA pour Debian 12, clé SHA-1) est nommé dans le détail et laissé
+# de côté ; seuls grenOS et Debian illisibles arrêtent la mise à jour.
+if ! /usr/lib/grenos/grenos-lire-depots 2>&1; then
     fin echec "Les dépôts n'ont pas pu être lus. Vérifie le réseau."
 fi
 

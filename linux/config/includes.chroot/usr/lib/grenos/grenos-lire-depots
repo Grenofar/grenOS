@@ -1,0 +1,52 @@
+#!/bin/sh
+# Lire les dépôts, sans qu'un dépôt d'un autre éditeur bloque grenOS
+# (9 décembre).
+#
+# LE DÉFAUT. `apt-get update` rend une erreur dès qu'UN seul dépôt est
+# illisible. Sur le PC de Grenofar, un vieux dépôt NVIDIA pour Debian 12
+# (cuda-keyring, posé à la main un jour) a une clé signée en SHA-1, refusée
+# par apt depuis février 2026 : « n'est pas signé ». La fenêtre Mises à jour
+# disait « Vérifie le réseau » — le réseau allait très bien — et grenOS ne
+# pouvait plus se mettre à jour du tout.
+#
+# LA RÈGLE. Échouer seulement si ce qui fait grenOS est illisible : son propre
+# dépôt (github.com/Grenofar/grenOS) ou Debian (*.debian.org). Un autre dépôt
+# illisible est nommé, puis laissé de côté : apt garde sa dernière liste
+# valable, et la mise à jour de grenOS continue.
+#
+# Usage : grenos-lire-depots [-q]
+#   -q : rien sur la sortie, sauf les dépôts laissés de côté.
+# Rend 0 si grenOS peut se mettre à jour, 1 sinon.
+
+set -u
+CALME=non
+[ "${1:-}" = "-q" ] && CALME=oui
+
+SORTIE=$(mktemp) || exit 1
+trap 'rm -f "$SORTIE"' EXIT
+
+apt-get update > "$SORTIE" 2>&1
+CODE=$?
+[ "$CALME" = non ] && cat "$SORTIE"
+[ "$CODE" -eq 0 ] && exit 0
+
+# Les adresses des dépôts en faute : les lignes d'erreur (E:) et
+# d'avertissement (W:), et les « Err » de chaque dépôt, en toute langue.
+FAUTIFS=$(grep -aE '^(E|W|Err) ?:|^Err[: ]' "$SORTIE" \
+    | grep -aoE '(https?|ftp|file|cdrom):/?/?[^ ]+' \
+    | sed 's/[,.;]*$//' | sort -u)
+
+# Rien d'identifiable (apt cassé, disque plein…) : on ne devine pas.
+[ -n "$FAUTIFS" ] || exit 1
+
+ESSENTIEL=non
+for adresse in $FAUTIFS; do
+    case "$adresse" in
+        *github.com/Grenofar/grenOS*|*.debian.org*|*://debian.org*)
+            ESSENTIEL=oui ;;
+        *)
+            echo "Dépôt laissé de côté, illisible : $adresse" ;;
+    esac
+done
+[ "$ESSENTIEL" = oui ] && exit 1
+exit 0
