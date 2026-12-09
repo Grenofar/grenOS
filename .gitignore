@@ -87,6 +87,12 @@ linux/config/includes.chroot/usr/lib/grenos/grenos-bureau-natif
 linux/config/includes.chroot/usr/lib/grenos/grenos-adaptateur-xbox
 # Compilés depuis linux/outils (liste : linux/outils/destinations).
 linux/config/includes.chroot/usr/lib/grenos/grenos-installation
+linux/config/includes.chroot/usr/lib/grenos/grenos-steam-shaders
+linux/config/includes.chroot/usr/lib/grenos/grenos-steam-sans-conteneur
+linux/config/includes.chroot/usr/lib/grenos/grenos-steam-bibliotheques
+linux/config/includes.chroot/usr/lib/grenos/grenos-steam-menus
+linux/config/includes.chroot/usr/lib/grenos/grenos-steam-manettes
+linux/config/includes.chroot/usr/lib/grenos/grenos-sober-manettes
 linux/config/includes.chroot/etc/grenos/date-construction
 
 # Les schémas générés par tauri-build à chaque compilation du créateur.

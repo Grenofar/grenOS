@@ -171,30 +171,6 @@ jobs:
       # demarrage ne servait qu'au demarrage suivant ; on redemarre une fois.
       - name: Un pilote mis a jour sert tout de suite, 11 cas
         run: sh linux/tools/essai-pilotes-a-charger.sh
-      # 27 novembre : la manette ne marchait dans aucun jeu Steam passant par
-      # Steam Input (Steam Flatpak reste sur sa configuration Bureau).
-      - name: Steam Input suit le jeu au premier plan, 24 cas
-        run: python3 linux/tools/essai-steam-manettes.py
-      # 27 novembre : « Add Drive » de Steam Flatpak ne fait rien ; la
-      # partition donnee a grenOS est inscrite dans libraryfolders.vdf.
-      - name: Une partition pour grenOS entre dans Steam, 23 cas
-        run: python3 linux/tools/essai-steam-bibliotheques.py
-      # 28 novembre : « Processing Vulkan shaders » de BeamNG, 8 h a 15 fils ;
-      # le pre-cache et la compilation en fond sont coupes dans config.vdf.
-      - name: Steam ne compile plus les shaders Vulkan des heures, 27 cas
-        run: python3 linux/tools/essai-steam-shaders.py
-      # 4 decembre : « Proprietes » ne s'ouvrait pas depuis les menus de Steam ;
-      # son mode de compatibilite des menus est active dans son localStorage.
-      - name: Les menus de Steam ouvrent ce qu on y choisit, 31 cas
-        run: python3 linux/tools/essai-steam-menus.py
-      # 5 decembre : Roblox ne voyait pas la manette ; Sober a son propre
-      # interrupteur (allow_gamepad_permission), allume une fois, Sober ferme.
-      - name: Roblox reconnait la manette, 21 cas
-        run: python3 linux/tools/essai-sober-manettes.py
-      # 4 decembre : les ecrans des voitures de BeamNG.drive restaient vides
-      # (CEF tombait dans le conteneur) ; le jeu part hors du conteneur.
-      - name: BeamNG.drive se lance hors du conteneur de Steam, 31 cas
-        run: python3 linux/tools/essai-steam-sans-conteneur.py
       # 28 novembre : les nouveautes de chaque mise a jour, en phrases, et la
       # notification une fois par demarrage quand une mise a jour attend.
       - name: Les nouveautes des mises a jour et leur notification, 40 cas

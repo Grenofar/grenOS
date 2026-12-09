@@ -17,6 +17,30 @@ license = "MIT"
 name = "grenos-installation"
 path = "src/bin/installation.rs"
 
+[[bin]]
+name = "grenos-steam-shaders"
+path = "src/bin/steam-shaders.rs"
+
+[[bin]]
+name = "grenos-steam-sans-conteneur"
+path = "src/bin/steam-sans-conteneur.rs"
+
+[[bin]]
+name = "grenos-steam-bibliotheques"
+path = "src/bin/steam-bibliotheques.rs"
+
+[[bin]]
+name = "grenos-steam-menus"
+path = "src/bin/steam-menus.rs"
+
+[[bin]]
+name = "grenos-steam-manettes"
+path = "src/bin/steam-manettes.rs"
+
+[[bin]]
+name = "grenos-sober-manettes"
+path = "src/bin/sober-manettes.rs"
+
 [lib]
 name = "outils"
 path = "src/lib.rs"
@@ -27,6 +51,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 libc = "0.2"
+# X11 en pur Rust, comme grenos-coins et linux/natif ; « res » : X-Resource,
+# le vrai pid du client d'une fenêtre.
+x11rb = { version = "0.13", features = ["res"] }
 
 [profile.release]
 opt-level = "s"
