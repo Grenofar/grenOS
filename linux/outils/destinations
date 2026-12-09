@@ -22,3 +22,4 @@ grenos-trousseau usr/lib/grenos/grenos-trousseau
 grenos-video usr/lib/grenos/grenos-video
 gren usr/bin/gren
 grenget usr/bin/grenget
+grenshell usr/bin/grenshell

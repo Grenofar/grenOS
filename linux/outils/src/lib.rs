@@ -9,6 +9,7 @@ pub mod ecran;
 pub mod epic;
 pub mod gren;
 pub mod grenget;
+pub mod grenshell;
 pub mod installation;
 pub mod installer_choix;
 pub mod jeux;

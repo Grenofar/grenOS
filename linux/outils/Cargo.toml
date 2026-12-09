@@ -98,6 +98,11 @@ libc = "0.2"
 # X11 en pur Rust, comme grenos-coins et linux/natif ; « res » : X-Resource,
 # le vrai pid du client d'une fenêtre.
 # Le service des secrets (grenos-trousseau), par D-Bus, en pur Rust.
+# GrenShell : « Téléchargements » = « telechargements », la largeur des
+# caractères à l'écran, les mots d'$EDITOR.
+unicode-normalization = "0.1"
+unicode-width = "0.2"
+shlex = "1.3"
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
 x11rb = { version = "0.13", features = ["res", "xtest"] }
 

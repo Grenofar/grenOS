@@ -162,7 +162,7 @@ jobs:
       # 28 novembre : GrenShell, le petit langage du terminal en francais et
       # en anglais (supprimer seulement ici, Tab), et Alt + le pave numerique.
       - name: GrenShell et les codes Alt, 86 cas
-        run: GRENOS_ALT_CODES=linux/outils/target/release/grenos-alt-codes python3 linux/tools/essai-grenshell.py
+        run: GRENOS_ALT_CODES=linux/outils/target/release/grenos-alt-codes GRENOS_GRENSHELL=linux/outils/target/release/grenshell python3 linux/tools/essai-grenshell.py
       # 2 decembre : 545 vieux .deb (2,3 Go) ont fait bloquer le stockage
       # Supabase. Le depot vit sur GitHub, et le menage apres publication
       # ne retire que les vieux paquets.

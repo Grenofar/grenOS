@@ -13,14 +13,13 @@ Ce que cet essai tient pour vrai, sans écran ni réseau :
   - `supprimer` refuse tout ce qui n'est pas dans le dossier courant, ne
     devine jamais un nom, et met à la Corbeille (le .trashinfo de Fichiers) ;
   - `modifier` donne le code à VS Code et le texte à l'éditeur de texte ;
-  - la complétion et la ligne d'aide, par le module et dans un vrai pty ;
+  - la complétion et la ligne d'aide, par `--completion` et dans un vrai pty ;
   - ~/.bashrc n'est jamais touché, et une commande Linux passe telle quelle ;
   - les deux tables de codes Alt donnent la même chose pour 0 à 999.
 
     python3 linux/tools/essai-grenshell.py
 """
-import importlib.machinery
-import importlib.util
+import json
 import os
 import pty
 import re
@@ -30,14 +29,14 @@ import subprocess
 import sys
 import tempfile
 
-# Charger usr/bin/grenshell comme un module ne doit rien laisser à côté de
-# lui : un __pycache__ dans usr/bin faisait échouer make-deb (2 décembre).
-sys.dont_write_bytecode = True
 import time
 
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEDANS = os.path.join(RACINE, "linux", "config", "includes.chroot")
-GRENSHELL = os.path.join(DEDANS, "usr", "bin", "grenshell")
+OUTILS = os.path.join(RACINE, "linux", "outils")
+# GrenShell est en Rust depuis le 9 décembre (linux/outils) : le binaire posé
+# dans l'image par construire-outils.sh, ou celui de GRENOS_GRENSHELL.
+GRENSHELL = os.path.abspath(os.environ.get("GRENOS_GRENSHELL") or os.path.join(DEDANS, "usr", "bin", "grenshell"))
 
 FAUTES = []
 CAS = [0]
@@ -50,12 +49,11 @@ def cas(vrai, quoi):
         print(f"  ✗ {quoi}")
 
 
-def charger(chemin, nom):
-    chargeur = importlib.machinery.SourceFileLoader(nom, chemin)
-    spec = importlib.util.spec_from_loader(nom, chargeur)
-    module = importlib.util.module_from_spec(spec)
-    chargeur.exec_module(module)
-    return module
+def binaire():
+    global GRENSHELL
+    if not os.path.exists(GRENSHELL):
+        subprocess.run(["cargo", "build", "--release", "--quiet", "--bin", "grenshell"], cwd=OUTILS, check=True)
+        GRENSHELL = os.path.join(OUTILS, "target", "release", "grenshell")
 
 
 def environnement(maison, langue="fr", **plus):
@@ -70,7 +68,7 @@ def environnement(maison, langue="fr", **plus):
 
 def gs(maison, lignes, dossier=None, langue="fr", **plus):
     """Les lignes données à GrenShell comme un script ; (code, sortie)."""
-    fin = subprocess.run([sys.executable, GRENSHELL], input="\n".join(lignes) + "\n", text=True,
+    fin = subprocess.run([GRENSHELL], input="\n".join(lignes) + "\n", text=True,
                          capture_output=True, cwd=dossier or maison, env=environnement(maison, langue, **plus))
     return fin.returncode, fin.stdout + fin.stderr
 
@@ -204,25 +202,25 @@ def essai_modifier(maison):
 
 def essai_completion(maison):
     print("La complétion")
-    os.environ.update(environnement(maison))
-    m = charger(GRENSHELL, "grenshell_essai")
-    os.chdir(maison)
-    m.LANGUE = "fr"
-    cas(m.Contexte("cr").candidats == ["creer "], "cr → creer, sans hésiter avec create")
-    cas(m.Contexte("c").candidats[:2] == ["citer ", "creer "], "c → les commandes françaises d'abord")
-    cas(m.Contexte("crea").candidats == ["create "], "crea → create : l'autre langue quand la sienne ne va pas")
-    cas(m.Contexte("creer ").modele == "<type> <nom>", "creer suivi d'un blanc montre <type> <nom>")
-    cas(m.Contexte("creer py").candidats == ["python "], "creer py → python")
-    ctx = m.Contexte("creer python ")
-    cas(ctx.candidats == [] and "<nom>" in ctx.formulation(), "rien à compléter : la formulation")
-    cas(m.Contexte("aller mes p").candidats == ["Mes photos/"], "un nom avec espaces se complète sans guillemets")
-    cas(m.Contexte("supprimer bon").candidats == ["bonjour.py "], "supprimer complète les fichiers d'ici")
-    cas(m.Contexte('lire "Mes').guillemet == '"', "un guillemet ouvert est gardé")
-    cas(m.decouper("lire l'été.txt") == ["lire", "l'été.txt"], "l'apostrophe d'un nom reste une apostrophe")
-    m.LANGUE = "en"
-    cas(m.Contexte("cr").candidats == ["create "] and m.Contexte("create ").modele == "<type> <name>",
+
+    def ctx(texte, langue="fr"):
+        fin = subprocess.run([GRENSHELL, "--completion", texte], capture_output=True, text=True,
+                             cwd=maison, env=environnement(maison, langue))
+        return json.loads(fin.stdout or "{}")
+
+    cas(ctx("cr").get("candidats") == ["creer "], "cr → creer, sans hésiter avec create")
+    cas(ctx("c").get("candidats", [])[:2] == ["citer ", "creer "], "c → les commandes françaises d'abord")
+    cas(ctx("crea").get("candidats") == ["create "], "crea → create : l'autre langue quand la sienne ne va pas")
+    cas(ctx("creer ").get("modele") == "<type> <nom>", "creer suivi d'un blanc montre <type> <nom>")
+    cas(ctx("creer py").get("candidats") == ["python "], "creer py → python")
+    c = ctx("creer python ")
+    cas(c.get("candidats") == [] and "<nom>" in c.get("formulation", ""), "rien à compléter : la formulation")
+    cas(ctx("aller mes p").get("candidats") == ["Mes photos/"], "un nom avec espaces se complète sans guillemets")
+    cas(ctx("supprimer bon").get("candidats") == ["bonjour.py "], "supprimer complète les fichiers d'ici")
+    cas(ctx('lire "Mes').get("guillemet") == '"', "un guillemet ouvert est gardé")
+    cas(ctx("lire l'été.txt").get("mots") == ["lire", "l'été.txt"], "l'apostrophe d'un nom reste une apostrophe")
+    cas(ctx("cr", "en").get("candidats") == ["create "] and ctx("create ", "en").get("modele") == "<type> <name>",
         "en anglais : create <type> <name>")
-    m.LANGUE = "fr"
 
 
 def essai_pty(maison):
@@ -231,7 +229,7 @@ def essai_pty(maison):
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(maison)
-        os.execve(sys.executable, [sys.executable, GRENSHELL], env)
+        os.execve(GRENSHELL, [GRENSHELL], env)
 
     def lire(attente=0.5):
         sortie, fin = b"", time.time() + attente
@@ -324,19 +322,18 @@ def alt_codes_rust():
 
 def essai_alt():
     print("Les codes Alt, comme Windows")
-    gs_ = charger(GRENSHELL, "grenshell_alt")
-    binaire, rust = alt_codes_rust()
+    # GrenShell et grenos-alt-codes partagent maintenant la même table
+    # (outils::alt_codes) : on vérifie la table, et GrenShell dans le pty.
+    binaire_alt, rust = alt_codes_rust()
     for code, attendu in (("123", "{"), ("125", "}"), ("91", "["), ("93", "]"), ("64", "@"), ("92", "\\"),
                           ("124", "|"), ("126", "~"), ("130", "é"), ("135", "ç"), ("0128", "€"),
                           ("0233", "é"), ("0", None), ("0129", None)):
-        cas(gs_.caractere_alt(code, "cp850") == attendu, f"Alt+{code} = {attendu!r}")
         if (code, "cp850") in rust:
             cas(rust[(code, "cp850")] == attendu, f"grenos-alt-codes : Alt+{code} = {attendu!r}")
     cas(rust.get(("155", "cp850")) == "ø" and rust.get(("155", "cp437")) == "¢",
         "la page OEM suit la langue : 850 en français, 437 sinon")
-    differences = [k for k, v in rust.items() if gs_.caractere_alt(k[0], k[1]) != v]
-    cas(len(rust) > 800 and not differences, f"GrenShell et grenos-alt-codes ont la même table ({differences[:3]})")
-    sans_x = subprocess.run([binaire], capture_output=True, text=True,
+    cas(len(rust) > 800, "la table couvre 0 à 999")
+    sans_x = subprocess.run([binaire_alt], capture_output=True, text=True,
                             env={k: v for k, v in os.environ.items() if k != "DISPLAY"}, timeout=10)
     cas(sans_x.returncode == 1, "sans écran X, grenos-alt-codes s'arrête proprement")
 
@@ -346,6 +343,7 @@ def main():
     maison = tempfile.mkdtemp(prefix="essai-grenshell-")
     try:
         maison = os.path.realpath(maison)
+        binaire()
         essai_commandes(maison)
         essai_supprimer(maison)
         essai_modifier(maison)
