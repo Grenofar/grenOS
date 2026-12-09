@@ -15,3 +15,4 @@ grenos-alt-codes usr/lib/grenos/grenos-alt-codes
 grenos-navigateur usr/bin/grenos-navigateur
 grenos-parametres usr/bin/grenos-parametres
 grenos-fichiers usr/bin/grenos-fichiers
+grenos-installer-choix usr/lib/grenos/grenos-installer-choix

@@ -864,11 +864,14 @@ echo "grenos: un seul installateur a la fois, la cle reste cachee jusqu a la fin
 # Notre installateur (22 novembre) : la page, le moteur, ses outils. Un seul
 # absent, et « Installer grenOS » serait un bouton sans rien derriere.
 MOTEUR=/usr/lib/grenos/grenos-installation
-if [ ! -x "$MOTEUR" ] || ! python3 -B -c "compile(open('$MOTEUR', encoding='utf-8').read(), 'moteur', 'exec')"; then
-    echo "grenos: $MOTEUR absent, pas executable ou illisible par python3" >&2
+# En Rust depuis le 9 decembre (linux/outils) : il doit TOURNER dans l image,
+# pas seulement y etre. `calculer` sans plan ne lit aucun disque et rend [].
+if [ ! -x "$MOTEUR" ] || [ "$(echo null | "$MOTEUR" calculer 2>/dev/null)" != "[]" ]; then
+    echo "grenos: $MOTEUR absent, pas executable ou ne tourne pas dans l image" >&2
     exit 1
 fi
-for outil in sfdisk wipefs partx blockdev mkfs.vfat mkfs.ext4 unsquashfs lsblk blkid udevadm pgrep efibootmgr; do
+# ntfsresize : « Reduire » Windows (9 decembre).
+for outil in sfdisk wipefs partx blockdev mkfs.vfat mkfs.ext4 unsquashfs lsblk blkid udevadm pgrep efibootmgr ntfsresize; do
     if ! command -v "$outil" >/dev/null 2>&1 && [ ! -x "/usr/sbin/$outil" ] && [ ! -x "/sbin/$outil" ]; then
         echo "grenos: l installateur a besoin de $outil, absent de l image" >&2
         exit 1

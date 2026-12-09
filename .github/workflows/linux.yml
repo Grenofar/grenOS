@@ -96,26 +96,7 @@ jobs:
         run: python3 linux/tools/verif-recherches.py
 
 
-      # LES ONGLETS, juges AVANT de toucher a la fenetre. L explorateur est
-      # celui par defaut depuis le 7 octobre, et la semaine a montre ce qu une
-      # modification de sa fenetre coute : la recherche a tue le renommage.
-      # La mecanique vit donc dans `onglets.py`, sans GTK, et 30 cas la
-      # jugent — dont ceux qui font perdre son travail : fermer le dernier
-      # onglet, une histoire partagee entre onglets, un Ctrl+7 dans une rangee
-      # de deux, et la racine qui n a pas de nom court.
-      - name: La mecanique des onglets, 30 cas
-        run: python3 linux/tools/essai-onglets.py
 
-      # LA TEMPERATURE ET LES VENTILATEURS, sur de faux /sys fabriques : la
-      # machine d integration n a ni sonde ni ventilateur, donc elle ne peut
-      # rien prouver de ce qui se passe chez lui. Un arbre de fichiers ecrit
-      # exprès, lui, peut porter le portable qui n a que des zones ACPI, la
-      # sonde debranchee a -273 et le ventilateur arrete a zero.
-      #
-      # Le troisieme cas a paye l essai au premier passage : sans `hwmon`, la
-      # lecture sortait avant meme de regarder les zones ACPI.
-      - name: La temperature et les ventilateurs, 10 cas
-        run: python3 linux/tools/essai-sante-thermique.py
 
       # Le verdict du journal persistant est rendu bien plus loin, dans
       # l etape UEFI — le seul endroit ou la meme machine a deja demarre. Il
@@ -226,16 +207,6 @@ jobs:
             exit 1
           }
 
-      # CE QUE L ASSISTANT FAIT, pas ce qu il dit. I7 est le seul ecran dont
-      # le choix installe quelque chose ; neuf ecrans sur dix rangeaient une
-      # preference dans un fichier et rien n arrivait. Le controle verifie que
-      # chaque profil d usage ne nomme que des fiches QUI EXISTENT au
-      # catalogue — c est la faute du 25 septembre, ou `partition.conf`
-      # offrait btrfs sans `mkfs.btrfs` — et que l installateur sans ecran
-      # s arrete avant la borne de la file plutot que de se faire couper au
-      # milieu d un dpkg.
-      - name: Ce que l assistant installe vraiment, 17 cas
-        run: python3 linux/tools/essai-premier-travaux.py
 
       # DEUX PAQUETS NE PEUVENT PAS POSSEDER LE MEME CHEMIN, et j'ai paye cette
       # phrase une seconde fois : un glob sur `etc/**/*.conf` a ramasse

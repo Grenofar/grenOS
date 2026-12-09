@@ -1,5 +1,5 @@
 {
-  "_lisez_moi": "Source UNIQUE des écrans, des profils d'usage et des claviers de l'assistant de première configuration. Lu par grenos-ui (Rust, intégré à la compilation) ET par premier.py / clavier.py (le secours Python). Deux copies finiraient par diverger ; il n'y en a qu'une.",
+  "_lisez_moi": "Source UNIQUE des écrans, des profils d'usage et des claviers de l'assistant de première configuration. Lu par grenos-ui (Rust, intégré à la compilation) ET par le secours natif du premier démarrage (linux/outils, premier.rs). Deux copies finiraient par diverger ; il n'y en a qu'une.",
   "ecrans": [
     {"cle": "bienvenue", "titre": "Welcome to grenOS", "parcours": ["rapide", "personnalise", "dev"]},
     {"cle": "langue", "titre": "Langue et région", "parcours": ["rapide", "personnalise", "dev"]},

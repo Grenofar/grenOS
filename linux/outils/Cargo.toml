@@ -57,6 +57,10 @@ path = "src/bin/parametres.rs"
 name = "grenos-fichiers"
 path = "src/bin/fichiers.rs"
 
+[[bin]]
+name = "grenos-installer-choix"
+path = "src/bin/installer-choix.rs"
+
 [lib]
 name = "outils"
 path = "src/lib.rs"

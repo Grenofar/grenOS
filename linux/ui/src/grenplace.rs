@@ -2,7 +2,7 @@
 //!
 //! Repris de `grenplace` (Python) le 18 novembre. Le magasin ne connaît
 //! aucune application : il lit le catalogue (en ligne, sinon la copie gardée,
-//! sinon celle de l'image — `pont.py`, magasin_catalogue). Aucune application
+//! sinon celle de l'image — linux/outils, `pont::appeler("magasin_catalogue")`). Aucune application
 //! ni aucun logo n'est stocké chez nous : la fiche dit d'où l'application
 //! s'installe (Flathub ou Debian) et où est son logo.
 //!

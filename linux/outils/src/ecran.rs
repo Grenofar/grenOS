@@ -448,6 +448,12 @@ pub const FREQUENCES_USUELLES: [i64; 11] = [60, 75, 90, 100, 120, 144, 165, 180,
 /// annoncée par le pilote), croissant. Jamais au-dessus de ce que l'écran
 /// annonce (20 novembre : 360 Hz sur un écran de 300 coupait le signal).
 pub fn frequences_proposees(annonces: &[String]) -> Vec<(i64, String, bool)> {
+    frequences_proposees_avec(annonces, &FREQUENCES_USUELLES)
+}
+
+/// La même chose, avec ses propres fréquences « usuelles » (les Réglages
+/// passent une liste vide : seulement ce que l'écran annonce, 21 novembre).
+pub fn frequences_proposees_avec(annonces: &[String], usuelles: &[i64]) -> Vec<(i64, String, bool)> {
     let (mut trouvees, mut deja): (Vec<(i64, String, bool)>, Vec<i64>) = (Vec::new(), Vec::new());
     for brut in annonces {
         let Ok(v) = brut.parse::<f64>() else { continue };
@@ -459,7 +465,7 @@ pub fn frequences_proposees(annonces: &[String]) -> Vec<(i64, String, bool)> {
         trouvees.push((a, brut.clone(), true));
     }
     let plafond = deja.iter().max().copied();
-    for u in FREQUENCES_USUELLES {
+    for &u in usuelles {
         if !deja.contains(&u) && plafond.is_none_or(|p| u < p) {
             trouvees.push((u, u.to_string(), false));
         }
