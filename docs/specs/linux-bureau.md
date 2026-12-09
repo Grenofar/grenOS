@@ -199,6 +199,11 @@ ses paquets —, garde les trois dernières versions et retire les autres
   `/run/grenos/maj`, et compare le `nouveautes.json` en ligne à celui de la
   machine pour dire en phrases ce qu'apporte la mise à jour. Il n'installe
   rien ; il télécharge seulement, selon le mode choisi.
+- Les dépôts sont lus par `grenos-lire-depots` (9 décembre), pour la
+  vérification, la fenêtre et son repli : un dépôt d'un autre éditeur
+  illisible (le vieux CUDA pour Debian 12, clé SHA-1) est nommé et laissé de
+  côté. Seuls le dépôt de grenOS et ceux de Debian illisibles arrêtent la
+  mise à jour.
 - `grenos-maj-notifier`, dans la session, en fait une notification.
 - La fenêtre **Mises à jour** (dans grenos-ui ; `grenos-maj` en repli) :
   « Mettre à jour et redémarrer » lance `grenos-maj-preparer` (root, par

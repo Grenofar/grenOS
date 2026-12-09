@@ -20,7 +20,9 @@ chmod 0755 "$DOSSIER"
 
 export DEBIAN_FRONTEND=noninteractive
 
-if ! apt-get update -qq >/dev/null 2>&1; then
+# Un dépôt d'un autre éditeur illisible ne rend plus « inconnu » (9 décembre) :
+# grenos-lire-depots ne compte que grenOS et Debian.
+if ! /usr/lib/grenos/grenos-lire-depots -q >/dev/null 2>&1; then
     # Sans réseau, on ne sait rien — et « rien » n'est pas « zéro ».
     echo "inconnu" > "$DOSSIER/maj"
     exit 0

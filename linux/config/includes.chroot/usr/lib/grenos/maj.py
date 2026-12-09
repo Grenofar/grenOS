@@ -92,7 +92,8 @@ class Travail:
     def _tout_faire(self):
         self.sur_etat("Lecture des dépôts…")
         self.sur_avance(0.05)
-        if self._courir(["apt-get", "update"]) != 0:
+        # grenos-lire-depots : un dépôt tiers illisible ne bloque plus grenOS.
+        if self._courir(["/usr/lib/grenos/grenos-lire-depots"]) != 0:
             return self.sur_fin("Les dépôts n'ont pas pu être lus. Vérifie le réseau.", False)
 
         self.sur_etat("Ce qui va changer…")
