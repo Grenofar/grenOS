@@ -177,10 +177,15 @@ jobs:
             sudo apt-get install -y -qq --no-install-recommends gnome-keyring dbus-daemon
           fi
           sh linux/tools/essai-trousseau.sh
+      # 9 decembre : les programmes Rust de linux/outils (ce qui etait en
+      # Python), compiles dans Debian avec le Rust de la construction, et
+      # leurs essais (`cargo test`). Avant les essais qui s en servent.
+      - name: Les outils Rust (moteur de l installation, Steam, codes Alt...)
+        run: sh scripts/construire-outils.sh
       # 28 novembre : GrenShell, le petit langage du terminal en francais et
       # en anglais (supprimer seulement ici, Tab), et Alt + le pave numerique.
       - name: GrenShell et les codes Alt, 86 cas
-        run: python3 linux/tools/essai-grenshell.py
+        run: GRENOS_ALT_CODES=linux/outils/target/release/grenos-alt-codes python3 linux/tools/essai-grenshell.py
       # 2 decembre : 545 vieux .deb (2,3 Go) ont fait bloquer le stockage
       # Supabase. Le depot vit sur GitHub, et le menage apres publication
       # ne retire que les vieux paquets.
@@ -210,8 +215,6 @@ jobs:
       # doit RIEN avoir ecrit, et l ecran montre exactement ce qui sera fait.
       # Depuis le 9 decembre, le moteur est en Rust : ses cas sont dans
       # `cargo test` (linux/outils), lances par construire-outils.sh.
-      - name: Le moteur de l installation (Rust), aucun refus n ecrit
-        run: sh scripts/construire-outils.sh
       - name: L ecran et le moteur font le meme calcul, 20000 tirages
         run: GRENOS_MOTEUR=linux/outils/target/release/grenos-installation python3 linux/tools/essai-installation-ecran.py
       # 22 novembre : sans ce mot, la cle monte en ECRITURE chaque partition
