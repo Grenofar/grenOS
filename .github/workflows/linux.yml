@@ -142,6 +142,11 @@ jobs:
       # jamais sur un portable, et toujours 0 (LightDM).
       - name: Verr Num allume tout seul, 7 cas
         run: sh linux/tools/essai-verr-num.sh
+      # 9 decembre : les programmes Rust de linux/outils (ce qui etait en
+      # Python), compiles dans Debian avec le Rust de la construction, et
+      # leurs essais (`cargo test`). Avant les essais qui s en servent.
+      - name: Les outils Rust (moteur de l installation, Steam, codes Alt...)
+        run: sh scripts/construire-outils.sh
       # 9 decembre : un seul trousseau, celui qu ouvre la connexion. Les
       # secrets d un ancien trousseau passent dans « login », verifies, dans
       # un trousseau FACTICE (son propre bus, son propre dossier).
@@ -154,11 +159,6 @@ jobs:
             sudo apt-get install -y -qq --no-install-recommends gnome-keyring dbus-daemon
           fi
           sh linux/tools/essai-trousseau.sh
-      # 9 decembre : les programmes Rust de linux/outils (ce qui etait en
-      # Python), compiles dans Debian avec le Rust de la construction, et
-      # leurs essais (`cargo test`). Avant les essais qui s en servent.
-      - name: Les outils Rust (moteur de l installation, Steam, codes Alt...)
-        run: sh scripts/construire-outils.sh
       # 28 novembre : GrenShell, le petit langage du terminal en francais et
       # en anglais (supprimer seulement ici, Tab), et Alt + le pave numerique.
       - name: GrenShell et les codes Alt, 86 cas

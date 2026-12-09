@@ -1000,7 +1000,6 @@ echo "--- grenOS : le navigateur sait-il ce que la carte decode ---"
 manque=""
 [ -f /etc/systemd/system/grenos-video.service ] || manque="$manque le-service"
 [ -x /usr/lib/grenos/grenos-video ] || manque="$manque le-script"
-[ -f /usr/lib/grenos/video.py ] || manque="$manque le-module"
 if [ -n "$manque" ]; then
     echo "grenos: le reglage video du navigateur est incomplet :$manque" >&2
     exit 1

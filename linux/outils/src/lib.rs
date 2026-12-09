@@ -19,3 +19,5 @@ pub mod reglages;
 pub mod sante;
 pub mod sober;
 pub mod steam;
+pub mod trousseau;
+pub mod video;

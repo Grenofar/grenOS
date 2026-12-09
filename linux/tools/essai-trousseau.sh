@@ -13,7 +13,11 @@ command -v gnome-keyring-daemon >/dev/null || { echo "essai-trousseau : gnome-ke
 command -v dbus-run-session >/dev/null || { echo "essai-trousseau : dbus-run-session absent, essai saute"; exit 0; }
 
 ICI=$(cd "$(dirname "$0")/../.." && pwd)
-PROGRAMME="$ICI/linux/config/includes.chroot/usr/lib/grenos/grenos-trousseau"
+# En Rust depuis le 9 decembre : compile par scripts/construire-outils.sh, ou
+# donne par GRENOS_TROUSSEAU.
+PROGRAMME="${GRENOS_TROUSSEAU:-$ICI/linux/config/includes.chroot/usr/lib/grenos/grenos-trousseau}"
+case "$PROGRAMME" in /*) ;; *) PROGRAMME="$ICI/$PROGRAMME" ;; esac
+[ -x "$PROGRAMME" ] || { echo "essai-trousseau : $PROGRAMME absent (scripts/construire-outils.sh)"; exit 1; }
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/home/.local/share/keyrings" "$TMP/run" "$TMP/bin"
@@ -102,7 +106,7 @@ dbus-run-session -- sh -eu -c '
   printf session | gnome-keyring-daemon --unlock --components=secrets >/dev/null
   python3 -I "$T/outil.py" alias Default_5fKeyring
   # 3. Le programme attend l ancien trousseau ; la « fenêtre » l ouvre 3 s après.
-  GRENOS_TROUSSEAU_ATTENTE=60 python3 -I "$PROGRAMME" &
+  GRENOS_TROUSSEAU_ATTENTE=60 "$PROGRAMME" &
   P=$!
   sleep 3
   python3 -I "$T/outil.py" ouvrir Default_5fKeyring ancien
