@@ -77,6 +77,14 @@ path = "src/bin/trousseau.rs"
 name = "grenos-video"
 path = "src/bin/video.rs"
 
+[[bin]]
+name = "gren"
+path = "src/bin/gren.rs"
+
+[[bin]]
+name = "grenget"
+path = "src/bin/grenget.rs"
+
 [lib]
 name = "outils"
 path = "src/lib.rs"

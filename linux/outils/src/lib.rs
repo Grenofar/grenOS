@@ -7,6 +7,8 @@ pub mod alt_codes;
 pub mod commun;
 pub mod ecran;
 pub mod epic;
+pub mod gren;
+pub mod grenget;
 pub mod installation;
 pub mod installer_choix;
 pub mod jeux;

@@ -20,3 +20,5 @@ grenos-maj-nouveautes usr/lib/grenos/grenos-maj-nouveautes
 grenos-maj-notifier usr/lib/grenos/grenos-maj-notifier
 grenos-trousseau usr/lib/grenos/grenos-trousseau
 grenos-video usr/lib/grenos/grenos-video
+gren usr/bin/gren
+grenget usr/bin/grenget

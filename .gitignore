@@ -105,6 +105,8 @@ linux/config/includes.chroot/usr/lib/grenos/grenos-maj-nouveautes
 linux/config/includes.chroot/usr/lib/grenos/grenos-maj-notifier
 linux/config/includes.chroot/usr/lib/grenos/grenos-trousseau
 linux/config/includes.chroot/usr/lib/grenos/grenos-video
+linux/config/includes.chroot/usr/bin/gren
+linux/config/includes.chroot/usr/bin/grenget
 linux/config/includes.chroot/usr/lib/grenos/grenos-son-natif
 linux/config/includes.chroot/usr/lib/grenos/grenos-presse-natif
 linux/config/includes.chroot/etc/grenos/date-construction
