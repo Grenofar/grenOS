@@ -14,6 +14,30 @@ maj, qu'il n'y ait plus aucun processus Python, l'intégralité est en Rust »,
 et l'installateur doit savoir réduire Windows pour s'installer sur le même
 disque (Calamares le savait).
 
+FAIT (commits sur la branche, NON poussés : le jeton `gh` de ce PC est
+invalide, `gh auth login` d'abord) : installateur qui réduit Windows + moteur
+en Rust (linux/outils) ; les 6 veilleurs Steam/Sober ; alt-codes ; navigateur ;
+epic-connexion (natif) ; écran ; grenos-parametres/-fichiers ; secours du
+premier démarrage en GTK natif (NON essayé : ni VM ni écran virtuel ici) ;
+les fenêtres Python remplacées par des lanceurs ; grenos-session sans python3.
+Portés mais pas encore branchés : materiel, sante, jeux (linux/outils).
+
+RESTE, dans cet ordre :
+1. pont.py → outils::pont (appeler/suivre), branché dans linux/ui/src/pont.rs
+   (catch_unwind) ; porter aussi magasin, son, heure, composants, securite,
+   maj, partitions ; puis retirer pont.py et les modules .py.
+2. Démons : grenos-cles-acces (+ relais, fenêtre GTK avec QR, cles_acces.py,
+   crypto), grenos-maj-notifier, grenos-maj-nouveautes, grenos-trousseau,
+   grenos-installer-choix, grenos-video, grenos-mcp + grenos-mcp-curseur,
+   grenos-capture, temprep (TLS-PSK), gren, grenget, grenshell (2236 l.).
+3. Python inline restant : grenos-ecran-libre, grenos-disposer-ecrans,
+   grenos-preuve ; hybride.py ; verif-*.py de /usr/lib/grenos ;
+   linux/natif/src/processus.rs (nom « python3 »).
+4. Essais Python qui importent ces modules (essai-maj-nouveautes,
+   essai-premier-travaux, essai-onglets, …) → cargo test ; retirer python3
+   de package-lists et la liste d'imports de make-deb.sh ; nouveautes.json.
+5. CI verte sur la branche, puis essai sur le PC de Grenofar avant fusion.
+
 ## Supabase
 
 **3 décembre — Supabase bloqué EN ENTIER ; le site le dit (/actualite).**
