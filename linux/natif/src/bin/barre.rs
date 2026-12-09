@@ -2123,9 +2123,18 @@ fn main() {
             glib::ControlFlow::Continue
         });
     });
-    // grenos-menu (Ctrl+Échap, touche Windows) : ouvrir le menu.
+    // grenos-menu (Ctrl+Échap, touche Windows) : ouvrir le menu, ou le
+    // refermer s'il est déjà ouvert (9 décembre, Grenofar : « meta peut
+    // ouvrir rechercher mais il peut aussi le fermer »). Avant, un second
+    // appui le rouvrait et vidait la recherche.
     let b = barre.clone();
-    natif::sur_signal(natif::SIGUSR2, move || b.ouvrir_menu());
+    natif::sur_signal(natif::SIGUSR2, move || {
+        if b.menu.is_visible() {
+            b.fermer_menu();
+        } else {
+            b.ouvrir_menu();
+        }
+    });
     copies_secondaires();
     // Les dispositions en glissant une fenêtre : la barre principale seule.
     dispositions_en_glissant(barre.clone());

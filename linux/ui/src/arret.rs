@@ -108,14 +108,21 @@ fn composer(veille: Option<&str>, paquets: u32, travaux: u32) -> Vec<Geste> {
 pub struct Vue {
     gestes: Vec<Geste>,
     adresse: String,
+    /// Ouverte par Alt+F4 sur le bureau (`grenos-ui arret eteindre`, 9
+    /// décembre) : Éteindre est déjà choisi, Entrée le confirme — comme la
+    /// fenêtre « Arrêter Windows ». Ouverte du menu, le focus reste sur un
+    /// geste sans danger.
+    entree_eteint: bool,
 }
 
 #[tauri::command]
 pub fn arret_vue() -> Vue {
     let etat = veille();
     let gestes = composer(etat, combien_attendent(), combien_de_travaux());
-    dire(&format!("arret : {} geste(s), veille {}", gestes.len(), etat.unwrap_or("impossible ici")));
-    Vue { gestes, adresse: crate::systeme::adresse() }
+    let entree_eteint = std::env::args().nth(2).as_deref() == Some("eteindre");
+    dire(&format!("arret : {} geste(s), veille {}{}", gestes.len(), etat.unwrap_or("impossible ici"),
+        if entree_eteint { ", entree eteint (alt+f4)" } else { "" }));
+    Vue { gestes, adresse: crate::systeme::adresse(), entree_eteint }
 }
 
 fn commande(cle: &str) -> Option<(&'static str, &'static [&'static str])> {

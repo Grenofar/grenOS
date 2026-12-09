@@ -1081,8 +1081,15 @@ def main():
         return False
 
     GLib.timeout_add_seconds(3, dire_le_bouton)
-    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR2,
-                         lambda: (panneau.menu.ouvrir(), True)[1])
+    # La touche Windows ouvre le menu, et le referme s'il est ouvert.
+    def basculer_menu():
+        if panneau.menu.get_visible():
+            panneau.menu.fermer()
+        else:
+            panneau.menu.ouvrir()
+        return True
+
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR2, basculer_menu)
     Gtk.main()
 
 

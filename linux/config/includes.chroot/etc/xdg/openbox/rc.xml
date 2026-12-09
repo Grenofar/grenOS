@@ -124,9 +124,23 @@
       </action>
     </keybind>
 
-    <!-- Fermer la fenêtre du dessus. -->
+    <!-- Fermer la fenêtre du dessus. Sur le bureau lui-même, comme sous
+         Windows : la fenêtre Fin de session, Éteindre déjà choisi — Entrée
+         éteint, Échap annule (9 décembre, Grenofar : « alt+f4 au bureau
+         éteint le pc après une confirmation (entrée) »). Le bureau est
+         reconnu à sa classe : grenos-bureau (natif ou Python). -->
     <keybind key="A-F4">
-      <action name="Close"/>
+      <action name="If">
+        <class>grenos-bureau</class>
+        <then>
+          <action name="Execute">
+            <command>grenos-ui arret eteindre</command>
+          </action>
+        </then>
+        <else>
+          <action name="Close"/>
+        </else>
+      </action>
     </keybind>
 
     <!-- Ouvrir le menu sans la souris : Ctrl+Échap, comme partout. C'est

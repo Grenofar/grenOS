@@ -46,12 +46,23 @@
     }
     document.body.append(el("div.page-arret",
       el("header.tete", el("div.logo", svg("eteindre")),
-        el("div", el("h1", "Fin de session"), el("small.note", vue.adresse))),
+        el("div", el("h1", vue.entree_eteint ? "Éteindre ?" : "Fin de session"),
+          el("small.note", vue.entree_eteint ? "Entrée pour éteindre, Échap pour annuler." : vue.adresse))),
       liste,
       el("button.bouton.discret.annuler", { onclick: fermer }, "Annuler")));
     // Le focus sur le premier geste NON dangereux : Entrée par réflexe ne
     // doit jamais éteindre la machine.
-    liste.querySelector(".geste:not(.danger)")?.focus();
+    //
+    // SAUF après Alt+F4 sur le bureau (9 décembre) : là, comme sous Windows,
+    // la fenêtre EST la question « éteindre ? ». Éteindre est choisi, Entrée
+    // confirme, Échap annule — et l'en-tête le dit, à la place de l'adresse
+    // (une ligne de plus ferait déborder la fenêtre en 720p).
+    const eteindre = vue.entree_eteint && liste.querySelector(".geste.danger");
+    if (eteindre) {
+      eteindre.focus();
+    } else {
+      liste.querySelector(".geste:not(.danger)")?.focus();
+    }
     window.grenos.pret();
   })();
 
