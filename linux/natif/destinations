@@ -6,3 +6,5 @@ grenos-bureau-natif usr/lib/grenos/grenos-bureau-natif
 grenos-son-natif usr/lib/grenos/grenos-son-natif
 grenos-presse-natif usr/lib/grenos/grenos-presse-natif
 grenos-epic-connexion usr/bin/grenos-epic-connexion
+grenos-premier usr/bin/grenos-premier
+grenos-volumes usr/lib/grenos/grenos-volumes

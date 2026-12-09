@@ -38,6 +38,17 @@ path = "src/bin/presse.rs"
 name = "grenos-epic-connexion"
 path = "src/bin/epic.rs"
 
+# Le secours du premier démarrage (9 décembre ; avant, l'assistant Python) :
+# si grenos-ui ne s'affiche pas, un nom et un clavier en GTK natif.
+[[bin]]
+name = "grenos-premier"
+path = "src/bin/premier.rs"
+
+# Ce que l'explorateur voit des disques, pour le journal de la session.
+[[bin]]
+name = "grenos-volumes"
+path = "src/bin/volumes.rs"
+
 [lib]
 name = "natif"
 path = "src/lib.rs"
@@ -56,6 +67,7 @@ serde_json = "1"
 # Ce qui était en Python et n'a pas de fenêtre (9 décembre) : un seul code,
 # partagé avec grenos-ui et les programmes de linux/outils.
 grenos-outils = { path = "../outils" }
+libc = "0.2"
 
 [profile.release]
 opt-level = "s"

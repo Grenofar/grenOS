@@ -245,7 +245,7 @@ grenos-parametres --restaurer-ecran 2>/dev/null || true
 # machine virtuelle (l'hyperviseur recopie à sa propre cadence).
 if [ ! -e "$CONFIG/ecran" ] && [ ! -e "$CONFIG/ecrans" ] && [ ! -e "$CONFIG/ecran-propose" ] \
         && [ "$VIRT" = none ] \
-        && python3 -c 'import sys; sys.path.insert(0, "/usr/lib/grenos"); import ecran; sys.exit(0 if ecran.meilleure_frequence() else 1)' 2>/dev/null; then
+        && grenos-parametres --meilleure-frequence 2>/dev/null; then
     (sleep 5; grenos-parametres ecran-max) >/dev/null 2>&1 &
     grenos-dire "ecran : une frequence plus haute est annoncee, elle est proposee (Reglages, Garder ? 15 s)"
 fi
@@ -909,24 +909,7 @@ grenos-dire "secure boot : $SB"
 # absence des « Emplacements » est alors normale, pas un défaut.
 (
     sleep 12
-    VOL=$(python3 -c "
-from gi.repository import Gio, GLib
-vm = Gio.VolumeMonitor.get()
-ctx = GLib.MainContext.default()
-for _ in range(200):
-    if not ctx.pending():
-        break
-    ctx.iteration(False)
-volumes = vm.get_volumes()
-disques = vm.get_connected_drives()
-def dire(v):
-    d = v.get_drive()
-    genre = 'amovible' if (d is not None and d.is_removable()) else 'interne'
-    return '%s (%s)' % (v.get_name(), genre)
-print('%d disque(s), %d volume(s) : %s' % (
-    len(disques), len(volumes),
-    ', '.join(dire(v) for v in volumes) or 'aucun'))
-" 2>/dev/null)
+    VOL=$(/usr/lib/grenos/grenos-volumes 2>/dev/null)
     if [ -n "$VOL" ]; then
         grenos-dire "emplacements : $VOL"
     else

@@ -5,8 +5,10 @@
 
 pub mod alt_codes;
 pub mod commun;
+pub mod ecran;
 pub mod epic;
 pub mod installation;
 pub mod navigateur;
+pub mod premier;
 pub mod sober;
 pub mod steam;

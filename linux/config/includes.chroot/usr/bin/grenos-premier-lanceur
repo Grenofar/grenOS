@@ -12,7 +12,9 @@
 #   1. grenos-ui doit dire qu'il est affiché (/run/grenos/premier-ui-pret) en
 #      moins de deux minutes, sinon on l'arrête ;
 #   2. s'il se termine sans que la machine ait de nom (/etc/grenos/identite),
-#      l'assistant Python prend le relais.
+#      le secours GTK natif (grenos-premier, linux/natif) prend le relais :
+#      un nom et un clavier, le reste dans les Réglages (9 décembre ; avant,
+#      l'assistant Python).
 #
 # Dans les deux cas, la personne finit devant un assistant qui marche.
 
@@ -95,7 +97,7 @@ if [ -x /usr/bin/grenos-ui ]; then
         done
         wait "$UI" 2>/dev/null
     else
-        dire "premier : grenos-ui ne s est pas affiche en ${ATTENTE}s — secours python"
+        dire "premier : grenos-ui ne s est pas affiche en ${ATTENTE}s — secours natif"
         kill "$UI" 2>/dev/null
         sleep 1
         kill -9 "$UI" 2>/dev/null
@@ -107,11 +109,11 @@ if [ -x /usr/bin/grenos-ui ]; then
         ecran_confirme
         exit 0
     fi
-    dire "premier : grenos-ui s est termine sans nommer la machine — secours python"
+    dire "premier : grenos-ui s est termine sans nommer la machine — secours natif"
 fi
 
 # INSTALLÉ PAR NOTRE INSTALLATEUR (22 novembre) : compte, clavier et mot de
-# passe sont déjà posés. Le secours Python les redemanderait, et il finit par
+# passe sont déjà posés. Le secours les redemanderait, et il finit par
 # `passwd -d` : il EFFACERAIT le mot de passe choisi. La machine est nommée
 # avec ce qui a été choisi ; le reste se règle dans les Réglages.
 CHOISI=/etc/grenos/preinstallation
@@ -125,7 +127,7 @@ if [ -r "$CHOISI" ]; then
     fi
 fi
 
-# Le secours Python n'écrit rien au journal : seul son aboutissement (la
+# Le secours n'écrit rien au journal : seul son aboutissement (la
 # machine nommée) confirme l'écran. Le service de garde est SUSPENDU — il ne
 # redémarrera pas la machine au milieu de l'assistant — et le témoin d'essai
 # reste : une coupure au bouton fera prendre l'image du firmware au

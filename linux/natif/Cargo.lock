@@ -406,6 +406,7 @@ dependencies = [
  "gdkx11",
  "grenos-outils",
  "gtk",
+ "libc",
  "serde",
  "serde_json",
  "x11rb",

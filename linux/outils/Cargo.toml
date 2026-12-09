@@ -49,6 +49,14 @@ path = "src/bin/alt-codes.rs"
 name = "grenos-navigateur"
 path = "src/bin/navigateur.rs"
 
+[[bin]]
+name = "grenos-parametres"
+path = "src/bin/parametres.rs"
+
+[[bin]]
+name = "grenos-fichiers"
+path = "src/bin/fichiers.rs"
+
 [lib]
 name = "outils"
 path = "src/lib.rs"

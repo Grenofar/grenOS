@@ -13,3 +13,5 @@ grenos-steam-manettes usr/lib/grenos/grenos-steam-manettes
 grenos-sober-manettes usr/lib/grenos/grenos-sober-manettes
 grenos-alt-codes usr/lib/grenos/grenos-alt-codes
 grenos-navigateur usr/bin/grenos-navigateur
+grenos-parametres usr/bin/grenos-parametres
+grenos-fichiers usr/bin/grenos-fichiers
