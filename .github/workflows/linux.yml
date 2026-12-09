@@ -138,10 +138,6 @@ jobs:
       # demarrage ne servait qu'au demarrage suivant ; on redemarre une fois.
       - name: Un pilote mis a jour sert tout de suite, 11 cas
         run: sh linux/tools/essai-pilotes-a-charger.sh
-      # 28 novembre : les nouveautes de chaque mise a jour, en phrases, et la
-      # notification une fois par demarrage quand une mise a jour attend.
-      - name: Les nouveautes des mises a jour et leur notification, 40 cas
-        run: python3 linux/tools/essai-maj-nouveautes.py
       # 28 novembre : Verr Num allume a la connexion et dans la session,
       # jamais sur un portable, et toujours 0 (LightDM).
       - name: Verr Num allume tout seul, 7 cas

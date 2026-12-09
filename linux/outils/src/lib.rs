@@ -10,6 +10,7 @@ pub mod epic;
 pub mod installation;
 pub mod installer_choix;
 pub mod jeux;
+pub mod maj_annonce;
 pub mod materiel;
 pub mod navigateur;
 pub mod pont;

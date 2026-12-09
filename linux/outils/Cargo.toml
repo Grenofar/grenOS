@@ -61,6 +61,14 @@ path = "src/bin/fichiers.rs"
 name = "grenos-installer-choix"
 path = "src/bin/installer-choix.rs"
 
+[[bin]]
+name = "grenos-maj-nouveautes"
+path = "src/bin/maj-nouveautes.rs"
+
+[[bin]]
+name = "grenos-maj-notifier"
+path = "src/bin/maj-notifier.rs"
+
 [lib]
 name = "outils"
 path = "src/lib.rs"
