@@ -246,10 +246,12 @@ jobs:
         run: sh linux/tools/essai-installer.sh
       # 22 novembre, notre installateur : il efface des disques. Un refus ne
       # doit RIEN avoir ecrit, et l ecran montre exactement ce qui sera fait.
-      - name: Le moteur de l installation, aucun refus n ecrit, 41 cas
-        run: python3 linux/tools/essai-installation-moteur.py
+      # Depuis le 9 decembre, le moteur est en Rust : ses cas sont dans
+      # `cargo test` (linux/outils), lances par construire-outils.sh.
+      - name: Le moteur de l installation (Rust), aucun refus n ecrit
+        run: sh scripts/construire-outils.sh
       - name: L ecran et le moteur font le meme calcul, 20000 tirages
-        run: python3 linux/tools/essai-installation-ecran.py
+        run: GRENOS_MOTEUR=linux/outils/target/release/grenos-installation python3 linux/tools/essai-installation-ecran.py
       # 22 novembre : sans ce mot, la cle monte en ECRITURE chaque partition
       # de chaque disque au demarrage (live-boot ; prouve sur ext4).
       - name: La cle n ecrit pas sur les disques du PC en demarrant

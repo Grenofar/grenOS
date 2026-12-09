@@ -1,0 +1,7 @@
+# Où chaque programme de linux/outils se pose dans l'image (9 décembre).
+# Un programme par ligne : <nom du binaire Cargo> <chemin dans includes.chroot>.
+# Le chemin est celui du script Python qu'il remplace : services, polkit,
+# grenos-ui et raccourcis n'ont rien à changer. Lu par
+# scripts/construire-outils.sh ; chaque chemin est aussi dans .gitignore
+# (le binaire n'est jamais suivi, la CI le compile).
+grenos-installation usr/lib/grenos/grenos-installation

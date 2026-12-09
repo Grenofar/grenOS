@@ -1,0 +1,7 @@
+//! Les programmes de grenOS sans fenêtre (9 décembre) : ce qui était en
+//! Python, réécrit en Rust. Chaque programme est un `src/bin/*.rs` court ; le
+//! travail est ici, dans un module par programme, pour que `cargo test` les
+//! essaie sans rien lancer de vrai.
+
+pub mod commun;
+pub mod installation;

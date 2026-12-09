@@ -192,6 +192,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Le moteur de l installation est en Rust (9 decembre) : compile ici,
+      # pose a son chemin dans includes.chroot, comme la construction le fera.
+      - name: Les outils Rust de ce depot (moteur de l installation)
+        run: sh scripts/construire-outils.sh sans-essais
+
       - name: Faire de la place
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL 2>/dev/null || true
@@ -200,7 +205,7 @@ jobs:
       - name: Outils
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq squashfs-tools xorriso dosfstools fdisk e2fsprogs qemu-system-x86 ovmf python3
+          sudo apt-get install -y -qq squashfs-tools xorriso dosfstools fdisk e2fsprogs ntfs-3g qemu-system-x86 ovmf python3
           sudo chmod 0666 /dev/kvm 2>/dev/null || true
 
       - name: Le correctif
@@ -242,6 +247,11 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+
+      # Le moteur de l installation est en Rust (9 decembre) : compile ici,
+      # pose a son chemin dans includes.chroot, comme la construction le fera.
+      - name: Les outils Rust de ce depot (moteur de l installation)
+        run: sh scripts/construire-outils.sh sans-essais
 
       - name: Faire de la place
         run: |
@@ -329,6 +339,11 @@ jobs:
         cas: [neuf, mise-a-jour]
     steps:
       - uses: actions/checkout@v4
+
+      # Le moteur de l installation est en Rust (9 decembre) : compile ici,
+      # pose a son chemin dans includes.chroot, comme la construction le fera.
+      - name: Les outils Rust de ce depot (moteur de l installation)
+        run: sh scripts/construire-outils.sh sans-essais
 
       - name: Faire de la place
         run: |

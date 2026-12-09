@@ -284,7 +284,12 @@
         return { efi: !location.search.includes("bios"), cle: true, minimum_mio: 14336, efi_mio: 512, trou_minimum_mio: 1024, disques: [
           { dev: "/dev/nvme0n1", modele: "KINGSTON SNV3S1000G", sorte: "SSD NVMe", taille_mio: 953869, etat: "gpt", raison: "", premier_mio: 1, fin_mio: 953868, empreinte: "k", partitions: [
             part("/dev/nvme0n1p1", 1, 200, "efi", "Démarrage (EFI)", true), part("/dev/nvme0n1p2", 201, 16, "microsoft", "Réservée à Windows"),
-            part("/dev/nvme0n1p3", 217, 952700, "windows", "Windows ou fichiers (NTFS)"), part("/dev/nvme0n1p4", 952917, 944, "microsoft", "Récupération de Windows")] },
+            // ?hiberne : Windows éteint par le démarrage rapide, il ne se réduit pas.
+            { ...part("/dev/nvme0n1p3", 217, 952700, "windows", "Windows ou fichiers (NTFS)"), fs: "ntfs",
+              ...(location.search.includes("hiberne")
+                ? { reduction_raison: "Windows n'est pas vraiment éteint (démarrage rapide ou veille prolongée) : dans Windows, maintiens Maj en cliquant « Arrêter », puis reviens ici." }
+                : { reductible_mio: 194560 }) },
+            part("/dev/nvme0n1p4", 952917, 944, "microsoft", "Récupération de Windows")] },
           { dev: "/dev/sda", modele: "Samsung SSD 860 EVO 250GB", sorte: "SSD", taille_mio: 238475, raison: "", premier_mio: 1, fin_mio: 238474, empreinte: "s", ...samsung },
           { dev: "/dev/sdb", modele: "ST2000DL003-9VT166", sorte: "Disque dur", taille_mio: 1907729, etat: "effacer", raison: "Ce disque est dans un ancien format (MBR) : il ne se prend qu'en entier.", premier_mio: 1, fin_mio: 1907728, empreinte: "h", partitions: [
             part("/dev/sdb1", 1, 1907727, "windows", "Windows ou fichiers (NTFS) — Disque hdd 2to")] },

@@ -205,7 +205,7 @@ udevadm settle || true
 boucler "$DISQUE"; D=$BOUCLE
 lancer_moteur() {
     env GRENOS_IMAGES="$IMAGES" GRENOS_SANS_EFI=1 GRENOS_SANS_NVRAM=1 \
-        GRENOS_CLE="$OUT/cle-factice" python3 -B "$MOTEUR" "$1"
+        GRENOS_CLE="$OUT/cle-factice" "$MOTEUR" "$1"
 }
 EMPREINTE=$(lancer_moteur lister | python3 -c '
 import json, sys

@@ -32,7 +32,8 @@ docker run --rm -v "$PWD:/work" -w /work \
       # grenos-ui (Tauri), grenos-coins (x11rb, le démon qui arrondit les
       # fenêtres d openbox), linux/natif (gtk-rs : barre, bureau, son),
       # linux/adaptateur-xbox (le pilote de la clé sans fil Xbox, GPL).
-      for caisse in ui coins natif adaptateur-xbox; do
+      # linux/outils (9 décembre) : ce qui était en Python, sans fenêtre.
+      for caisse in ui coins natif adaptateur-xbox outils; do
         cd /work/linux/$caisse
         [ "$ESSAIS" = 1 ] && cargo test --release --locked
         cargo build --release --locked
@@ -49,6 +50,14 @@ for prog in grenos-shell-natif grenos-bureau-natif grenos-son-natif grenos-press
     sudo install -m 0755 "linux/natif/target/release/$prog" \
         "linux/config/includes.chroot/usr/lib/grenos/$prog"
 done
+# Les programmes de linux/outils (9 décembre), aux chemins des scripts Python
+# qu'ils remplacent : la liste est dans linux/outils/destinations.
+grep -v '^#' linux/outils/destinations | while read -r nom chemin; do
+    [ -n "$nom" ] || continue
+    sudo install -D -m 0755 "linux/outils/target/release/$nom" \
+        "linux/config/includes.chroot/$chemin"
+    sha256sum "linux/config/includes.chroot/$chemin"
+done
 # Le pilote de l'adaptateur sans fil Xbox (25 novembre) : lancé par udev.
 sudo install -m 0755 linux/adaptateur-xbox/target/release/grenos-adaptateur-xbox \
     linux/config/includes.chroot/usr/lib/grenos/grenos-adaptateur-xbox
@@ -61,5 +70,5 @@ sha256sum linux/config/includes.chroot/usr/bin/grenos-ui \
     linux/config/includes.chroot/usr/lib/grenos/grenos-*-natif \
     linux/config/includes.chroot/usr/lib/grenos/grenos-adaptateur-xbox
 # La place compte : l'image en demande beaucoup plus loin.
-sudo rm -rf linux/ui/target linux/coins/target linux/natif/target linux/adaptateur-xbox/target
+sudo rm -rf linux/ui/target linux/coins/target linux/natif/target linux/adaptateur-xbox/target linux/outils/target
 docker image rm "$RUST" >/dev/null 2>&1 || true

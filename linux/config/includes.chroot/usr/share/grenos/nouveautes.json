@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-09-installer-a-cote-de-windows",
+      "date": "2026-12-09",
+      "genre": "nouveaute",
+      "titre": "Installer grenOS à côté de Windows, sur le même disque",
+      "texte": "Sur un PC dont le seul disque est rempli par Windows, l'installateur propose maintenant « Réduire » sur la partition de Windows : tu choisis ce que Windows garde, grenOS prend la place rendue, et au démarrage tu choisis l'un ou l'autre. Les fichiers de Windows ne bougent pas ; il garde toujours 10 Gio de marge au-delà de ce qu'il occupe. Si Windows n'a pas été vraiment éteint (démarrage rapide), l'installateur le dit et explique quoi faire. Au premier démarrage de Windows après, il vérifie son disque une fois : c'est normal."
+    },
+    {
       "id": "2026-12-09-trousseau-connexion",
       "date": "2026-12-09",
       "genre": "correctif",

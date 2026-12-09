@@ -13,6 +13,7 @@ on:
     paths:
       - "linux/natif/**"
       - "linux/adaptateur-xbox/**"
+      - "linux/outils/**"
       - "linux/ui/**"
       - "linux/config/includes.chroot/usr/lib/grenos/grenosui.py"
       - ".github/workflows/natif.yml"
@@ -51,6 +52,19 @@ jobs:
               cargo build --release --locked
               ls -l target/release/grenos-adaptateur-xbox
             '
+
+  # Les programmes sans fenêtre (9 décembre) : tout ce qui était en Python.
+  # Le moteur de l'installation y est essayé sur des machines factices
+  # (aucun refus n'écrit, réduire Windows) — plus de 50 cas.
+  outils:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler et tester linux/outils (le Rust de la construction)
+        run: sh scripts/construire-outils.sh
+      - name: L ecran et le moteur font le meme calcul, 20000 tirages
+        run: GRENOS_MOTEUR=linux/outils/target/release/grenos-installation python3 linux/tools/essai-installation-ecran.py
 
   # grenos-ui (Tauri) : la même raison, depuis le 18 novembre. Ses pages
   # utilisent GIO et GTK sous Linux seulement (l'explorateur, le sélecteur

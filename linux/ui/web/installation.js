@@ -26,11 +26,20 @@
 
   // Ce que donnent les clics faits jusqu'ici, et le plan qui en sort.
   // `point` : un Mio dans l'espace où créer grenOS ; `taille` 0 : tout l'espace.
+  // `reduire` (9 décembre) : { dev, taille } — Windows garde `taille` Mio, et
+  // la place libérée derrière lui devient un espace libre comme un autre.
   function calculer(disque, choix, regles) {
     const effacer = !!choix.effacer && disque.etat !== "occupe";
     const modifiable = disque.etat === "gpt" || disque.etat === "vide";
     const partent = effacer ? disque.partitions : modifiable ? disque.partitions.filter((p) => choix.supprimer.includes(p.dev)) : [];
-    const restent = disque.partitions.filter((p) => !partent.includes(p));
+    const r = !effacer && modifiable && choix.reduire ? choix.reduire : null;
+    const aReduire = r ? disque.partitions.find((p) => p.dev === r.dev && !partent.includes(p)
+      && p.reductible_mio != null && p.reductible_mio < p.taille_mio) : null;
+    const reduction = aReduire
+      ? { partition: aReduire, garde: Math.max(aReduire.reductible_mio, Math.min(Math.round(r.taille), aReduire.taille_mio - 1)) }
+      : null;
+    const restent = disque.partitions.filter((p) => !partent.includes(p))
+      .map((p) => (p === aReduire ? { ...p, fin_mio: p.debut_mio + reduction.garde, taille_mio: reduction.garde } : p));
     const efi = effacer ? null : restent.find((p) => p.efi_utilisable) || null;
     const efiNeuve = efi ? 0 : regles.efi_mio;
     let bruts = [];
@@ -55,8 +64,22 @@
       supprimer: effacer ? [] : partent.map((p) => p.dev),
       zone_mio: effacer ? null : creation.zone.debut_mio,
       taille_mio: creation.taille === creation.zone.maximum ? 0 : creation.taille,
+      reduire: reduction ? { dev: reduction.partition.dev, taille_mio: reduction.garde } : null,
     };
-    return { effacer, partent, restent, zones, creation, plan };
+    return { effacer, partent, restent, zones, creation, plan, reduction };
+  }
+
+  // Ce que « Réduire » propose d'office : la moitié de la place libre dans
+  // Windows pour grenOS (comme Calamares), jamais moins que ce qu'il demande.
+  // null : pas assez de place, même en réduisant au plus.
+  function proposerReduction(disque, p, regles) {
+    if (p.reductible_mio == null || p.reductible_mio >= p.taille_mio) return null;
+    const efiLa = disque.partitions.some((q) => q !== p && q.efi_utilisable);
+    const besoin = regles.minimum_mio + (efiLa ? 0 : regles.efi_mio);
+    const prenable = p.taille_mio - p.reductible_mio;
+    if (prenable < besoin) return null;
+    const pourGrenos = Math.min(prenable, Math.max(besoin, Math.round(prenable / 2 / 1024) * 1024));
+    return { garde: p.taille_mio - pourGrenos, minimum: p.reductible_mio, maximum: p.taille_mio - besoin };
   }
 
   // Le disque montré d'abord : un disque vide, sinon un disque sans Windows
@@ -71,7 +94,7 @@
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { trous, calculer, parDefaut };
+    module.exports = { trous, calculer, parDefaut, proposerReduction };
     return;
   }
 
@@ -122,7 +145,7 @@
   const clavierChoisi = () => D.infos.claviers[D.clavier] || D.infos.claviers[0];
 
   function choixDe(disque) {
-    if (!D.choix.has(disque.dev)) D.choix.set(disque.dev, { effacer: false, supprimer: [], point: null, taille: 0 });
+    if (!D.choix.has(disque.dev)) D.choix.set(disque.dev, { effacer: false, supprimer: [], point: null, taille: 0, reduire: null });
     return D.choix.get(disque.dev);
   }
 
@@ -239,19 +262,70 @@
     return morceaux.sort((a, b) => a.debut - b.debut).map((m) => m.n);
   }
 
+  function reduire(disque, p) {
+    const offre = proposerReduction(disque, p, D.regles);
+    if (!offre) return;
+    changer(disque, (x) => {
+      x.supprimer = x.supprimer.filter((d) => d !== p.dev);
+      x.reduire = { dev: p.dev, taille: offre.garde };
+      x.effacer = false;
+      x.point = p.debut_mio + offre.garde;
+      x.taille = 0;
+    });
+  }
+
+  // Windows réduit : il garde ses fichiers ; on choisit ce qu'il garde.
+  function ligneReduite(disque, p, c) {
+    const offre = proposerReduction(disque, p, D.regles);
+    const bas = Math.ceil(offre.minimum / 1024);
+    const haut = Math.max(bas, Math.floor(offre.maximum / 1024));
+    const valeur = Math.min(haut, Math.max(bas, Math.round(c.reduction.garde / 1024)));
+    const glissiere = el("input.in-glissiere", { type: "range", min: bas, max: haut, step: 1, value: valeur, "aria-label": "Ce que Windows garde, en Gio", disabled: haut === bas });
+    const total = el("span.in-taille", gio(c.reduction.garde));
+    const detail = el("small", `garde ses fichiers · ${gio(p.taille_mio - c.reduction.garde)} rendus pour grenOS`);
+    // En glissant, seuls les nombres bougent ; au lâcher, la page se refait.
+    glissiere.addEventListener("input", () => {
+      const n = Number(glissiere.value) * 1024;
+      total.textContent = gio(n);
+      detail.textContent = `garde ses fichiers · ${gio(p.taille_mio - n)} rendus pour grenOS`;
+    });
+    glissiere.addEventListener("change", () => changer(disque, (x) => {
+      const n = Math.max(bas, Math.min(haut, Number(glissiere.value))) * 1024;
+      x.reduire = { dev: p.dev, taille: n };
+      x.point = p.debut_mio + n;
+      x.taille = 0;
+    }));
+    return el("div.in-creation.in-reduite", { "data-ligne": p.dev },
+      el("div.in-ligne",
+        el("i.in-point", { "data-genre": p.genre }),
+        el("div.in-nom", el("b", `${p.nom} (sera réduite)`), detail),
+        total,
+        el("div.in-geste", el("button.bouton.petit", { onclick: () => changer(disque, (x) => { x.reduire = null; x.point = null; x.taille = 0; }) }, "Ne plus réduire"))),
+      el("div.in-reglage", el("span", "Windows garde"), glissiere, el("span", "Gio")));
+  }
+
   function lignePartition(disque, p, c) {
     const part = c.partent.includes(p);
-    let geste = null;
+    if (!part && c.reduction && c.reduction.partition === p) return ligneReduite(disque, p, c);
+    const gestes = [];
+    let note = part ? "sera supprimée" : p.dev.replace("/dev/", "");
     if (part && !c.effacer) {
-      geste = el("button.bouton.petit", { onclick: () => changer(disque, (x) => { x.supprimer = x.supprimer.filter((d) => d !== p.dev); }) }, "Garder");
+      gestes.push(el("button.bouton.petit", { onclick: () => changer(disque, (x) => { x.supprimer = x.supprimer.filter((d) => d !== p.dev); }) }, "Garder"));
     } else if (!part && (disque.etat === "gpt" || disque.etat === "vide")) {
-      geste = el("button.bouton.petit.danger", { onclick: () => changer(disque, (x) => { x.supprimer = [...x.supprimer, p.dev]; }) }, "Supprimer");
+      if (p.genre === "windows" && !c.effacer) {
+        if (proposerReduction(disque, p, D.regles)) {
+          gestes.push(el("button.bouton.petit.principal", { onclick: () => reduire(disque, p) }, "Réduire"));
+        } else if (p.reduction_raison) {
+          note = p.reduction_raison;
+        }
+      }
+      gestes.push(el("button.bouton.petit.danger", { onclick: () => changer(disque, (x) => { x.supprimer = [...x.supprimer, p.dev]; }) }, "Supprimer"));
     }
     return el("div.in-ligne", { "data-part": part, "data-ligne": p.dev },
       el("i.in-point", { "data-genre": p.genre }),
-      el("div.in-nom", el("b", p.nom), el("small", part ? "sera supprimée" : p.dev.replace("/dev/", ""))),
+      el("div.in-nom", el("b", p.nom), el("small", note)),
       el("span.in-taille", gio(p.taille_mio)),
-      el("div.in-geste", [geste]));
+      el("div.in-geste", gestes));
   }
 
   function ligneLibre(disque, z) {
@@ -309,7 +383,7 @@
         el("i.in-point", { "data-genre": "nouveau" }),
         el("div.in-nom", el("b", "grenOS (sera créée)"), detail),
         total,
-        el("div.in-geste", el("button.bouton.petit", { onclick: () => changer(disque, (x) => { x.point = null; x.taille = 0; x.effacer = false; }) }, "Annuler"))),
+        el("div.in-geste", el("button.bouton.petit", { onclick: () => changer(disque, (x) => { x.point = null; x.taille = 0; x.effacer = false; x.reduire = null; }) }, "Annuler"))),
       el("div.in-reglage",
         el("span", "Taille"), glissiere, champ, el("span", "Gio"),
         el("button.bouton.petit.discret", { onclick: () => regler(haut, null) }, "Tout l'espace")));
@@ -345,7 +419,7 @@
       } else {
         const assez = disque.taille_mio - 2 - D.regles.efi_mio >= D.regles.minimum_mio;
         const mot = disque.etat === "vide" ? "Utiliser tout le disque" : "Effacer tout le disque";
-        tout = el("button.bouton.petit", { disabled: !assez, onclick: () => changer(disque, (x) => { x.effacer = true; x.point = 1; x.taille = 0; }) }, mot);
+        tout = el("button.bouton.petit", { disabled: !assez, onclick: () => changer(disque, (x) => { x.effacer = true; x.point = 1; x.taille = 0; x.reduire = null; }) }, mot);
         if (disque.etat !== "vide") tout.classList.add("danger");
       }
     }
@@ -370,14 +444,21 @@
     }
     if (!c.creation) {
       if (c.zones.some((z) => z.possible)) return "Clique « Créer pour grenOS » sur l'espace libre.";
-      // Jamais « supprime » devant Windows : ce moteur ne sait pas réduire
-      // une partition, et une personne qui veut le garder l'effacerait.
-      if (aGarder(disque)) return "Pour garder ce qui est sur ce disque, choisis-en un autre : grenOS ne sait pas encore réduire une partition.";
+      // Jamais « supprime » devant Windows : une personne qui veut le garder
+      // l'effacerait. Le 9 décembre, grenOS sait le réduire.
+      if (aGarder(disque)) {
+        if (c.restent.some((p) => p.genre === "windows" && proposerReduction(disque, p, D.regles))) {
+          return "Pour garder Windows, clique « Réduire » sur sa partition : grenOS prendra la place rendue.";
+        }
+        const raison = c.restent.map((p) => p.reduction_raison).find(Boolean);
+        return raison || "Pour garder ce qui est sur ce disque, choisis-en un autre.";
+      }
       return disque.etat === "gpt" ? "Pas assez de place : supprime une partition, ou efface tout le disque." : "Efface tout le disque pour y installer grenOS.";
     }
     const n = c.partent.length;
     const perdu = n ? ` · ${n} partition${n > 1 ? "s" : ""} à supprimer` : "";
-    return `grenOS : ${gio(c.creation.taille)}${perdu}. Rien n'est encore écrit.`;
+    const reduit = c.reduction ? ` · Windows garde ${gio(c.reduction.garde)}` : "";
+    return `grenOS : ${gio(c.creation.taille)}${reduit}${perdu}. Rien n'est encore écrit.`;
   }
 
   function pageDisque() {
@@ -470,7 +551,7 @@
     if (!c || !c.plan) {
       return { corps: message("Le disque est à rechoisir", "Reviens à la page Disque."), suite: { texte: "Installer grenOS", possible: false } };
     }
-    const perte = c.partent.length > 0 || (c.effacer && disque.etat !== "vide");
+    const perte = c.partent.length > 0 || (c.effacer && disque.etat !== "vide") || !!c.reduction;
     const bloc = (sorte, titre, elements) =>
       el("div.carte.in-bloc", { "data-sorte": sorte }, el("h3", titre), el("ul", {}, elements.map((t) => el("li", t))));
 
@@ -478,8 +559,9 @@
     if (c.effacer && !part.length && disque.etat !== "vide") part = ["Tout ce que contient ce disque"];
     const cree = [`grenOS — ${gio(c.creation.taille)}`];
     if (c.creation.efi_neuve) cree.push(`Démarrage (EFI) — ${gio(c.creation.efi_neuve)}`);
+    const reduite = c.reduction && c.reduction.partition;
     const reste = [
-      ...c.restent.map((p) => `${p.nom} — ${gio(p.taille_mio)}`),
+      ...c.restent.filter((p) => !reduite || p.dev !== reduite.dev).map((p) => `${p.nom} — ${gio(p.taille_mio)}`),
       ...D.disques.filter((d) => d !== disque).map((d) => `${d.modele}, en entier`),
       "La clé de grenOS",
     ];
@@ -492,6 +574,12 @@
 
     const blocs = [];
     if (part.length) blocs.push(bloc("part", "Supprimé pour de bon", part));
+    if (reduite) {
+      blocs.push(bloc("reduit", "Réduit, ses fichiers restent", [
+        `${reduite.nom} — ${gio(reduite.taille_mio)} → ${gio(c.reduction.garde)}`,
+        "Au prochain démarrage de Windows, il vérifie son disque une fois : c'est normal.",
+      ]));
+    }
     blocs.push(bloc("cree", "Créé", cree), bloc("reste", "Pas touché", reste), bloc("toi", "Toi", toi));
 
     let accord = null;
@@ -500,7 +588,10 @@
         type: "checkbox", checked: D.compris,
         onchange: (e) => { D.compris = e.target.checked; N.suite.disabled = !D.compris; },
       });
-      accord = el("label.in-accord", caseAccord, el("span", "J'ai compris : ce qui est supprimé est perdu pour de bon."));
+      const phrase = c.partent.length > 0 || c.effacer
+        ? "J'ai compris : ce qui est supprimé est perdu pour de bon."
+        : "J'ai compris : Windows va être réduit. Ses fichiers restent, mais une copie des plus importants est toujours plus sûre.";
+      accord = el("label.in-accord", caseAccord, el("span", phrase));
     }
     return {
       corps: el("div.in-confirme",

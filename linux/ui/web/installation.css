@@ -73,13 +73,15 @@ button.in-segment:hover { background: color-mix(in srgb, var(--genre) 36%, trans
 .in-nom b { display: block; font-size: 14px; overflow-wrap: anywhere; }
 .in-nom small { display: block; color: var(--texte-2); font-size: 12px; }
 .in-taille { flex: none; min-width: 74px; text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
-.in-geste { flex: none; min-width: 148px; display: flex; justify-content: flex-end; }
+.in-geste { flex: none; min-width: 148px; display: flex; justify-content: flex-end; gap: 6px; }
 .in-ligne[data-part] { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
 .in-ligne[data-part] .in-nom b, .in-ligne[data-part] .in-taille { text-decoration: line-through; color: var(--texte-2); }
 .in-ligne[data-part] .in-nom small { color: var(--danger); }
 
 .in-creation { flex: none; border-radius: var(--rayon-petit); border: 1px solid var(--reussi); background: color-mix(in srgb, var(--reussi) 9%, transparent); }
 .in-creation .in-ligne { border: none; background: transparent; }
+/* Windows réduit (9 décembre) : il reste, plus petit — ni vert (créé) ni rouge. */
+.in-creation.in-reduite { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .in-reglage { display: flex; align-items: center; gap: 10px; padding: 0 12px 11px 36px; color: var(--texte-2); font-size: 13.5px; }
 .in-glissiere { flex: 1; min-width: 70px; }
 .champ.in-nombre { width: 86px; flex: none; padding: 7px 8px; text-align: right; }
@@ -100,6 +102,7 @@ button.in-segment:hover { background: color-mix(in srgb, var(--genre) 36%, trans
 .in-bloc[data-sorte="part"] { border-color: var(--danger); }
 .in-bloc[data-sorte="part"] h3 { color: var(--danger); }
 .in-bloc[data-sorte="cree"] h3 { color: var(--reussi); }
+.in-bloc[data-sorte="reduit"] h3 { color: var(--accent); }
 .in-accord { flex: none; display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 12px 14px; border-radius: var(--rayon-petit); border: 1px solid var(--bord-fort); }
 
 /* ---- en cours, fini, arrêté */
