@@ -44,19 +44,16 @@ sudo install -m 0755 linux/ui/target/release/grenos-ui \
     linux/config/includes.chroot/usr/bin/grenos-ui
 sudo install -m 0755 linux/coins/target/release/grenos-coins \
     linux/config/includes.chroot/usr/bin/grenos-coins
-# Dans /usr/lib/grenos, pas sur le PATH : le point d'entrée reste le programme
-# Python, qui passe la main (natif.py).
-for prog in grenos-shell-natif grenos-bureau-natif grenos-son-natif grenos-presse-natif; do
-    sudo install -m 0755 "linux/natif/target/release/$prog" \
-        "linux/config/includes.chroot/usr/lib/grenos/$prog"
-done
-# Les programmes de linux/outils (9 décembre), aux chemins des scripts Python
-# qu'ils remplacent : la liste est dans linux/outils/destinations.
-grep -v '^#' linux/outils/destinations | while read -r nom chemin; do
-    [ -n "$nom" ] || continue
-    sudo install -D -m 0755 "linux/outils/target/release/$nom" \
-        "linux/config/includes.chroot/$chemin"
-    sha256sum "linux/config/includes.chroot/$chemin"
+# Les programmes de linux/natif et de linux/outils (9 décembre : plus aucun
+# Python), aux chemins des scripts qu'ils remplacent : chaque caisse a sa
+# liste, `destinations`.
+for caisse in natif outils; do
+    grep -v '^#' "linux/$caisse/destinations" | while read -r nom chemin; do
+        [ -n "$nom" ] || continue
+        sudo install -D -m 0755 "linux/$caisse/target/release/$nom" \
+            "linux/config/includes.chroot/$chemin"
+        sha256sum "linux/config/includes.chroot/$chemin"
+    done
 done
 # Le pilote de l'adaptateur sans fil Xbox (25 novembre) : lancé par udev.
 sudo install -m 0755 linux/adaptateur-xbox/target/release/grenos-adaptateur-xbox \

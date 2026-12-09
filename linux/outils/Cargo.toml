@@ -41,6 +41,14 @@ path = "src/bin/steam-manettes.rs"
 name = "grenos-sober-manettes"
 path = "src/bin/sober-manettes.rs"
 
+[[bin]]
+name = "grenos-alt-codes"
+path = "src/bin/alt-codes.rs"
+
+[[bin]]
+name = "grenos-navigateur"
+path = "src/bin/navigateur.rs"
+
 [lib]
 name = "outils"
 path = "src/lib.rs"
@@ -53,7 +61,7 @@ sha2 = "0.10"
 libc = "0.2"
 # X11 en pur Rust, comme grenos-coins et linux/natif ; « res » : X-Resource,
 # le vrai pid du client d'une fenêtre.
-x11rb = { version = "0.13", features = ["res"] }
+x11rb = { version = "0.13", features = ["res", "xtest"] }
 
 [profile.release]
 opt-level = "s"

@@ -16,9 +16,7 @@ use std::process::Command;
 /// Le dossier de Steam Flatpak.
 pub const STEAM: &str = ".var/app/com.valvesoftware.Steam/.local/share/Steam";
 
-pub fn maison() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
-}
+pub use crate::commun::maison;
 
 pub fn dire(qui: &str, texte: &str) {
     eprintln!("grenos: {qui} : {texte}");

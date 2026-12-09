@@ -8,6 +8,11 @@ use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
+/// Le dossier de la personne ($HOME).
+pub fn maison() -> std::path::PathBuf {
+    std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from("/"))
+}
+
 /// Le contenu d'un fichier, ou "" s'il est illisible (comme `lire` en Python).
 pub fn lire(chemin: impl AsRef<Path>) -> String {
     fs::read(chemin).map(|o| String::from_utf8_lossy(&o).into_owned()).unwrap_or_default()

@@ -3,7 +3,10 @@
 //! travail est ici, dans un module par programme, pour que `cargo test` les
 //! essaie sans rien lancer de vrai.
 
+pub mod alt_codes;
 pub mod commun;
+pub mod epic;
 pub mod installation;
+pub mod navigateur;
 pub mod sober;
 pub mod steam;
