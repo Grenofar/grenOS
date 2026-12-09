@@ -203,6 +203,13 @@ jobs:
       # jamais sur un portable, et toujours 0 (LightDM).
       - name: Verr Num allume tout seul, 7 cas
         run: sh linux/tools/essai-verr-num.sh
+      # 9 decembre : un seul trousseau, celui qu ouvre la connexion. Les
+      # secrets d un ancien trousseau passent dans « login », verifies, dans
+      # un trousseau FACTICE (son propre bus, son propre dossier).
+      - name: Le trousseau passe dans celui de la connexion
+        run: |
+          command -v gnome-keyring-daemon >/dev/null || sudo apt-get install -y -qq gnome-keyring dbus-daemon
+          sh linux/tools/essai-trousseau.sh
       # 28 novembre : GrenShell, le petit langage du terminal en francais et
       # en anglais (supprimer seulement ici, Tab), et Alt + le pave numerique.
       - name: GrenShell et les codes Alt, 86 cas
