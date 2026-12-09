@@ -341,6 +341,20 @@ else
   echo "::error::La touche Windows n a pas ouvert le menu."
   exit 1
 fi
+# Et un second appui le REFERME (9 decembre, Grenofar : « meta peut ouvrir
+# rechercher mais il peut aussi le fermer »). Avant, il le rouvrait. Pas
+# encore exige : on ne rend une etape obligatoire qu'apres l'avoir vue verte.
+FERME_AVANT=$(grep -ac 'menu ferme' "$RUNNER_TEMP/serial.log" 2>/dev/null | head -1)
+FERME_AVANT=${FERME_AVANT:-0}
+python3 scripts/ci-screen.py send "$RUNNER_TEMP/monitor.sock" "sendkey meta_l" || true
+sleep 4
+FERME_APRES=$(grep -ac 'menu ferme' "$RUNNER_TEMP/serial.log" 2>/dev/null | head -1)
+FERME_APRES=${FERME_APRES:-0}
+if [ "$FERME_APRES" -gt "$FERME_AVANT" ]; then
+  echo "windows: un second appui a referme le menu"
+else
+  echo "::warning::Le second appui sur la touche Windows n a pas referme le menu."
+fi
 python3 scripts/ci-screen.py send "$RUNNER_TEMP/monitor.sock" "sendkey esc" || true
 sleep 3
 python3 scripts/ci-screen.py send "$RUNNER_TEMP/monitor.sock" "sendkey ctrl-shift-esc" || true

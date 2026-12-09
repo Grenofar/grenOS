@@ -1,5 +1,5 @@
 #!/bin/sh
-# Ouvre le menu des applications.
+# Ouvre le menu des applications, ou le referme s'il est déjà ouvert.
 #
 # Le menu appartient à la barre, qui tourne déjà : plutôt que d'en ouvrir un
 # second, on prévient celle-ci. C'est ce que fait le clic droit sur le fond

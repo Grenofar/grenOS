@@ -2,6 +2,27 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-09-trousseau-connexion",
+      "date": "2026-12-09",
+      "genre": "correctif",
+      "titre": "Le trousseau s'ouvre à la connexion : les navigateurs gardent tes comptes",
+      "texte": "Le mot de passe tapé à l'écran de connexion ouvre maintenant aussi le trousseau, là où les navigateurs gardent la clé de leurs cookies. Avant, il restait fermé : une fenêtre le redemandait au démarrage, et si elle n'aboutissait pas, Opera ou Brave perdait la clé et te déconnectait de tous tes comptes. Si tu avais un ancien trousseau à son propre mot de passe, grenOS te le demande une dernière fois, puis range ses secrets dans celui de la connexion : plus de fenêtre au démarrage."
+    },
+    {
+      "id": "2026-12-09-touche-windows-referme",
+      "date": "2026-12-09",
+      "genre": "nouveaute",
+      "titre": "La touche Windows referme aussi le menu",
+      "texte": "Un appui sur la touche Windows ouvre le menu et sa recherche ; un second appui le referme, comme sous Windows."
+    },
+    {
+      "id": "2026-12-09-alt-f4-bureau",
+      "date": "2026-12-09",
+      "genre": "nouveaute",
+      "titre": "Alt+F4 sur le bureau propose d'éteindre",
+      "texte": "Sur le bureau, sans fenêtre au premier plan, Alt+F4 ouvre « Éteindre ? » avec Éteindre déjà choisi : Entrée éteint le PC, Échap annule. Sur une fenêtre, Alt+F4 la ferme, comme avant."
+    },
+    {
       "id": "2026-12-05-maj-deux-modes",
       "date": "2026-12-05",
       "genre": "correctif",

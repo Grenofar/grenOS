@@ -50,7 +50,7 @@ Tous sont écrits en **Python 3 avec GTK 3**, dans `linux/config/includes.chroot
 | `grenos-arret` | Fermer la session, redémarrer, éteindre. |
 | `grenos-theme` | Bascule jour/nuit (Meta+T), et prévient la barre par `SIGUSR1`. |
 | `grenos-fond` | Pose le fond d'écran (utile hors session et pour l'écran de connexion). |
-| `grenos-menu` | Ouvre le menu : envoie `SIGUSR2` à la barre. |
+| `grenos-menu` | Ouvre le menu, ou le referme s'il est ouvert : envoie `SIGUSR2` à la barre. |
 | `grenos-dire` | Dépose un billet que `grenos-preuve` relaie sur le port série. |
 | `grenos-preuve` | Service root : relaie les billets, et annonce l'ouverture de session. |
 

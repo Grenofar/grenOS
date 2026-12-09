@@ -687,6 +687,14 @@ dunst
 libnotify-bin
 ## D10 les clés SSH et GPG, en fenêtre.
 seahorse
+## LE TROUSSEAU S'OUVRE À LA CONNEXION (9 décembre). Sans ce module, le mot
+## de passe tapé à l'écran de connexion n'arrivait pas à gnome-keyring : le
+## trousseau restait fermé, et la première application qui en avait besoin
+## (Opera, Brave, Claude…) le redemandait dans une fenêtre. Si elle n'aboutit
+## pas, le navigateur ne retrouve plus la clé de ses cookies et les jette :
+## Grenofar a perdu ses comptes Google le 8 décembre. /etc/pam.d/lightdm
+## l'appelait déjà, en « -auth » : absent, il était sauté sans un mot.
+libpam-gnome-keyring
 ## F6 plusieurs écrans : disposer, aligner, choisir le principal.
 arandr
 ## B5 le chiffrement du disque : l'installateur l'offrait, mais SANS ce

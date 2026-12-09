@@ -119,7 +119,7 @@
           e["lance-fin"] && e["lance-fin"]({ identifiant: a.identifiant, bien: true, texte: "Installé." }); })();
         return null;
       }
-      case "arret_vue": return { adresse: "grenofar@grenos", gestes: [
+      case "arret_vue": return { adresse: "grenofar@grenos", entree_eteint: location.search.includes("eteindre"), gestes: [
         { cle: "maj", titre: "Mettre à jour et redémarrer", note: "Poser 12 mises à jour avant d'ouvrir le bureau, puis redémarrer.", genre: "accent", icone: "maj" },
         { cle: "session", titre: "Fermer la session", note: "Revenir à l'écran de connexion.", genre: "", icone: "compte" },
         { cle: "veille", titre: "Mettre en veille", note: "Une touche ou un clic la réveille, sur l'écran de connexion.", genre: "", icone: "nuit" },
