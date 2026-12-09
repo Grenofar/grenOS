@@ -294,6 +294,9 @@ pub fn rectangles_arrondis(largeur: i32, hauteur: i32, rayon: i32) -> Vec<(i32, 
 /// gardait ses quatre coins NOIRS (capture de Grenofar, 19 novembre). On
 /// découpe donc aussi à la main, juste après l'avoir montrée.
 pub fn decouper_maintenant(fenetre: &gtk::Window) {
+    if transparente(fenetre) {
+        return; // le fond arrondi se dessine en transparence (voir arrondir)
+    }
     let Some(cadre) = fenetre.window() else { return };
     let (l, h) = fenetre.size();
     if l <= 0 || h <= 0 {
@@ -306,7 +309,46 @@ pub fn decouper_maintenant(fenetre: &gtk::Window) {
     cadre.shape_combine_region(Some(&region), 0, 0);
 }
 
+/// La fenêtre dessine-t-elle ses coins en transparence ?
+fn transparente(fenetre: &gtk::Window) -> bool {
+    fenetre.style_context().has_class("coins-transparents")
+}
+
+/// LES COINS ADOUCIS (9 décembre). Grenofar : « problème avec les
+/// border-radius des aperçus de nom d'app + du dock ». La découpe X ci-dessous
+/// est à 1 bit : l'arrondi est en escalier, et le liseré d'1 px que la feuille
+/// dessine au même rayon tombe à moitié hors de la forme dans les angles. Quand
+/// un compositeur tourne (picom, dans chaque session grenOS), la fenêtre prend
+/// un fond TRANSPARENT et la feuille y dessine son fond et son liseré arrondis,
+/// adoucis comme partout ailleurs. Sans compositeur, la découpe reste.
+/// À appeler avant que la fenêtre soit affichée (le visuel se choisit avant).
+fn passer_en_transparence(fenetre: &gtk::Window) -> bool {
+    if fenetre.is_realized() {
+        return false;
+    }
+    let Some(ecran) = WidgetExt::screen(fenetre) else { return false };
+    let Some(visuel) = ecran.rgba_visual().filter(|_| ecran.is_composited()) else { return false };
+    fenetre.set_visual(Some(&visuel));
+    fenetre.set_app_paintable(true);
+    fenetre.style_context().add_class("coins-transparents");
+    fenetre.connect_draw(|f, cr| {
+        let (l, h) = (f.allocated_width() as f64, f.allocated_height() as f64);
+        cr.set_operator(gtk::cairo::Operator::Source);
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.0);
+        let _ = cr.paint();
+        cr.set_operator(gtk::cairo::Operator::Over);
+        let style = f.style_context();
+        gtk::render_background(&style, cr, 0.0, 0.0, l, h);
+        gtk::render_frame(&style, cr, 0.0, 0.0, l, h);
+        glib::Propagation::Proceed
+    });
+    true
+}
+
 pub fn arrondir(fenetre: &gtk::Window) {
+    if passer_en_transparence(fenetre) {
+        return;
+    }
     let derniere = Rc::new(Cell::new((0, 0)));
     let decouper = {
         let derniere = derniere.clone();

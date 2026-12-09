@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-09-infobulles-et-coins",
+      "date": "2026-12-09",
+      "genre": "correctif",
+      "titre": "Les bulles se lisent en thème clair, et les coins du dock sont nets",
+      "texte": "En thème clair, le nom d'une application qui s'affiche au survol du dock était écrit en blanc sur fond blanc : il est maintenant de la couleur du texte, comme le reste. Les coins arrondis de ces bulles, du dock, du menu et des aperçus de fenêtres étaient en escalier et coupaient leur liseré : ils sont désormais lissés."
+    },
+    {
       "id": "2026-12-09-trousseau-connexion",
       "date": "2026-12-09",
       "genre": "correctif",
