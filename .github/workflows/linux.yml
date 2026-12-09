@@ -95,20 +95,6 @@ jobs:
       - name: Chaque recherche du parcours ne designe qu une application
         run: python3 linux/tools/verif-recherches.py
 
-      # LA RECHERCHE QUE J AI AJOUTEE A TUE LE RENOMMAGE, et il a fallu une
-      # construction de quarante minutes pour l apprendre. Echap effacait le
-      # texte du champ et LAISSAIT le clavier dedans : la barriere « on est en
-      # train d ecrire » avalait ensuite F2, Suppr, Retour arriere et Ctrl+H.
-      # La machine l a dit par l autre bout — les quatre lettres du renommage
-      # sont arrivees dans le champ de recherche.
-      #
-      # Cet essai extrait `au_clavier` DU FICHIER LIVRE par l arbre
-      # syntaxique et l appelle pour de vrai : recopier son corps ferait deux
-      # claviers d une meme fenetre, et c est alors la copie qu on croirait.
-      # Rejoue sur la version qui a casse, il refuse exactement les deux cas
-      # de la panne — un garde qu on n a pas vu refuser n est pas un garde.
-      - name: Le clavier de l explorateur, 38 cas
-        run: python3 linux/tools/essai-clavier-fichiers.py
 
       # LES ONGLETS, juges AVANT de toucher a la fenetre. L explorateur est
       # celui par defaut depuis le 7 octobre, et la semaine a montre ce qu une

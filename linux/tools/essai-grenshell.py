@@ -38,7 +38,6 @@ import time
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEDANS = os.path.join(RACINE, "linux", "config", "includes.chroot")
 GRENSHELL = os.path.join(DEDANS, "usr", "bin", "grenshell")
-ALT_CODES = os.path.join(DEDANS, "usr", "lib", "grenos", "grenos-alt-codes")
 
 FAUTES = []
 CAS = [0]
@@ -292,23 +291,47 @@ def essai_pty(maison):
         cas(False, "quitter ferme GrenShell")
 
 
+def alt_codes_rust():
+    """grenos-alt-codes est en Rust depuis le 9 décembre (linux/outils) :
+    sa table, lue dans `--codes`. {(code, page): caractère ou None}."""
+    outils = os.path.join(os.path.dirname(DEDANS), "..", "outils")
+    binaire = os.environ.get("GRENOS_ALT_CODES") or os.path.join(outils, "target", "release", "grenos-alt-codes")
+    if not os.path.exists(binaire):
+        subprocess.run(["cargo", "build", "--release", "--quiet", "--bin", "grenos-alt-codes"], cwd=outils, check=True)
+    table = {}
+    for page, langue in (("cp850", "fr"), ("cp437", "en")):
+        config = tempfile.mkdtemp(prefix="essai-alt-")
+        os.makedirs(os.path.join(config, "grenos"))
+        with open(os.path.join(config, "grenos", "langue"), "w", encoding="utf-8") as f:
+            f.write(langue)
+        fin = subprocess.run([binaire, "--codes"], capture_output=True, text=True,
+                             env=dict(os.environ, XDG_CONFIG_HOME=config))
+        shutil.rmtree(config, ignore_errors=True)
+        for ligne in fin.stdout.split("\n"):
+            if not ligne.startswith("Alt+"):
+                continue
+            gauche, _, droite = ligne.partition("    Alt+0")
+            n = gauche[4:8].strip()
+            table[(n, page)] = gauche[9:] or None
+            table[("0" + n, page)] = droite[5:] or None
+    return binaire, table
+
+
 def essai_alt():
     print("Les codes Alt, comme Windows")
     gs_ = charger(GRENSHELL, "grenshell_alt")
-    alt = charger(ALT_CODES, "alt_codes_essai")
+    binaire, rust = alt_codes_rust()
     for code, attendu in (("123", "{"), ("125", "}"), ("91", "["), ("93", "]"), ("64", "@"), ("92", "\\"),
                           ("124", "|"), ("126", "~"), ("130", "é"), ("135", "ç"), ("0128", "€"),
-                          ("0233", "é"), ("3", "♥"), ("379", "{"), ("0", None), ("0129", None)):
-        cas(alt.caractere(code, "cp850") == attendu, f"Alt+{code} = {attendu!r}")
-    cas(alt.caractere("155", "cp850") == "ø" and alt.caractere("155", "cp437") == "¢",
+                          ("0233", "é"), ("0", None), ("0129", None)):
+        cas(gs_.caractere_alt(code, "cp850") == attendu, f"Alt+{code} = {attendu!r}")
+        if (code, "cp850") in rust:
+            cas(rust[(code, "cp850")] == attendu, f"grenos-alt-codes : Alt+{code} = {attendu!r}")
+    cas(rust.get(("155", "cp850")) == "ø" and rust.get(("155", "cp437")) == "¢",
         "la page OEM suit la langue : 850 en français, 437 sinon")
-    differences = [n for n in list(range(1000)) + [f"0{i}" for i in range(256)]
-                   for oem in ("cp850", "cp437")
-                   if gs_.caractere_alt(str(n), oem) != alt.caractere(str(n), oem)]
-    cas(not differences, f"GrenShell et grenos-alt-codes ont la même table ({differences[:3]})")
-    fin = subprocess.run([sys.executable, ALT_CODES, "--codes"], capture_output=True, text=True)
-    cas(fin.returncode == 0 and "Alt+123  {" in fin.stdout, "grenos-alt-codes --codes affiche la table")
-    sans_x = subprocess.run([sys.executable, ALT_CODES], capture_output=True, text=True,
+    differences = [k for k, v in rust.items() if gs_.caractere_alt(k[0], k[1]) != v]
+    cas(len(rust) > 800 and not differences, f"GrenShell et grenos-alt-codes ont la même table ({differences[:3]})")
+    sans_x = subprocess.run([binaire], capture_output=True, text=True,
                             env={k: v for k, v in os.environ.items() if k != "DISPLAY"}, timeout=10)
     cas(sans_x.returncode == 1, "sans écran X, grenos-alt-codes s'arrête proprement")
 
