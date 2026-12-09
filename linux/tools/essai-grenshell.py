@@ -291,11 +291,16 @@ def essai_pty(maison):
         cas(False, "quitter ferme GrenShell")
 
 
+# Rendu absolu tout de suite : les essais changent de dossier en route.
+ALT_CODES_DONNE = os.path.abspath(os.environ["GRENOS_ALT_CODES"]) if os.environ.get("GRENOS_ALT_CODES") else ""
+
+
 def alt_codes_rust():
     """grenos-alt-codes est en Rust depuis le 9 décembre (linux/outils) :
     sa table, lue dans `--codes`. {(code, page): caractère ou None}."""
     outils = os.path.join(os.path.dirname(DEDANS), "..", "outils")
-    binaire = os.environ.get("GRENOS_ALT_CODES") or os.path.join(outils, "target", "release", "grenos-alt-codes")
+    pose = os.path.join(DEDANS, "usr", "lib", "grenos", "grenos-alt-codes")
+    binaire = ALT_CODES_DONNE or (pose if os.path.exists(pose) else os.path.join(outils, "target", "release", "grenos-alt-codes"))
     if not os.path.exists(binaire):
         subprocess.run(["cargo", "build", "--release", "--quiet", "--bin", "grenos-alt-codes"], cwd=outils, check=True)
     table = {}
