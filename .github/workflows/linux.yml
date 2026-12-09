@@ -208,7 +208,12 @@ jobs:
       # un trousseau FACTICE (son propre bus, son propre dossier).
       - name: Le trousseau passe dans celui de la connexion
         run: |
-          command -v gnome-keyring-daemon >/dev/null || sudo apt-get install -y -qq gnome-keyring dbus-daemon
+          # La liste d apt de la machine d essai est vieille (404 sur mesa) :
+          # on la relit, et on n installe que le strict necessaire.
+          if ! command -v gnome-keyring-daemon >/dev/null || ! command -v dbus-run-session >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends gnome-keyring dbus-daemon
+          fi
           sh linux/tools/essai-trousseau.sh
       # 28 novembre : GrenShell, le petit langage du terminal en francais et
       # en anglais (supprimer seulement ici, Tab), et Alt + le pave numerique.
