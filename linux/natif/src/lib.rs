@@ -294,12 +294,15 @@ pub fn rectangles_arrondis(largeur: i32, hauteur: i32, rayon: i32) -> Vec<(i32, 
 /// gardait ses quatre coins NOIRS (capture de Grenofar, 19 novembre). On
 /// découpe donc aussi à la main, juste après l'avoir montrée.
 pub fn decouper_maintenant(fenetre: &gtk::Window) {
-    if transparente(fenetre) {
-        return; // le fond arrondi se dessine en transparence (voir arrondir)
-    }
     let Some(cadre) = fenetre.window() else { return };
     let (l, h) = fenetre.size();
     if l <= 0 || h <= 0 {
+        return;
+    }
+    // Le fond arrondi se dessine en transparence (voir `arrondir`) : tant
+    // qu'un compositeur tourne, AUCUNE découpe — elle remettrait l'escalier.
+    if transparente(fenetre) && compositeur(fenetre) {
+        cadre.shape_combine_region(None, 0, 0);
         return;
     }
     let region = gtk::cairo::Region::create();
@@ -307,6 +310,11 @@ pub fn decouper_maintenant(fenetre: &gtk::Window) {
         let _ = region.union_rectangle(&gtk::cairo::RectangleInt::new(x, y, w, hh));
     }
     cadre.shape_combine_region(Some(&region), 0, 0);
+}
+
+/// Un compositeur tourne-t-il, MAINTENANT, sur l'écran de cette fenêtre ?
+fn compositeur(fenetre: &gtk::Window) -> bool {
+    WidgetExt::screen(fenetre).is_some_and(|e| e.is_composited())
 }
 
 /// La fenêtre dessine-t-elle ses coins en transparence ?
@@ -322,12 +330,21 @@ fn transparente(fenetre: &gtk::Window) -> bool {
 /// un fond TRANSPARENT et la feuille y dessine son fond et son liseré arrondis,
 /// adoucis comme partout ailleurs. Sans compositeur, la découpe reste.
 /// À appeler avant que la fenêtre soit affichée (le visuel se choisit avant).
+///
+/// LA COURSE AU DÉMARRAGE (10 décembre). Grenofar : « ya une faille dans le
+/// dock, dans le border radius ». La barre et picom partent dans la même
+/// seconde ; la barre demandait « un compositeur tourne-t-il ? » avant que
+/// picom ait pris l'écran, recevait non, et gardait pour TOUTE la session une
+/// fenêtre opaque découpée en escalier (profondeur 24, vue sur son PC). Le
+/// visuel transparent se prend donc dès qu'il EXISTE, compositeur ou pas ; et
+/// c'est la découpe qui suit le compositeur, posée tant qu'il manque, retirée
+/// dès qu'il arrive (`composited-changed`, voir `arrondir`).
 fn passer_en_transparence(fenetre: &gtk::Window) -> bool {
     if fenetre.is_realized() {
         return false;
     }
     let Some(ecran) = WidgetExt::screen(fenetre) else { return false };
-    let Some(visuel) = ecran.rgba_visual().filter(|_| ecran.is_composited()) else { return false };
+    let Some(visuel) = ecran.rgba_visual() else { return false };
     fenetre.set_visual(Some(&visuel));
     fenetre.set_app_paintable(true);
     fenetre.style_context().add_class("coins-transparents");
@@ -347,6 +364,26 @@ fn passer_en_transparence(fenetre: &gtk::Window) -> bool {
 
 pub fn arrondir(fenetre: &gtk::Window) {
     if passer_en_transparence(fenetre) {
+        // Découpée seulement sans compositeur ; reprise à chaque taille, à
+        // l'affichage, et quand le compositeur arrive ou s'en va.
+        fenetre.connect_map_event(|f, _| {
+            decouper_maintenant(f);
+            glib::Propagation::Proceed
+        });
+        fenetre.connect_size_allocate(|w, _| {
+            if let Some(f) = w.downcast_ref::<gtk::Window>() {
+                decouper_maintenant(f);
+            }
+        });
+        if let Some(ecran) = WidgetExt::screen(fenetre) {
+            let faible = fenetre.downgrade();
+            ecran.connect_composited_changed(move |_| {
+                if let Some(f) = faible.upgrade() {
+                    decouper_maintenant(&f);
+                    f.queue_draw();
+                }
+            });
+        }
         return;
     }
     let derniere = Rc::new(Cell::new((0, 0)));
