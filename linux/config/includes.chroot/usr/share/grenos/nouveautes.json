@@ -9,6 +9,13 @@
       "texte": "Sur un PC dont le seul disque est rempli par Windows, l'installateur propose maintenant « Réduire » sur la partition de Windows : tu choisis ce que Windows garde, grenOS prend la place rendue, et au démarrage tu choisis l'un ou l'autre. Les fichiers de Windows ne bougent pas ; il garde toujours 10 Gio de marge au-delà de ce qu'il occupe. Si Windows n'a pas été vraiment éteint (démarrage rapide), l'installateur le dit et explique quoi faire. Au premier démarrage de Windows après, il vérifie son disque une fois : c'est normal."
     },
     {
+      "id": "2026-12-09-infobulles-et-coins",
+      "date": "2026-12-09",
+      "genre": "correctif",
+      "titre": "Les bulles se lisent en thème clair, et les coins du dock sont nets",
+      "texte": "En thème clair, le nom d'une application qui s'affiche au survol du dock était écrit en blanc sur fond blanc : il est maintenant de la couleur du texte, comme le reste. Les coins arrondis de ces bulles, du dock, du menu et des aperçus de fenêtres étaient en escalier et coupaient leur liseré : ils sont désormais lissés."
+    },
+    {
       "id": "2026-12-09-trousseau-connexion",
       "date": "2026-12-09",
       "genre": "correctif",

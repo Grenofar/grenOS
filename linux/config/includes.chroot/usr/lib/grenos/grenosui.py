@@ -279,11 +279,31 @@ textview, textview text {
     font-size: 12.5px;
 }
 
-tooltip {
+/* LES INFOBULLES (9 décembre). Grenofar : « du texte en blanc sur fond blanc
+   en thème clair » et « problème avec les border-radius des aperçus de nom
+   d'app ». Adwaita (gtk-contained.css) écrit `tooltip * { color: white }`, une
+   ombre de texte noire, `tooltip.background` sombre, et arrondit le CADRE
+   d'une infobulle composée à 5 px (`tooltip.csd decoration`) : notre bulle
+   claire gardait son texte blanc, et ses coins à 10 px sortaient d'un cadre
+   à 5 px. Chaque nœud est donc dit ici, au même rayon. */
+tooltip, tooltip.background {
     background-color: @fond-haut;
+    background-clip: padding-box;
     border: 1px solid @bord;
     border-radius: 10px;
+    box-shadow: none;
     color: @texte;
+    text-shadow: none;
+}
+tooltip * {
+    background-color: transparent;
+    color: @texte;
+    text-shadow: none;
+}
+tooltip decoration, tooltip.csd decoration {
+    background-color: transparent;
+    border-radius: 10px;
+    box-shadow: none;
 }
 
 menu, .menu {
