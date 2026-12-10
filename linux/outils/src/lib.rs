@@ -4,6 +4,7 @@
 //! essaie sans rien lancer de vrai.
 
 pub mod alt_codes;
+pub mod cles_acces;
 pub mod commun;
 pub mod ecran;
 pub mod epic;

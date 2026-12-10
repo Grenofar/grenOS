@@ -429,7 +429,7 @@ fi
 # direct dans le PC ou un QR code à scanner depuis son mobile, comme
 # Windows ». Firefox et Chromium voient une clé de sécurité ; quand un site
 # en demande une, la fenêtre « Ce PC / Un téléphone » s'ouvre. Voir
-# /usr/lib/grenos/cles_acces.py.
+# linux/outils (cles_acces.rs, en Rust depuis le 10 décembre).
 if [ -x /usr/lib/grenos/grenos-cles-acces ]; then
     grenos-veilleur nice -n 5 /usr/lib/grenos/grenos-cles-acces &
 fi
