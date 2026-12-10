@@ -26,8 +26,8 @@ Python ; NON essayé avec un vrai téléphone). PR #21 (thème clair) fusionnée
 PR #22 (Alt+Tab, branche claude/alt-tab) en CI.
 
 RESTE :
-1. temprep (TLS 1.3 PSK, garder le protocole) ; essayer la connexion par
-   téléphone (QR) sur un vrai site.
+1. Essayer la connexion par téléphone (QR) sur un vrai site. temprep est en
+   Rust (OpenSSL, même protocole : essayé ici dans les deux sens avec le Python).
 2. grenosui.py : déplacer palettes NUIT/JOUR, ACCENTS et MODELE hors de Python
    (linux/natif/src/theme.rs et grenos-ui le lisent par include_str!).
 3. verif-style.py et verif-commandes.py tournent à la CONSTRUCTION
