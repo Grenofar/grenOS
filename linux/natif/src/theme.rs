@@ -1,72 +1,43 @@
-//! Les couleurs et la feuille de style communes, lues dans `grenosui.py`.
+//! Les couleurs et la feuille de style communes, lues dans
+//! /usr/share/grenos/style (nuit.css, jour.css, accents.txt, modele.css).
 //!
-//! POURQUOI ON LIT UN FICHIER PYTHON
-//!
-//! `grenosui.py` est l'unique endroit où vivent les deux palettes, les six
-//! accents et la feuille GTK de tout le système. Recopier ces valeurs ici en
-//! ferait deux exemplaires, et le jour où l'un change, la barre n'aurait plus
-//! la couleur des Réglages — exactement le défaut « même application, deux
-//! visages » que Grenofar a déjà relevé. Le fichier est donc embarqué à la
-//! compilation (`include_str!`) et découpé ici ; les tests ci-dessous cassent
-//! la construction si sa forme change au point qu'on ne le lise plus.
+//! Ces fichiers sont l'unique endroit où vivent les deux palettes, les six
+//! accents et la feuille GTK de tout le système (jusqu'au 10 décembre, dans
+//! `grenosui.py`). Recopier ces valeurs ici en ferait deux exemplaires, et le
+//! jour où l'un change, la barre n'aurait plus la couleur des Réglages —
+//! exactement le défaut « même application, deux visages » que Grenofar a
+//! déjà relevé. Ils sont donc embarqués à la compilation (`include_str!`) ;
+//! les tests ci-dessous cassent la construction si on ne les lit plus.
 
 use std::collections::BTreeMap;
 
-const GRENOSUI: &str = include_str!("../../config/includes.chroot/usr/lib/grenos/grenosui.py");
+const NUIT: &str = include_str!("../../config/includes.chroot/usr/share/grenos/style/nuit.css");
+const JOUR: &str = include_str!("../../config/includes.chroot/usr/share/grenos/style/jour.css");
+const ACCENTS: &str = include_str!("../../config/includes.chroot/usr/share/grenos/style/accents.txt");
+const MODELE: &str = include_str!("../../config/includes.chroot/usr/share/grenos/style/modele.css");
 
 /// Une palette : le nom de rôle (« fond », « accent »…) et sa valeur CSS.
 pub type Palette = BTreeMap<String, String>;
 
-/// Les lignes `"cle": "valeur",` d'un dictionnaire Python `NOM = { … }`.
-fn dictionnaire(nom: &str) -> Palette {
-    let mut sortie = Palette::new();
-    let debut = format!("\n{nom} = {{");
-    let Some(pos) = GRENOSUI.find(&debut) else { return sortie };
-    for ligne in GRENOSUI[pos + debut.len()..].lines() {
-        let ligne = ligne.trim();
-        if ligne.starts_with('}') {
-            break;
-        }
-        let morceaux: Vec<&str> = ligne.split('"').collect();
-        // "fond": "#0b101c",  →  ["", fond, ": ", #0b101c, ","]
-        if morceaux.len() >= 4 {
-            sortie.insert(morceaux[1].to_string(), morceaux[3].to_string());
-        }
-    }
-    sortie
+/// Les lignes `@define-color fond #07080d;` d'une palette.
+fn dictionnaire(texte: &str) -> Palette {
+    texte.lines().filter_map(|l| {
+        let (nom, valeur) = l.trim().strip_prefix("@define-color ")?.split_once(' ')?;
+        Some((nom.to_string(), valeur.trim().trim_end_matches(';').trim().to_string()))
+    }).collect()
 }
 
-/// `ACCENTS = { "bleu": ("#…", "#…", "#…", "#…"), … }`
+/// `violet #a #b #c #d` : accent, clair, sombre, second.
 fn accents() -> BTreeMap<String, [String; 4]> {
-    let mut sortie = BTreeMap::new();
-    let debut = "\nACCENTS = {";
-    let Some(pos) = GRENOSUI.find(debut) else { return sortie };
-    for ligne in GRENOSUI[pos + debut.len()..].lines() {
-        let ligne = ligne.trim();
-        if ligne.starts_with('}') {
-            break;
-        }
-        let morceaux: Vec<&str> = ligne.split('"').collect();
-        // "bleu": ("#a", "#b", "#c", "#d"),
-        if morceaux.len() >= 10 {
-            sortie.insert(
-                morceaux[1].to_string(),
-                [morceaux[3].into(), morceaux[5].into(), morceaux[7].into(), morceaux[9].into()],
-            );
-        }
-    }
-    sortie
+    ACCENTS.lines().filter(|l| !l.trim_start().starts_with('#')).filter_map(|l| {
+        let m: Vec<&str> = l.split_whitespace().collect();
+        (m.len() == 5).then(|| (m[0].to_string(), [m[1].into(), m[2].into(), m[3].into(), m[4].into()]))
+    }).collect()
 }
 
-/// La feuille de style GTK du système (`MODELE`).
+/// La feuille de style GTK du système.
 pub fn modele() -> &'static str {
-    let debut = "\nMODELE = \"\"\"";
-    let Some(pos) = GRENOSUI.find(debut) else { return "" };
-    let reste = &GRENOSUI[pos + debut.len()..];
-    match reste.find("\"\"\"") {
-        Some(fin) => &reste[..fin],
-        None => "",
-    }
+    MODELE
 }
 
 /// Un réglage de `~/.config/grenos`, vide s'il n'existe pas.
@@ -80,7 +51,7 @@ pub fn palette() -> Palette {
 }
 
 pub fn palette_pour(theme: &str, accent: &str) -> Palette {
-    let mut base = dictionnaire(if theme == "jour" { "JOUR" } else { "NUIT" });
+    let mut base = dictionnaire(if theme == "jour" { JOUR } else { NUIT });
     if let Some([a, clair, sombre, second]) = accents().get(accent) {
         base.insert("accent".into(), a.clone());
         base.insert("accent-clair".into(), clair.clone());
@@ -130,9 +101,8 @@ mod tests {
     #[test]
     fn la_feuille_se_lit() {
         let m = modele();
-        assert!(m.contains("menuitem"), "MODELE introuvable dans grenosui.py");
+        assert!(m.contains("menuitem"), "modele.css illisible");
         assert!(m.contains(".avatar"));
-        assert!(!m.contains("\"\"\""));
     }
 
     #[test]

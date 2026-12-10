@@ -15,7 +15,7 @@ on:
       - "linux/adaptateur-xbox/**"
       - "linux/outils/**"
       - "linux/ui/**"
-      - "linux/config/includes.chroot/usr/lib/grenos/grenosui.py"
+      - "linux/config/includes.chroot/usr/share/grenos/style/**"
       - ".github/workflows/natif.yml"
   workflow_dispatch:
 

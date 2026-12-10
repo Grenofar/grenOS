@@ -1,0 +1,8 @@
+# Les six accents : nom, accent, accent-clair, accent-sombre, second.
+# Les mêmes valeurs que style.css de grenos-ui.
+violet #7c5cff #a796ff #5b3fe0 #22d3ee
+bleu #3b82f6 #7cb0ff #1d4ed8 #22d3ee
+vert #10b981 #4ade9f #047857 #22d3ee
+orange #f97316 #fdae6b #c2410c #fbbf24
+rose #ec4899 #f58ac4 #be185d #a855f7
+cyan #06b6d4 #5ad8ee #0e7490 #7c5cff
