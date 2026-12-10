@@ -351,6 +351,7 @@ version = "0.1.0"
 dependencies = [
  "gdkx11",
  "gtk",
+ "libc",
  "serde",
  "serde_json",
  "x11rb",

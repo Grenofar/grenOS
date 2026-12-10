@@ -31,6 +31,11 @@ path = "src/bin/son.rs"
 name = "grenos-presse-natif"
 path = "src/bin/presse.rs"
 
+# Alt+Tab (10 décembre) : une carte par fenêtre — icône, titre, aperçu.
+[[bin]]
+name = "grenos-alt-tab"
+path = "src/bin/alttab.rs"
+
 [lib]
 name = "natif"
 path = "src/lib.rs"
@@ -46,6 +51,7 @@ gdkx11 = "0.18"
 x11rb = { version = "0.13", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+libc = "0.2"
 
 [profile.release]
 opt-level = "s"

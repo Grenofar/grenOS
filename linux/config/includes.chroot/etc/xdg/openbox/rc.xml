@@ -104,23 +104,17 @@
   <keyboard>
     <chainQuitKey>C-g</chainQuitKey>
 
-    <!-- Changer de fenêtre : la liste apparaît, on tient Alt et on avance. -->
+    <!-- Changer de fenêtre (10 décembre) : grenos-alt-tab montre une carte
+         par fenêtre, son icône, son titre et l'aperçu de son contenu. On
+         tient Alt et on avance avec Tab ; lâcher Alt montre la choisie. -->
     <keybind key="A-Tab">
-      <action name="NextWindow">
-        <finalactions>
-          <action name="Focus"/>
-          <action name="Raise"/>
-          <action name="Unshade"/>
-        </finalactions>
+      <action name="Execute">
+        <command>/usr/lib/grenos/grenos-alt-tab</command>
       </action>
     </keybind>
     <keybind key="A-S-Tab">
-      <action name="PreviousWindow">
-        <finalactions>
-          <action name="Focus"/>
-          <action name="Raise"/>
-          <action name="Unshade"/>
-        </finalactions>
+      <action name="Execute">
+        <command>/usr/lib/grenos/grenos-alt-tab --precedent</command>
       </action>
     </keybind>
 
