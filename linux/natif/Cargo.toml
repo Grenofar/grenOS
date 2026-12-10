@@ -66,6 +66,11 @@ path = "src/bin/mcp-curseur.rs"
 name = "grenos-cles-acces-fenetre"
 path = "src/bin/cles-acces-fenetre.rs"
 
+# Alt+Tab (10 décembre) : une carte par fenêtre — icône, titre, aperçu.
+[[bin]]
+name = "grenos-alt-tab"
+path = "src/bin/alttab.rs"
+
 [lib]
 name = "natif"
 path = "src/lib.rs"

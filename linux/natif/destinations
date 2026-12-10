@@ -12,3 +12,4 @@ grenos-capture usr/bin/grenos-capture
 grenos-mcp usr/lib/grenos/grenos-mcp
 grenos-mcp-curseur usr/lib/grenos/grenos-mcp-curseur
 grenos-cles-acces-fenetre usr/lib/grenos/grenos-cles-acces-fenetre
+grenos-alt-tab usr/lib/grenos/grenos-alt-tab

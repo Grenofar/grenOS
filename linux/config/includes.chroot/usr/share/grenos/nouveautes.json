@@ -9,6 +9,13 @@
       "texte": "Les derniers programmes de grenOS écrits en Python — la barre et le bureau de secours, le premier démarrage, les Réglages, l'installateur, Steam et les manettes, les clés d'accès, la capture d'écran, temprep et le pilotage par Claude — sont maintenant en Rust. Ils s'ouvrent plus vite et prennent moins de mémoire (environ 100 Mo de moins quand tout tourne). Rien ne change dans leur usage."
     },
     {
+      "id": "2026-12-10-alt-tab-apercus",
+      "date": "2026-12-10",
+      "genre": "nouveaute",
+      "titre": "Alt+Tab montre chaque fenêtre : son icône, son titre et un aperçu",
+      "texte": "Alt+Tab ouvre maintenant une rangée de cartes au milieu de l'écran : une par fenêtre, avec l'icône de l'application, le titre de la page et un aperçu de ce qu'elle contient. Garde Alt enfoncé et appuie sur Tab pour avancer (Maj+Tab pour reculer), lâche Alt pour y aller ; Échap annule, et un clic sur une carte marche aussi. Un Alt+Tab rapide passe directement à la fenêtre d'avant."
+    },
+    {
       "id": "2026-12-09-installer-a-cote-de-windows",
       "date": "2026-12-09",
       "genre": "nouveaute",
