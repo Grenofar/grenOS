@@ -20,16 +20,17 @@ Réglages/Fichiers, secours du premier démarrage (GTK natif, NON essayé en VM)
 pont de grenos-ui, maj-notifier/-nouveautes, trousseau, vidéo, gren, grenget,
 GrenShell, grenos-preuve/-ecran-libre/-disposer-ecrans sans python3 inline,
 clés d'accès (démon de session + relais uhid ; magasin compatible),
-grenos-capture, grenos-mcp + curseur (natif). PR #21 (thème clair) fusionnée ;
+grenos-capture, grenos-mcp + curseur (natif), grenos-cles-acces-fenetre
+(QR, BlueZ par GIO, tunnel caBLE : Noise et QR comparés octet par octet au
+Python ; NON essayé avec un vrai téléphone). PR #21 (thème clair) fusionnée ;
 PR #22 (Alt+Tab, branche claude/alt-tab) en CI.
 
 RESTE :
-1. grenos-cles-acces-fenetre (GTK + QR + BLE BlueZ + tunnel caBLE Noise) et
-   hybride.py, cles_acces.py ; temprep (TLS 1.3 PSK, garder le protocole).
+1. temprep (TLS 1.3 PSK, garder le protocole) ; essayer la connexion par
+   téléphone (QR) sur un vrai site.
 2. grenosui.py : déplacer palettes NUIT/JOUR, ACCENTS et MODELE hors de Python
    (linux/natif/src/theme.rs et grenos-ui le lisent par include_str!).
-3. Modules .py restants sans appelant (son, reseau, materiel, ecran, maj) à
-   retirer ; verif-style.py et verif-commandes.py tournent à la CONSTRUCTION
+3. verif-style.py et verif-commandes.py tournent à la CONSTRUCTION
    (hook 0100), pas sur la machine.
 4. python3 reste dans l'image : ufw et les hooks de construction en ont besoin.
 5. CI verte de la branche, PR vers main, fusion, essai sur le PC de Grenofar.

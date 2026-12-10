@@ -5,6 +5,7 @@
 
 pub mod alt_codes;
 pub mod cles_acces;
+pub mod hybride;
 pub mod commun;
 pub mod ecran;
 pub mod epic;

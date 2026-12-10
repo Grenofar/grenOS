@@ -62,6 +62,10 @@ path = "src/bin/mcp.rs"
 name = "grenos-mcp-curseur"
 path = "src/bin/mcp-curseur.rs"
 
+[[bin]]
+name = "grenos-cles-acces-fenetre"
+path = "src/bin/cles-acces-fenetre.rs"
+
 [lib]
 name = "natif"
 path = "src/lib.rs"
@@ -81,6 +85,8 @@ serde_json = "1"
 # partagé avec grenos-ui et les programmes de linux/outils.
 grenos-outils = { path = "../outils" }
 libc = "0.2"
+# Le QR code des clés d'accès du téléphone (sans image : on le dessine au cairo).
+qrcode = { version = "0.14", default-features = false }
 
 [profile.release]
 opt-level = "s"

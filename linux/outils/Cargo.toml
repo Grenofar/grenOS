@@ -127,7 +127,11 @@ zbus = { version = "5", default-features = false, features = ["blocking-api", "a
 x11rb = { version = "0.13", features = ["res", "xtest"] }
 # Les clés d'accès (10 décembre) : P-256 (ES256), clés privées en PKCS#8 comme
 # l'ancien fichier, et le hasard du système.
-p256 = { version = "0.13", features = ["ecdsa", "pkcs8", "std"] }
+p256 = { version = "0.13", features = ["ecdsa", "ecdh", "pkcs8", "std"] }
+aes = "0.8"
+aes-gcm = "0.10"
+hkdf = "0.12"
+hmac = "0.12"
 getrandom = "0.2"
 
 [profile.release]
