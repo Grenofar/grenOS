@@ -85,6 +85,18 @@ path = "src/bin/gren.rs"
 name = "grenget"
 path = "src/bin/grenget.rs"
 
+[[bin]]
+name = "grenos-disposer-ecrans"
+path = "src/bin/disposer-ecrans.rs"
+
+[[bin]]
+name = "grenos-terminal-texte"
+path = "src/bin/terminal-texte.rs"
+
+[[bin]]
+name = "grenos-materiel"
+path = "src/bin/materiel.rs"
+
 [lib]
 name = "outils"
 path = "src/lib.rs"

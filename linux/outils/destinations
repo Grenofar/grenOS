@@ -23,3 +23,6 @@ grenos-video usr/lib/grenos/grenos-video
 gren usr/bin/gren
 grenget usr/bin/grenget
 grenshell usr/bin/grenshell
+grenos-disposer-ecrans usr/bin/grenos-disposer-ecrans
+grenos-terminal-texte usr/lib/grenos/grenos-terminal-texte
+grenos-materiel usr/lib/grenos/grenos-materiel
