@@ -229,18 +229,13 @@ fi
 # `glob(**)`. Aucun des deux n'etait faux, et c'est bien le probleme — deux
 # chiffres pour une seule realite finissent par faire douter des DEUX. La
 # personne qui lit l'ecran et celle qui lit le journal doivent voir le meme.
-profils=$(python3 -c "
-import sys
-sys.path.insert(0, '/usr/lib/grenos')
-import materiel
-print(materiel.son_et_video()['profils_alsa'])
-" 2>/dev/null || echo "")
+profils=$(/usr/lib/grenos/grenos-materiel profils-alsa 2>/dev/null || echo "")
 if [ -n "$profils" ] && [ "$profils" -gt 0 ] 2>/dev/null; then
     dire "son : $profils profils ALSA, une carte moderne saura par ou sortir"
 elif [ -n "$profils" ]; then
     dire "son : AUCUN profil ALSA (alsa-ucm-conf absent) — muet sur une carte recente"
 else
-    dire "son : impossible de compter les profils ALSA (materiel.py muet)"
+    dire "son : impossible de compter les profils ALSA (grenos-materiel muet)"
 fi
 if command -v alsactl >/dev/null 2>&1; then
     dire "son : alsactl present, le melangeur sera restaure au demarrage"
@@ -371,14 +366,7 @@ fi
 # Reglages — une preuve qui passe par un autre chemin que le produit ne prouve
 # pas le produit. C'est la lecon de `ca-certificates`, que l'essai en conteneur
 # installait lui-meme.
-vus=$(python3 -c "
-import sys
-sys.path.insert(0, '/usr/lib/grenos')
-import materiel
-d = materiel.disques()
-print('%d|%s' % (len(d), ', '.join(
-    '%s %s' % (x['nom'], materiel.genre_du_disque(x)) for x in d)))
-" 2>/dev/null)
+vus=$(/usr/lib/grenos/grenos-materiel disques 2>/dev/null)
 if [ -n "$vus" ]; then
     dire "disques vus par les Reglages : ${vus%%|*} — ${vus#*|}"
 else

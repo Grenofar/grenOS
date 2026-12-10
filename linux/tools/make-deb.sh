@@ -249,8 +249,8 @@ for f in "$DEDANS"/usr/share/grenos/depots/*; do
     [ -f "$f" ] && install -m 0644 "$f" "$BUILD/usr/share/grenos/depots/"
 done
 # Les écrans, les profils d'usage et les claviers de l'assistant : la source
-# unique que lisent grenos-ui ET le secours Python (premier.py, clavier.py).
-# Sans elle, clavier.py ne s'importerait plus — et les Réglages avec.
+# unique que lisent grenos-ui et le secours natif (linux/outils, premier.rs,
+# l'embarque aussi à la compilation ; 9 décembre : plus de Python).
 install -m 0644 "$DEDANS/usr/share/grenos/premier.json" "$BUILD/usr/share/grenos/premier.json"
 # Le catalogue de GrenLaunch, avec ce que chaque jeu permet vraiment sous Linux.
 install -m 0644 "$DEDANS/usr/share/grenos/jeux.json" "$BUILD/usr/share/grenos/jeux.json"

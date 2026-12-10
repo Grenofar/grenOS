@@ -4,7 +4,7 @@
 //! change, elle le change pour de vrai : la définition par RandR (ecran.py),
 //! le son par PipeWire (son.py), l'heure par timedatectl (heure.py), le mot de
 //! passe par `grenos-compte`. Ces modules restent : ils sont éprouvés, et le
-//! pont (`pont.py`) les appelle.
+//! pont (linux/outils, src/pont.rs) les appelle.
 //!
 //! Les lignes série sont celles d'avant, au mot près — quatre sont EXIGÉES par
 //! la construction : « reglages ouvert », « reglages securite : », « reglages

@@ -32,7 +32,8 @@ docker run --rm -v "$PWD:/work" -w /work \
       # grenos-ui (Tauri), grenos-coins (x11rb, le démon qui arrondit les
       # fenêtres d openbox), linux/natif (gtk-rs : barre, bureau, son),
       # linux/adaptateur-xbox (le pilote de la clé sans fil Xbox, GPL).
-      for caisse in ui coins natif adaptateur-xbox; do
+      # linux/outils (9 décembre) : ce qui était en Python, sans fenêtre.
+      for caisse in ui coins natif adaptateur-xbox outils; do
         cd /work/linux/$caisse
         [ "$ESSAIS" = 1 ] && cargo test --release --locked
         cargo build --release --locked
@@ -43,11 +44,16 @@ sudo install -m 0755 linux/ui/target/release/grenos-ui \
     linux/config/includes.chroot/usr/bin/grenos-ui
 sudo install -m 0755 linux/coins/target/release/grenos-coins \
     linux/config/includes.chroot/usr/bin/grenos-coins
-# Dans /usr/lib/grenos, pas sur le PATH : le point d'entrée reste le programme
-# Python, qui passe la main (natif.py).
-for prog in grenos-shell-natif grenos-bureau-natif grenos-son-natif grenos-presse-natif grenos-alt-tab; do
-    sudo install -m 0755 "linux/natif/target/release/$prog" \
-        "linux/config/includes.chroot/usr/lib/grenos/$prog"
+# Les programmes de linux/natif et de linux/outils (9 décembre : plus aucun
+# Python), aux chemins des scripts qu'ils remplacent : chaque caisse a sa
+# liste, `destinations`.
+for caisse in natif outils; do
+    grep -v '^#' "linux/$caisse/destinations" | while read -r nom chemin; do
+        [ -n "$nom" ] || continue
+        sudo install -D -m 0755 "linux/$caisse/target/release/$nom" \
+            "linux/config/includes.chroot/$chemin"
+        sha256sum "linux/config/includes.chroot/$chemin"
+    done
 done
 # Le pilote de l'adaptateur sans fil Xbox (25 novembre) : lancé par udev.
 sudo install -m 0755 linux/adaptateur-xbox/target/release/grenos-adaptateur-xbox \
@@ -61,5 +67,5 @@ sha256sum linux/config/includes.chroot/usr/bin/grenos-ui \
     linux/config/includes.chroot/usr/lib/grenos/grenos-*-natif \
     linux/config/includes.chroot/usr/lib/grenos/grenos-adaptateur-xbox
 # La place compte : l'image en demande beaucoup plus loin.
-sudo rm -rf linux/ui/target linux/coins/target linux/natif/target linux/adaptateur-xbox/target
+sudo rm -rf linux/ui/target linux/coins/target linux/natif/target linux/adaptateur-xbox/target linux/outils/target
 docker image rm "$RUST" >/dev/null 2>&1 || true

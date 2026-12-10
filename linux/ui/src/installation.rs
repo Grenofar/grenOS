@@ -62,6 +62,13 @@ pub struct Disposition {
     variante: String,
 }
 
+/// Windows réduit (9 décembre) : la partition, et ce qu'il garde.
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Reduire {
+    dev: String,
+    taille_mio: u64,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Plan {
     disque: String,
@@ -70,6 +77,8 @@ pub struct Plan {
     supprimer: Vec<String>,
     zone_mio: Option<u64>,
     taille_mio: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reduire: Option<Reduire>,
     compte: Compte,
     clavier: Disposition,
     fuseau: String,
@@ -224,7 +233,8 @@ pub async fn installation_lire() -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn installation_lancer(fenetre: tauri::WebviewWindow, plan: Plan) -> Result<(), String> {
-    if !peripherique_valide(&plan.disque) || !plan.supprimer.iter().all(|p| peripherique_valide(p)) {
+    let reduction_valide = plan.reduire.as_ref().is_none_or(|r| peripherique_valide(&r.dev));
+    if !peripherique_valide(&plan.disque) || !plan.supprimer.iter().all(|p| peripherique_valide(p)) || !reduction_valide {
         return Err("plan refusé : rien n'a été touché".into());
     }
     let corps = serde_json::to_vec(&plan).map_err(|e| e.to_string())?;
@@ -330,6 +340,17 @@ mod essais {
         });
         let plan: Plan = serde_json::from_value(envoye.clone()).unwrap();
         assert!(serde_json::to_value(&plan).unwrap() == envoye, "un champ du plan s'est perdu");
+        // Avec Windows réduit (9 décembre) ; `null` quand rien ne se réduit.
+        let mut reduit = envoye.clone();
+        reduit["effacer"] = serde_json::json!(false);
+        reduit["zone_mio"] = serde_json::json!(409817);
+        reduit["reduire"] = serde_json::json!({ "dev": "/dev/nvme0n1p3", "taille_mio": 409600 });
+        let plan: Plan = serde_json::from_value(reduit.clone()).unwrap();
+        assert!(serde_json::to_value(&plan).unwrap() == reduit, "la réduction s'est perdue");
+        let mut sans = envoye.clone();
+        sans["reduire"] = serde_json::Value::Null;
+        let plan: Plan = serde_json::from_value(sans).unwrap();
+        assert!(serde_json::to_value(&plan).unwrap() == envoye);
     }
 
     #[test]

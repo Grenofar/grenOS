@@ -1,50 +1,28 @@
-//! Le pont vers nos bibliothèques Python (`/usr/lib/grenos/pont.py`).
+//! Le pont entre les pages et ce que la machine sait d'elle-même.
 //!
-//! La fenêtre est en Rust ; le calcul ponctuel déjà éprouvé par nos essais
-//! (`sante.py`, `jeux.py`, `magasin.py`…) reste en Python, appelé à la
-//! demande et rendu en JSON. Pourquoi, en détail : voir l'en-tête de pont.py.
+//! Jusqu'au 9 décembre, chaque appel lançait `python3 pont.py`. Depuis,
+//! c'est le même code en Rust, dans linux/outils (src/pont.rs), appelé
+//! directement : mêmes fonctions, mêmes réponses JSON, plus aucun processus.
+//! Une panique dans une fonction ne fait pas tomber la fenêtre : elle se dit
+//! comme une erreur, comme le faisait le pont Python.
 
 use serde_json::Value;
-use std::io::{BufRead, BufReader};
-use std::process::{Command, Stdio};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 
-const PONT: &str = "/usr/lib/grenos/pont.py";
-
-fn commande(fonction: &str, arguments: &Value) -> Command {
-    let mut c = Command::new("python3");
-    c.arg("-I").arg(PONT).arg(fonction).arg(arguments.to_string());
-    c.stdin(Stdio::null());
-    c
+fn garder<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|p| {
+        let quoi = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_default();
+        Err(format!("le pont est tombé : {quoi}"))
+    })
 }
 
-fn verifier(v: Value) -> Result<Value, String> {
-    match v.get("erreur").and_then(Value::as_str) {
-        Some(e) => Err(e.to_string()),
-        None => Ok(v),
-    }
-}
-
-/// Une réponse, une seule ligne JSON.
+/// Une réponse, une seule.
 pub fn appeler(fonction: &str, arguments: Value) -> Result<Value, String> {
-    let sortie = commande(fonction, &arguments).output().map_err(|e| format!("python3 : {e}"))?;
-    let texte = String::from_utf8_lossy(&sortie.stdout);
-    let ligne = texte.lines().last().ok_or("le pont n'a rien répondu")?;
-    verifier(serde_json::from_str(ligne).map_err(|e| format!("réponse illisible : {e}"))?)
+    garder(|| outils::pont::appeler(fonction, &arguments))
 }
 
 /// Une fonction qui rapporte au fil de l'eau : `rappel` reçoit chaque ligne,
 /// la dernière porte `"fin": true`.
 pub fn suivre(fonction: &str, arguments: Value, mut rappel: impl FnMut(Value)) -> Result<(), String> {
-    let mut enfant = commande(fonction, &arguments)
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("python3 : {e}"))?;
-    let lecteur = BufReader::new(enfant.stdout.take().ok_or("pas de sortie")?);
-    for ligne in lecteur.lines().map_while(Result::ok) {
-        if let Ok(v) = serde_json::from_str::<Value>(&ligne) {
-            rappel(verifier(v)?);
-        }
-    }
-    let _ = enfant.wait();
-    Ok(())
+    garder(|| outils::pont::suivre(fonction, &arguments, &mut rappel))
 }

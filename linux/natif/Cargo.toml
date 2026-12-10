@@ -31,6 +31,41 @@ path = "src/bin/son.rs"
 name = "grenos-presse-natif"
 path = "src/bin/presse.rs"
 
+# Se connecter à Epic Games dans le navigateur principal (24 novembre, en
+# Rust le 9 décembre) : deux petites fenêtres GTK, et le guet de la fenêtre
+# de connexion de Heroic. La logique est dans linux/outils.
+[[bin]]
+name = "grenos-epic-connexion"
+path = "src/bin/epic.rs"
+
+# Le secours du premier démarrage (9 décembre ; avant, l'assistant Python) :
+# si grenos-ui ne s'affiche pas, un nom et un clavier en GTK natif.
+[[bin]]
+name = "grenos-premier"
+path = "src/bin/premier.rs"
+
+# Ce que l'explorateur voit des disques, pour le journal de la session.
+[[bin]]
+name = "grenos-volumes"
+path = "src/bin/volumes.rs"
+
+# La capture d'écran et son aperçu (en Rust le 10 décembre).
+[[bin]]
+name = "grenos-capture"
+path = "src/bin/capture.rs"
+
+[[bin]]
+name = "grenos-mcp"
+path = "src/bin/mcp.rs"
+
+[[bin]]
+name = "grenos-mcp-curseur"
+path = "src/bin/mcp-curseur.rs"
+
+[[bin]]
+name = "grenos-cles-acces-fenetre"
+path = "src/bin/cles-acces-fenetre.rs"
+
 # Alt+Tab (10 décembre) : une carte par fenêtre — icône, titre, aperçu.
 [[bin]]
 name = "grenos-alt-tab"
@@ -48,10 +83,15 @@ gtk = "0.18"
 gdkx11 = "0.18"
 # Les fenêtres des autres (barre des tâches) et la bande réservée : x11rb, pur
 # Rust, comme grenos-coins. Il remplace libwnck, que gtk-rs ne lie plus.
-x11rb = { version = "0.13", default-features = false }
+x11rb = { version = "0.13", default-features = false, features = ["xtest", "xfixes", "xinput"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Ce qui était en Python et n'a pas de fenêtre (9 décembre) : un seul code,
+# partagé avec grenos-ui et les programmes de linux/outils.
+grenos-outils = { path = "../outils" }
 libc = "0.2"
+# Le QR code des clés d'accès du téléphone (sans image : on le dessine au cairo).
+qrcode = { version = "0.14", default-features = false }
 
 [profile.release]
 opt-level = "s"

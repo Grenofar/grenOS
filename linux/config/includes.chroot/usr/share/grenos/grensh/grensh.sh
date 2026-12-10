@@ -26,7 +26,7 @@ esac
 
 GRENSH_VERSION=1
 
-# ---- Les couleurs (palette « nuit » de grenosui.py) --------------------------
+# ---- Les couleurs (palette « nuit » de style/nuit.css) ------------------------
 _g_c() { printf '\001\033[38;2;%sm\002' "$1"; }
 _G_BLEU=$(_g_c "96;165;250")
 _G_VIOLET=$(_g_c "167;139;250")

@@ -10,9 +10,11 @@ confirme autre chose que ce qui sera fait. On tire des milliers de disques
 et de clics au hasard (graine fixe) : l'écran calcule le plan, le moteur doit
 l'accepter et tomber sur les mêmes bornes ; là où l'écran ne propose rien,
 il n'y a pas de plan.
+
+Le 9 décembre, le moteur est en Rust (linux/outils) : cet essai le lance
+(`grenos-installation calculer`, pur calcul, sans root), et tire aussi des
+Windows qui se réduisent.
 """
-import importlib.machinery
-import importlib.util
 import json
 import os
 import random
@@ -22,16 +24,14 @@ import tempfile
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 LINUX = os.path.dirname(ICI)
-MOTEUR = os.path.join(LINUX, "config", "includes.chroot", "usr", "lib", "grenos", "grenos-installation")
+OUTILS = os.path.join(LINUX, "outils")
+MOTEUR = os.environ.get("GRENOS_MOTEUR") or os.path.join(OUTILS, "target", "release", "grenos-installation")
 ECRAN = os.path.join(LINUX, "ui", "web", "installation.js")
 TOURS = 20000
 
-chargeur = importlib.machinery.SourceFileLoader("moteur", MOTEUR)
-sys.dont_write_bytecode = True
-M = importlib.util.module_from_spec(importlib.util.spec_from_loader("moteur", chargeur))
-chargeur.exec_module(M)
-
-REGLES = {"minimum_mio": M.MINIMUM_RACINE_MIO, "efi_mio": M.EFI_MIO, "trou_minimum_mio": M.TROU_MINIMUM_MIO}
+# Les mêmes que src/installation/mod.rs.
+MINIMUM_RACINE_MIO, EFI_MIO, TROU_MINIMUM_MIO, EFI_MINIMUM_MIO = 14 * 1024, 512, 1024, 90
+REGLES = {"minimum_mio": MINIMUM_RACINE_MIO, "efi_mio": EFI_MIO, "trou_minimum_mio": TROU_MINIMUM_MIO}
 
 NODE = """
 const fs = require("fs");
@@ -60,10 +60,15 @@ def tirer(h):
             if position + longueur > taille - 1:
                 break
             efi = h.random() < .2
-            partitions.append({"dev": f"/dev/sdz{i + 1}", "debut_mio": position,
-                               "fin_mio": position + longueur, "taille_mio": longueur,
-                               "fs": "vfat" if efi else "ext4", "genre": "efi" if efi else "linux",
-                               "nom": "Partition", "efi_utilisable": efi and longueur >= M.EFI_MINIMUM_MIO})
+            windows = not efi and h.random() < .35
+            p = {"dev": f"/dev/sdz{i + 1}", "debut_mio": position,
+                 "fin_mio": position + longueur, "taille_mio": longueur,
+                 "fs": "vfat" if efi else "ntfs" if windows else "ext4",
+                 "genre": "efi" if efi else "windows" if windows else "linux",
+                 "nom": "Partition", "efi_utilisable": efi and longueur >= EFI_MINIMUM_MIO}
+            if windows and h.random() < .8:
+                p["reductible_mio"] = h.choice([10240, 15000, 30000, longueur // 2, max(1, longueur - 20000)])
+            partitions.append(p)
             position += longueur
     disque = {"dev": "/dev/sdz", "modele": "Disque d'essai", "taille_mio": taille, "etat": etat,
               "raison": "pas ici", "premier_mio": 1, "fin_mio": taille - 1,
@@ -73,8 +78,27 @@ def tirer(h):
              "supprimer": [p["dev"] for p in partitions if h.random() < .4],
              "point": 1 if effacer else h.choice([None] + [1] + [p["debut_mio"] for p in partitions]
                                                 + [p["fin_mio"] for p in partitions]),
-             "taille": h.choice([0, 0, 20480, 40960, 61440, 102400, 4000000, 5])}
+             "taille": h.choice([0, 0, 20480, 40960, 61440, 102400, 4000000, 5]),
+             "reduire": None}
+    reductibles = [p for p in partitions if "reductible_mio" in p]
+    if reductibles and h.random() < .6:
+        p = h.choice(reductibles)
+        garde = h.choice([p["reductible_mio"], p["reductible_mio"] - 1, p["taille_mio"] // 2,
+                          p["taille_mio"] - 14336, p["taille_mio"], 30000])
+        choix["reduire"] = {"dev": p["dev"], "taille": garde}
+        choix["effacer"] = h.random() < .05
+        choix["point"] = h.choice([p["debut_mio"] + max(garde, p["reductible_mio"]), p["fin_mio"], choix["point"]])
     return {"disque": disque, "choix": choix}
+
+
+def moteur(paires):
+    """Le calcul du moteur Rust pour chaque (disque, plan)."""
+    if not os.environ.get("GRENOS_MOTEUR"):
+        subprocess.run(["cargo", "build", "--release", "--quiet", "--bin", "grenos-installation"],
+                       cwd=OUTILS, check=True)
+    r = subprocess.run([MOTEUR, "calculer"], capture_output=True, text=True, encoding="utf-8", check=True,
+                       input=json.dumps({"cas": [{"disque": d, "plan": p} for d, p in paires]}))
+    return json.loads(r.stdout)
 
 
 def main():
@@ -89,21 +113,23 @@ def main():
     if r.returncode != 0:
         print(f"installation-ecran : node a echoue : {r.stderr[:800]}")
         return 1
-    fautes, plans = [], 0
-    for c, vu in zip(cas, json.loads(r.stdout)):
-        plan = vu["plan"]
-        if not plan:
-            continue
+    fautes, plans, reductions = [], 0, 0
+    vus = json.loads(r.stdout)
+    avec_plan = [(c, vu) for c, vu in zip(cas, vus) if vu["plan"]]
+    ops = moteur([(c["disque"], vu["plan"]) for c, vu in avec_plan])
+    for (c, vu), op in zip(avec_plan, ops):
         plans += 1
-        try:
-            op = M.calculer(c["disque"], plan)
-        except M.Arret as e:
-            fautes.append(f"le moteur refuse le plan de l'écran ({e}) : {c}")
+        if "erreur" in op:
+            fautes.append(f"le moteur refuse le plan de l'écran ({op['erreur']}) : {c}")
             continue
         k = vu["creation"]
+        r_vu = vu["reduction"]
         montre = (k["debut_mio"], k["taille"], k["efi"]["dev"] if k["efi"] else None,
-                  sorted(p["dev"] for p in vu["partent"]))
-        fera = (op["racine_debut_mio"], op["racine_mio"], op["efi"], sorted(op["partent"]))
+                  sorted(p["dev"] for p in vu["partent"]),
+                  (r_vu["partition"]["dev"], r_vu["garde"]) if r_vu else None)
+        fera = (op["racine_debut_mio"], op["racine_mio"], op["efi"], sorted(op["partent"]),
+                (op["reduire"]["dev"], op["reduire"]["taille_mio"]) if op["reduire"] else None)
+        reductions += bool(op["reduire"])
         if montre != fera:
             fautes.append(f"montré {montre}, ferait {fera} : {c}")
             continue
@@ -111,16 +137,21 @@ def main():
         a = op["efi_debut_mio"] if op["efi"] is None else op["racine_debut_mio"]
         b = op["racine_debut_mio"] + op["racine_mio"]
         for p in c["disque"]["partitions"]:
-            if p["dev"] not in op["partent"] and p["debut_mio"] < b and p["fin_mio"] > a:
+            fin = p["fin_mio"]
+            if op["reduire"] and op["reduire"]["dev"] == p["dev"]:
+                fin = p["debut_mio"] + op["reduire"]["taille_mio"]
+                if op["reduire"]["taille_mio"] < p.get("reductible_mio", 1 << 60):
+                    fautes.append(f"Windows réduit sous ce qu'il occupe : {c}")
+            if p["dev"] not in op["partent"] and p["debut_mio"] < b and fin > a:
                 fautes.append(f"recouvre {p['dev']}, qui reste : {c}")
         if b > c["disque"]["taille_mio"] - 1:
             fautes.append(f"dépasse le disque : {c}")
     for f in fautes[:8]:
         print("FAUX", f)
-    if plans < TOURS // 10:
-        print(f"FAUX trop peu de plans tirés ({plans}) : l'essai ne prouve rien")
+    if plans < TOURS // 10 or reductions < TOURS // 100:
+        print(f"FAUX trop peu de plans tirés ({plans}, {reductions} réductions) : l'essai ne prouve rien")
         return 1
-    print(f"installation-ecran : {TOURS} tirages, {plans} plans, {len(fautes)} faute(s)")
+    print(f"installation-ecran : {TOURS} tirages, {plans} plans dont {reductions} réductions, {len(fautes)} faute(s)")
     return 1 if fautes else 0
 
 

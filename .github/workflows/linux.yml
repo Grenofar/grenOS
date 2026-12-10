@@ -95,41 +95,8 @@ jobs:
       - name: Chaque recherche du parcours ne designe qu une application
         run: python3 linux/tools/verif-recherches.py
 
-      # LA RECHERCHE QUE J AI AJOUTEE A TUE LE RENOMMAGE, et il a fallu une
-      # construction de quarante minutes pour l apprendre. Echap effacait le
-      # texte du champ et LAISSAIT le clavier dedans : la barriere « on est en
-      # train d ecrire » avalait ensuite F2, Suppr, Retour arriere et Ctrl+H.
-      # La machine l a dit par l autre bout — les quatre lettres du renommage
-      # sont arrivees dans le champ de recherche.
-      #
-      # Cet essai extrait `au_clavier` DU FICHIER LIVRE par l arbre
-      # syntaxique et l appelle pour de vrai : recopier son corps ferait deux
-      # claviers d une meme fenetre, et c est alors la copie qu on croirait.
-      # Rejoue sur la version qui a casse, il refuse exactement les deux cas
-      # de la panne — un garde qu on n a pas vu refuser n est pas un garde.
-      - name: Le clavier de l explorateur, 38 cas
-        run: python3 linux/tools/essai-clavier-fichiers.py
 
-      # LES ONGLETS, juges AVANT de toucher a la fenetre. L explorateur est
-      # celui par defaut depuis le 7 octobre, et la semaine a montre ce qu une
-      # modification de sa fenetre coute : la recherche a tue le renommage.
-      # La mecanique vit donc dans `onglets.py`, sans GTK, et 30 cas la
-      # jugent — dont ceux qui font perdre son travail : fermer le dernier
-      # onglet, une histoire partagee entre onglets, un Ctrl+7 dans une rangee
-      # de deux, et la racine qui n a pas de nom court.
-      - name: La mecanique des onglets, 30 cas
-        run: python3 linux/tools/essai-onglets.py
 
-      # LA TEMPERATURE ET LES VENTILATEURS, sur de faux /sys fabriques : la
-      # machine d integration n a ni sonde ni ventilateur, donc elle ne peut
-      # rien prouver de ce qui se passe chez lui. Un arbre de fichiers ecrit
-      # exprès, lui, peut porter le portable qui n a que des zones ACPI, la
-      # sonde debranchee a -273 et le ventilateur arrete a zero.
-      #
-      # Le troisieme cas a paye l essai au premier passage : sans `hwmon`, la
-      # lecture sortait avant meme de regarder les zones ACPI.
-      - name: La temperature et les ventilateurs, 10 cas
-        run: python3 linux/tools/essai-sante-thermique.py
 
       # Le verdict du journal persistant est rendu bien plus loin, dans
       # l etape UEFI — le seul endroit ou la meme machine a deja demarre. Il
@@ -171,38 +138,15 @@ jobs:
       # demarrage ne servait qu'au demarrage suivant ; on redemarre une fois.
       - name: Un pilote mis a jour sert tout de suite, 11 cas
         run: sh linux/tools/essai-pilotes-a-charger.sh
-      # 27 novembre : la manette ne marchait dans aucun jeu Steam passant par
-      # Steam Input (Steam Flatpak reste sur sa configuration Bureau).
-      - name: Steam Input suit le jeu au premier plan, 24 cas
-        run: python3 linux/tools/essai-steam-manettes.py
-      # 27 novembre : « Add Drive » de Steam Flatpak ne fait rien ; la
-      # partition donnee a grenOS est inscrite dans libraryfolders.vdf.
-      - name: Une partition pour grenOS entre dans Steam, 23 cas
-        run: python3 linux/tools/essai-steam-bibliotheques.py
-      # 28 novembre : « Processing Vulkan shaders » de BeamNG, 8 h a 15 fils ;
-      # le pre-cache et la compilation en fond sont coupes dans config.vdf.
-      - name: Steam ne compile plus les shaders Vulkan des heures, 27 cas
-        run: python3 linux/tools/essai-steam-shaders.py
-      # 4 decembre : « Proprietes » ne s'ouvrait pas depuis les menus de Steam ;
-      # son mode de compatibilite des menus est active dans son localStorage.
-      - name: Les menus de Steam ouvrent ce qu on y choisit, 31 cas
-        run: python3 linux/tools/essai-steam-menus.py
-      # 5 decembre : Roblox ne voyait pas la manette ; Sober a son propre
-      # interrupteur (allow_gamepad_permission), allume une fois, Sober ferme.
-      - name: Roblox reconnait la manette, 21 cas
-        run: python3 linux/tools/essai-sober-manettes.py
-      # 4 decembre : les ecrans des voitures de BeamNG.drive restaient vides
-      # (CEF tombait dans le conteneur) ; le jeu part hors du conteneur.
-      - name: BeamNG.drive se lance hors du conteneur de Steam, 31 cas
-        run: python3 linux/tools/essai-steam-sans-conteneur.py
-      # 28 novembre : les nouveautes de chaque mise a jour, en phrases, et la
-      # notification une fois par demarrage quand une mise a jour attend.
-      - name: Les nouveautes des mises a jour et leur notification, 40 cas
-        run: python3 linux/tools/essai-maj-nouveautes.py
       # 28 novembre : Verr Num allume a la connexion et dans la session,
       # jamais sur un portable, et toujours 0 (LightDM).
       - name: Verr Num allume tout seul, 7 cas
         run: sh linux/tools/essai-verr-num.sh
+      # 9 decembre : les programmes Rust de linux/outils (ce qui etait en
+      # Python), compiles dans Debian avec le Rust de la construction, et
+      # leurs essais (`cargo test`). Avant les essais qui s en servent.
+      - name: Les outils Rust (moteur de l installation, Steam, codes Alt...)
+        run: sh scripts/construire-outils.sh
       # 9 decembre : un seul trousseau, celui qu ouvre la connexion. Les
       # secrets d un ancien trousseau passent dans « login », verifies, dans
       # un trousseau FACTICE (son propre bus, son propre dossier).
@@ -218,7 +162,7 @@ jobs:
       # 28 novembre : GrenShell, le petit langage du terminal en francais et
       # en anglais (supprimer seulement ici, Tab), et Alt + le pave numerique.
       - name: GrenShell et les codes Alt, 86 cas
-        run: python3 linux/tools/essai-grenshell.py
+        run: GRENOS_ALT_CODES=linux/outils/target/release/grenos-alt-codes GRENOS_GRENSHELL=linux/outils/target/release/grenshell python3 linux/tools/essai-grenshell.py
       # 2 decembre : 545 vieux .deb (2,3 Go) ont fait bloquer le stockage
       # Supabase. Le depot vit sur GitHub, et le menage apres publication
       # ne retire que les vieux paquets.
@@ -232,10 +176,6 @@ jobs:
           sh linux/tools/essai-depot-apt.sh
       - name: La passerelle Supabase vers GitHub, 7 cas
         run: python3 linux/tools/passerelle-supabase.py --essai
-      # 2 decembre : « sitemap.xml » tape par Claude arrivait « site;qp<x »
-      # (clavier virtuel XTEST reste americain, vrai clavier francais).
-      - name: Claude tape juste sur un clavier AZERTY, 25 cas
-        run: python3 linux/tools/essai-mcp-clavier.py
       # 2 decembre : 2,3 Go d anciens paquets dans le bucket apt, projet
       # Supabase bloque (402). Ce qui part, ce qui reste, et les refus.
       - name: Le menage du depot APT ne casse jamais le depot, 22 cas
@@ -246,10 +186,10 @@ jobs:
         run: sh linux/tools/essai-installer.sh
       # 22 novembre, notre installateur : il efface des disques. Un refus ne
       # doit RIEN avoir ecrit, et l ecran montre exactement ce qui sera fait.
-      - name: Le moteur de l installation, aucun refus n ecrit, 41 cas
-        run: python3 linux/tools/essai-installation-moteur.py
+      # Depuis le 9 decembre, le moteur est en Rust : ses cas sont dans
+      # `cargo test` (linux/outils), lances par construire-outils.sh.
       - name: L ecran et le moteur font le meme calcul, 20000 tirages
-        run: python3 linux/tools/essai-installation-ecran.py
+        run: GRENOS_MOTEUR=linux/outils/target/release/grenos-installation python3 linux/tools/essai-installation-ecran.py
       # 22 novembre : sans ce mot, la cle monte en ECRITURE chaque partition
       # de chaque disque au demarrage (live-boot ; prouve sur ext4).
       - name: La cle n ecrit pas sur les disques du PC en demarrant
@@ -259,16 +199,6 @@ jobs:
             exit 1
           }
 
-      # CE QUE L ASSISTANT FAIT, pas ce qu il dit. I7 est le seul ecran dont
-      # le choix installe quelque chose ; neuf ecrans sur dix rangeaient une
-      # preference dans un fichier et rien n arrivait. Le controle verifie que
-      # chaque profil d usage ne nomme que des fiches QUI EXISTENT au
-      # catalogue — c est la faute du 25 septembre, ou `partition.conf`
-      # offrait btrfs sans `mkfs.btrfs` — et que l installateur sans ecran
-      # s arrete avant la borne de la file plutot que de se faire couper au
-      # milieu d un dpkg.
-      - name: Ce que l assistant installe vraiment, 17 cas
-        run: python3 linux/tools/essai-premier-travaux.py
 
       # DEUX PAQUETS NE PEUVENT PAS POSSEDER LE MEME CHEMIN, et j'ai paye cette
       # phrase une seconde fois : un glob sur `etc/**/*.conf` a ramasse
@@ -414,6 +344,12 @@ jobs:
           # exigé, et les essais des trois caisses avant la compilation.
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           sh scripts/construire-binaires.sh
+      # 2 decembre : « sitemap.xml » tape par Claude arrivait « site;qp<x »
+      # (clavier virtuel XTEST reste americain, vrai clavier francais).
+      # Depuis le 10 decembre, grenos-mcp est en Rust : l essai parle au
+      # binaire que l etape precedente vient de poser.
+      - name: Claude tape juste sur un clavier AZERTY, 25 cas
+        run: python3 linux/tools/essai-mcp-clavier.py
 
       # La clé du dépôt APT de grenOS. Elle vit dans le secret GitHub
       # APT_SIGNING_KEY : personne ne la voit passer, et l'image n'embarque que

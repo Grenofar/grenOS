@@ -13,6 +13,9 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# Ce qui était en Python (9 décembre) : un seul code, partagé avec linux/natif
+# et les programmes de linux/outils. pont.rs l'appelle directement.
+grenos-outils = { path = "../outils" }
 # `custom-protocol` : les pages sont intégrées dans le binaire et servies
 # sans serveur. Sans cette fonction, Tauri croit être en développement et
 # cherche un serveur Vite qui n'existe pas sur la machine de quelqu'un.

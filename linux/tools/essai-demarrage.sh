@@ -47,11 +47,10 @@ case "$*" in
     *) [ -e "$ETAT.plymouth" ] ;;
 esac
 EOF
-cat > "$T/bin/python3" <<'EOF'
+# Le terminal rendu en texte : grenos-terminal-texte (Rust, 10 décembre).
+cat > "$T/bin/grenos-terminal-texte" <<'EOF'
 #!/bin/sh
-case "$*" in
-    *0x4B3A*) if [ -e "$ETAT.plymouth" ]; then echo "texte TROP TOT" >> "$JOURNAL"; else echo "terminal en texte" >> "$JOURNAL"; fi ;;
-esac
+if [ -e "$ETAT.plymouth" ]; then echo "texte TROP TOT" >> "$JOURNAL"; else echo "terminal en texte" >> "$JOURNAL"; fi
 EOF
 cat > "$T/bin/xinit" <<'EOF'
 #!/bin/sh

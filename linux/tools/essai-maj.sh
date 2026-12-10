@@ -63,7 +63,7 @@ echo "--- ce qui est arrive ---"
 # n'existait pas, une entrée de menu, une icône. Sans eux, il faudrait regraver
 # une image pour changer autre chose qu'un programme.
 for fichier in /usr/bin/grenos-shell /usr/bin/grenos-maj /usr/bin/grenos-jeux \
-               /usr/lib/grenos/grenosui.py /usr/share/grenos/catalogue.json \
+               /usr/lib/grenos/temprep /usr/share/grenos/catalogue.json \
                /usr/lib/grenos/appliquer-systeme \
                /etc/systemd/system/grenos-maj-verif.timer \
                /etc/systemd/system/grenos-maj-auto.service \
@@ -138,14 +138,12 @@ echo "--- la commande du bouton est-elle seulement acceptee par apt ---"
 #
 # On lit donc la commande dans le module qui la lance vraiment, et on
 # l'execute. Si apt la refuse, l'etape rougit ici et non chez lui.
-COMMANDE=$(python3 -c "
-import sys
-sys.path.insert(0, '/usr/lib/grenos')
-import maj
-print(' '.join(maj.COMMANDE_MAJ))
-" 2>/dev/null || echo "")
+# La commande du paquet publie ; a defaut (paquet d avant le 10 decembre),
+# celle du depot.
+COMMANDE=$(cat /usr/share/grenos/commande-maj 2>/dev/null \
+        || cat linux/config/includes.chroot/usr/share/grenos/commande-maj 2>/dev/null || echo "")
 if [ -z "$COMMANDE" ]; then
-    echo "maj : impossible de lire COMMANDE_MAJ dans /usr/lib/grenos/maj.py" >&2
+    echo "maj : impossible de lire /usr/share/grenos/commande-maj" >&2
     exit 1
 fi
 echo "maj : le bouton lance « $COMMANDE »"

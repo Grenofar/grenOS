@@ -22,14 +22,21 @@ try:
 
     gi.require_version("Gtk", "3.0")
     from gi.repository import GLib, Gtk
-
-    import grenosui
 except (ImportError, ValueError) as souci:
     # Ce contrôle est un filet, pas une dépendance. S'il ne peut pas s'exécuter
     # ici, on le dit et on laisse la construction continuer : bloquer une image
     # parce que le vérificateur lui-même ne démarre pas serait absurde.
     print(f"styles : verification impossible ({souci})")
     sys.exit(0)
+
+# Les palettes et la feuille du système (grenosui.py jusqu'au 10 décembre).
+STYLE = "/usr/share/grenos/style"
+
+
+def lire(nom):
+    with open(f"{STYLE}/{nom}", encoding="utf-8") as fichier:
+        return fichier.read()
+
 
 # Les feuilles des programmes sont des constantes `STYLE = """..."""`.
 PROGRAMMES = ["/usr/bin/grenos-shell", "/usr/bin/grenos-bureau", "/usr/bin/grenplace"]
@@ -51,11 +58,11 @@ def main():
     bon = True
 
     # La feuille du système, dans ses deux palettes.
-    for nom, couleurs in (("grenosui (nuit)", grenosui.NUIT), ("grenosui (jour)", grenosui.JOUR)):
-        bon &= essayer(nom, grenosui.feuille(couleurs))
+    for nom in ("nuit", "jour"):
+        bon &= essayer(f"modele.css ({nom})", lire(f"{nom}.css") + lire("modele.css"))
 
     # Celles des programmes, avec les couleurs devant, comme à l'exécution.
-    entete = "".join(f"@define-color {n} {v};\n" for n, v in grenosui.NUIT.items())
+    entete = lire("nuit.css")
     for chemin in PROGRAMMES:
         for fichier in glob.glob(chemin):
             texte = open(fichier, encoding="utf-8").read()

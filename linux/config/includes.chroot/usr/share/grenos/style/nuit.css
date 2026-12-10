@@ -1,0 +1,19 @@
+/* La palette Nuit de grenOS : un rôle, une couleur.
+   Lu à la compilation par linux/natif/src/theme.rs (include_str!) et à la
+   construction par verif-style.py. Était dans grenosui.py jusqu'au 10 décembre. */
+@define-color fond #07080d;
+@define-color fond-haut #0f121b;
+@define-color fond-clair #151927;
+@define-color fond-creux #05060a;
+@define-color bord #1b1f2c;
+@define-color bord-clair #2a2f42;
+@define-color texte #e7e9f1;
+@define-color texte-faible #9aa1b5;
+@define-color accent #7c5cff;
+@define-color accent-clair #a796ff;
+@define-color accent-sombre #5b3fe0;
+@define-color second #22d3ee;
+@define-color survol #181c29;
+@define-color danger #ef4d5e;
+@define-color reussi #2bc48a;
+@define-color ombre rgba(0, 0, 0, 0.45);

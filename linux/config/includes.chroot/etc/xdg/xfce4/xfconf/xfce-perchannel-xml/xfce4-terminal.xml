@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Le terminal de grenOS : les couleurs de la palette « nuit » de grenosui.py,
+  Le terminal de grenOS : les couleurs de la palette « nuit » de /usr/share/grenos/style/nuit.css,
   la police Hack, ni barre de menus ni barre d'outils, un curseur fin.
 
   Grenofar, le 18 novembre : « customise l'ui de cmd, rend le bien et clean ».

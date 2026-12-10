@@ -19,22 +19,21 @@ sur les vraies cartes fr et us, xkbcomp + libxkbcommon).
 Ce que seul le vrai PC peut dire : que X accepte la carte posée sur le
 clavier virtuel, et que l'application lit bien ce qui arrive.
 """
-import importlib.machinery
-import importlib.util
-import io
 import json
 import os
+import re
+import subprocess
 import sys
 import tempfile
-from contextlib import redirect_stdout
 
-sys.dont_write_bytecode = True     # pas de __pycache__ dans includes.chroot
 ICI = os.path.dirname(os.path.abspath(__file__))
-CHEMIN = os.path.join(ICI, "../config/includes.chroot/usr/lib/grenos/grenos-mcp")
-chargeur = importlib.machinery.SourceFileLoader("grenos_mcp", CHEMIN)
-spec = importlib.util.spec_from_loader("grenos_mcp", chargeur)
-m = importlib.util.module_from_spec(spec)
-chargeur.exec_module(m)
+# grenos-mcp est en Rust depuis le 10 décembre : on parle au VRAI binaire, par
+# le protocole, comme Claude. construire-binaires.sh le pose à cet endroit.
+CHEMIN = os.environ.get("GRENOS_MCP") or os.path.join(
+    ICI, "../config/includes.chroot/usr/lib/grenos/grenos-mcp")
+if not os.access(CHEMIN, os.X_OK):
+    print("grenos-mcp n'est pas construit (%s) : sh scripts/construire-binaires.sh" % CHEMIN)
+    sys.exit(1)
 
 FAUTES = 0
 CAS = 0
@@ -97,6 +96,10 @@ FAUX_XDOTOOL = r'''#!%(python)s
 import os, re, shutil, sys
 T = os.environ["ESSAI"]
 a = sys.argv[1:]
+if a[:1] == ["getmouselocation"]:   # sans serveur X, grenos-mcp demande ici
+    x, y = os.environ.get("FAUX_POINTEUR", "500,400").split(",")
+    print("X=%%s\nY=%%s" %% (x, y))
+    sys.exit(0)
 open(os.path.join(T, "journal"), "a").write("xdotool " + " ".join(a) + "\n")
 # Touche choisie dans une carte, lue dans l'autre (relevé du 2 décembre).
 BROUILLE = %(brouille)r
@@ -139,18 +142,6 @@ BROUILLE = {
 }
 
 
-class FauxX:
-    def __init__(self, claviers, pointeur=(500, 400)):
-        self._claviers = claviers
-        self._pointeur = pointeur
-
-    def claviers(self):
-        return self._claviers
-
-    def pointeur(self):
-        return self._pointeur
-
-
 PC = [(3, "Virtual core keyboard", True), (5, "Virtual core XTEST keyboard", False),
       (10, "SINO WEALTH Gaming KB  Keyboard", False), (13, "Power Button", False)]
 
@@ -184,13 +175,41 @@ def poser(claviers=PC, maitre="fr", virtuel="us", autres=None, sans_xkbcomp=Fals
     for n, nom in cartes.items():
         if nom is not None and any(n == c[0] for c in claviers):
             open(os.path.join(T, "carte-%d" % n), "w").write(carte(nom))
-    m.POSE.clear()
-    m.ARRET["pose"] = False
-    os.environ["PATH"] = os.path.join(T, "bin-sans-xkbcomp" if sans_xkbcomp else "bin")
-    for v in ("FAUX_POSE_REFUSEE", "FAUX_RELU_AUTREMENT", "FAUX_RELU_COMME_X"):
-        os.environ.pop(v, None)
-    os.environ.update(env or {})
-    m.x_natif = lambda: FauxX(claviers)
+    ENV.clear()
+    ENV.update(os.environ)
+    ENV["PATH"] = os.path.join(T, "bin-sans-xkbcomp" if sans_xkbcomp else "bin")
+    ENV["GRENOS_MCP_ESSAI_CLAVIERS"] = json.dumps(claviers)
+    ENV["GRENOS_MCP_CURSEUR"] = "0"
+    for v in ("FAUX_POSE_REFUSEE", "FAUX_RELU_AUTREMENT", "FAUX_RELU_COMME_X", "FAUX_POINTEUR"):
+        ENV.pop(v, None)
+    ENV.update(env or {})
+
+
+ENV = {}
+
+
+def appeler(*appels):
+    """Un grenos-mcp neuf, et ses appels d'outils : (outil, arguments).
+    Rend les résultats, dans l'ordre."""
+    lignes = [json.dumps({"jsonrpc": "2.0", "id": i + 1, "method": "tools/call",
+                          "params": {"name": nom, "arguments": arguments}})
+              for i, (nom, arguments) in enumerate(appels)]
+    p = subprocess.run([CHEMIN], input="\n".join(lignes) + "\n", capture_output=True,
+                       text=True, env=ENV, timeout=60)
+    return [json.loads(l)["result"] for l in p.stdout.splitlines() if l.strip()]
+
+
+def taper(*textes):
+    return appeler(*[("clavier_taper", {"texte": t}) for t in textes])[-1]
+
+
+def xdotool(*arguments):
+    subprocess.run([os.path.join(T, "bin", "xdotool")] + [str(a) for a in arguments], env=ENV)
+
+
+def nom_disposition(carte):
+    t = re.search(r'xkb_symbols "([^"]*)"', carte)
+    return t.group(1).replace("_", "+") if t else "?"
 
 
 def lire(nom):
@@ -199,7 +218,7 @@ def lire(nom):
 
 
 def carte_de(n):
-    return m.nom_disposition(lire("carte-%d" % n).encode()) if lire("carte-%d" % n) else None
+    return nom_disposition(lire("carte-%d" % n)) if lire("carte-%d" % n) else None
 
 
 def poses():
@@ -207,24 +226,23 @@ def poses():
             if l.startswith("xkbcomp") and not l.rstrip().endswith(" -")]
 
 
-m.journal = lambda t: None
 
 print("le défaut, tel qu'il était :")
 poser()
-m.xdotool("type", "--delay", 8, "--", "sitemap.xml")
+xdotool("type", "--delay", 8, "--", "sitemap.xml")
 verifier(lire("arrive") == "site;qp<x;l", "sans la correction, « sitemap.xml » arrive « %s » (« site;qp<x » vu le 2 décembre)" % lire("arrive"))
 poser()
-m.xdotool("key", "--", "ctrl+a")
+xdotool("key", "--", "ctrl+a")
 verifier(lire("arrive") == "ctrl+q", "sans la correction, ctrl+a devient %s (ferme le navigateur)" % lire("arrive"))
 
 print("la personne a tapé en dernier (maître français, virtuel américain) :")
 for texte in ("sitemap.xml", "https://grenos.vercel.app/about", "été à ç ù : / . @ < > ; ! ? , m",
               "Bonjour, ça marche ? Oui : 100 % à 9 h."):
     poser()
-    r = m.outil_taper({"texte": texte})
+    r = taper(texte)
     verifier(lire("arrive") == texte and not r["isError"], "« %s » arrive tel quel" % texte)
 poser()
-m.outil_taper({"texte": "sitemap.xml"})
+taper("sitemap.xml")
 verifier(carte_de(5) == "pc+fr+inet(evdev)", "le clavier virtuel a pris la carte française")
 verifier(poses() == ["5"], "seul le clavier virtuel reçoit une carte (le maître est déjà juste)")
 verifier(carte_de(10) == "pc+fr+inet(evdev)", "le vrai clavier garde sa carte")
@@ -233,83 +251,66 @@ pose = next((i for i, l in enumerate(journal.splitlines()) if l.startswith("xkbc
 frappe = next((i for i, l in enumerate(journal.splitlines()) if l.startswith("xdotool type")), None)
 verifier(pose is not None and frappe is not None and pose < frappe, "la carte est posée AVANT la frappe")
 poser()
-m.outil_touches({"touches": "ctrl+a BackSpace"})
+appeler(("clavier_touches", {"touches": "ctrl+a BackSpace"}))
 verifier(lire("arrive") == "ctrl+a BackSpace", "clavier_touches : ctrl+a reste ctrl+a (%s)" % lire("arrive"))
 
 print("Claude a tapé en dernier avec l'ancienne version (maître = virtuel américain) :")
 poser(maitre="us")
-m.outil_taper({"texte": "sitemap.xml"})
+taper("sitemap.xml")
 verifier(lire("arrive") == "sitemap.xml", "« sitemap.xml » arrive tel quel")
 verifier(sorted(poses()) == ["3", "5"], "le maître reçoit aussi la carte, sinon xdotool lirait l'ancienne")
 
 print("déjà aligné :")
 poser(virtuel="fr")
-m.outil_taper({"texte": "sitemap.xml"})
+taper("sitemap.xml")
 verifier(poses() == [] and lire("arrive") == "sitemap.xml", "rien n'est reposé, et le texte arrive")
 poser(env={"FAUX_RELU_AUTREMENT": "1"})
-m.outil_taper({"texte": "a"})
-m.outil_taper({"texte": "b"})
-m.outil_taper({"texte": "c"})
+taper("a", "b", "c")
 verifier(poses() == ["5"], "une carte relue un peu autrement par X n'est posée qu'une fois (%s)" % poses())
 poser(env={"FAUX_RELU_COMME_X": "1"})
-m.outil_taper({"texte": "a"})
-m.POSE.clear()                  # grenos-mcp relancé : il a tout oublié
-m.outil_taper({"texte": "sitemap.xml"})
+taper("a")
+taper("sitemap.xml")            # grenos-mcp relancé : il a tout oublié
 verifier(poses() == ["5"] and lire("arrive").endswith("sitemap.xml"),
          "« pc_fr_inet » relu par X : même clavier, pas reposé après une relance (%s)" % poses())
 
 print("plusieurs claviers :")
 deux = PC + [(20, "Clavier suisse", False)]
 poser(claviers=deux, maitre="ch", autres={20: "ch"})
-m.outil_taper({"texte": "x"})
+taper("x")
 verifier(carte_de(5) == "pc+ch+inet(evdev)", "le virtuel prend la carte du dernier clavier utilisé (suisse)")
 poser(claviers=deux, maitre="us", autres={20: "ch"})
-m.outil_taper({"texte": "x"})
+taper("x")
 verifier(carte_de(5) == "pc+fr+inet(evdev)", "dernier utilisé inconnu : la carte la plus répandue (française)")
 poser(claviers=[(3, "Virtual core keyboard", True), (5, "Virtual core XTEST keyboard", False)], maitre="us")
-r = m.outil_taper({"texte": "x"})
+r = taper("x")
 verifier(poses() == [] and lire("arrive") == "x" and not r["isError"], "aucun vrai clavier : rien n'est posé, la frappe a lieu")
 
 print("quand ça ne marche pas, on tape quand même :")
 poser(sans_xkbcomp=True)
-r = m.outil_taper({"texte": "abc"})
+r = taper("abc")
 verifier("xdotool type" in lire("journal") and not r["isError"], "xkbcomp absent : la frappe a lieu, sans erreur")
 poser(env={"FAUX_POSE_REFUSEE": "1"})
-r = m.outil_taper({"texte": "abc"})
+r = taper("abc")
 verifier("xdotool type" in lire("journal") and not r["isError"], "X refuse la carte : la frappe a lieu, sans erreur")
 
 
-def x_casse():
-    raise OSError("libXi.so.6: cannot open shared object file")
-
-
-poser()
-m.x_natif = x_casse
-m.pointeur_reel = lambda: (500, 400)
-r = m.outil_taper({"texte": "abc"})
-verifier("xdotool type" in lire("journal") and not r["isError"], "libXi illisible : la frappe a lieu, sans erreur")
-m.pointeur_reel = lambda: m.x_natif().pointeur()
-
+poser(env={"GRENOS_MCP_ESSAI_CLAVIERS": "illisible"})
+r = taper("abc")
+verifier("xdotool type" in lire("journal") and not r["isError"], "claviers illisibles : la frappe a lieu, sans erreur")
 print("l'arrêt d'urgence passe avant tout :")
-poser(claviers=PC)
-m.x_natif = lambda: FauxX(PC, pointeur=(0, 0))
-try:
-    m.outil_taper({"texte": "abc"})
-    arrete = False
-except PermissionError:
-    arrete = True
-verifier(arrete and poses() == [] and "xdotool" not in lire("journal"),
+poser(claviers=PC, env={"FAUX_POINTEUR": "0,0"})
+r = taper("abc")
+verifier(r["isError"] and "ARRÊT" in r["content"][0]["text"] and poses() == []
+         and "xdotool type" not in lire("journal"),
          "pointeur dans le coin : ni carte posée, ni frappe")
-
 print("par le protocole, comme Claude l'appelle :")
 poser()
-sortie = io.StringIO()
-with redirect_stdout(sortie):
-    m.traiter({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
-               "params": {"name": "clavier_taper", "arguments": {"texte": "sitemap.xml"}}})
-reponse = json.loads(sortie.getvalue())
-verifier(reponse["result"]["isError"] is False and lire("arrive") == "sitemap.xml", "tools/call clavier_taper : « sitemap.xml » arrive")
-
+p = subprocess.run([CHEMIN], input=json.dumps({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                   "params": {"name": "clavier_taper", "arguments": {"texte": "sitemap.xml"}}}) + "\n",
+                   capture_output=True, text=True, env=ENV, timeout=60)
+reponse = json.loads(p.stdout)
+verifier(reponse["id"] == 7 and reponse["result"]["isError"] is False and lire("arrive") == "sitemap.xml",
+         "tools/call clavier_taper : « sitemap.xml » arrive")
 print("le presse-papiers de la personne :")
 tout = (lire("tout") + lire("journal")).splitlines()
 verifier(any(l.startswith("xdotool type") for l in tout)

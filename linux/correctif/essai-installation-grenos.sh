@@ -5,7 +5,7 @@
 #
 # essai-installation.sh rejoue les étapes de Calamares ; celui-ci lance le
 # VRAI moteur (usr/lib/grenos/grenos-installation de ce dépôt), avec un plan
-# comme l'écran l'envoie, sur l'image publiée. Deux machines :
+# comme l'écran l'envoie, sur l'image publiée. Trois machines :
 #
 #   A. un disque vide, « Utiliser tout le disque », un compte avec mot de
 #      passe, le clavier du Québec : le disque démarre SEUL (OVMF, Secure
@@ -13,7 +13,12 @@
 #   B. un disque partagé : partition EFI avec un faux Windows, une partition
 #      à garder, une à supprimer. « Supprimer », puis « Créer pour grenOS »
 #      (22 Gio). Pas un octet de ce qui reste ne bouge ; et un plan périmé
-#      n'écrit rien.
+#      n'écrit rien ;
+#   C. (9 décembre) un disque PLEIN de Windows, comme un PC du commerce :
+#      EFI, réservée, un vrai NTFS sur tout le reste, avec des fichiers.
+#      « Réduire », puis grenOS dans la place rendue. Les fichiers de
+#      Windows sont relus octet par octet ; sa partition commence au même
+#      endroit, plus petite de ce qui a été montré.
 #
 # Rien ne touche aux disques de la machine qui lance l'essai : le moteur ne
 # reçoit que des fichiers montés en boucle.
@@ -68,8 +73,13 @@ echo firmware > "$OUT/cle-factice/grenos/affichage"
 # de la fenêtre (grenos-ui, systeme::privilegie).
 moteur() { # action
     setsid -w sudo -n env GRENOS_IMAGES="$OUT/fs.sq:$CORRECTIF" GRENOS_SANS_EFI=1 GRENOS_SANS_NVRAM=1 \
-        GRENOS_CLE="$OUT/cle-factice" python3 -B "$MOTEUR" "$1"
+        GRENOS_CLE="$OUT/cle-factice" "$MOTEUR" "$1"
 }
+# Le moteur est en Rust depuis le 9 décembre : scripts/construire-outils.sh
+# l'a compilé et posé à son chemin.
+if [ ! -x "$MOTEUR" ] || head -c 2 "$MOTEUR" | grep -q '#!'; then
+    faute "le moteur Rust n est pas compile (scripts/construire-outils.sh)"
+fi
 
 champ() { # disque, expression python sur « d » : lu dans ce que voit l'écran
     moteur lister | python3 -c '
@@ -286,4 +296,75 @@ grep -q '^autologin-user=camille$' "$MONTE/etc/lightdm/lightdm.conf" || faute "B
 umount "$MONTE"
 hote_intact B
 echo "INSTALLATEUR B : Windows et la partition gardee intacts, grenOS 22 Gio dans l espace libere" | tee -a "$OUT/verdict.txt"
+
+# ================================================ C : réduire Windows (9 décembre)
+etape "C : un disque plein de Windows, reduire, installer grenOS a cote"
+for b in "${BOUCLES[@]}"; do losetup -d "$b" 2>/dev/null || true; done
+BOUCLES=()
+rm -f "$OUT/disque-b.img"
+preparer "$OUT/disque-c.img" 40G
+C=$BOUCLE
+printf '%s\n' 'label: gpt' \
+    'start=1MiB, size=300MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="EFI system partition"' \
+    'start=301MiB, size=16MiB, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE, name="Microsoft reserved partition"' \
+    'start=317MiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Basic data partition"' | sfdisk -q "$C"
+partx -u "$C" 2>/dev/null || true
+udevadm settle || true
+mkfs.vfat -F 32 -n SYSTEM "${C}p1" >/dev/null
+mkntfs -Q -q -L Windows "${C}p3"
+mount -t ntfs-3g "${C}p3" "$MONTE"
+mkdir -p "$MONTE/Users/Lea/Documents" "$MONTE/Windows/System32"
+head -c 900000000 /dev/urandom > "$MONTE/Users/Lea/Documents/photos.bin"
+echo "les reglages de Windows" > "$MONTE/Windows/System32/config.txt"
+umount "$MONTE"
+sync
+udevadm settle || true
+PHOTOS=$(ntfscat "${C}p3" /Users/Lea/Documents/photos.bin | sha256sum)
+NTFS_UUID=$(blkid -p -s UUID -o value "${C}p3")
+
+GARDE_MIN=$(champ "$C" '[p for p in d["partitions"] if p["genre"] == "windows"][0].get("reductible_mio")')
+if [ "$GARDE_MIN" = None ]; then
+    faute "C : le moteur ne propose pas de reduire ce Windows ($(champ "$C" '[p.get("reduction_raison") for p in d["partitions"]]'))"
+fi
+echo "Windows peut garder au moins $GARDE_MIN Mio"
+GARDE=$((20 * 1024))
+[ "$GARDE_MIN" -le "$GARDE" ] || faute "C : minimum $GARDE_MIN Mio, plus que $GARDE"
+EMPREINTE=$(champ "$C" 'd["empreinte"]')
+plan_c() {
+    python3 -c '
+import json, sys
+print(json.dumps({"disque": sys.argv[1], "empreinte": sys.argv[2], "effacer": False, "supprimer": [],
+  "reduire": {"dev": sys.argv[1] + "p3", "taille_mio": int(sys.argv[3])},
+  "zone_mio": 317 + int(sys.argv[3]), "taille_mio": 0,
+  "compte": {"login": "lea", "nom": "Lea", "mot_de_passe": None},
+  "clavier": {"disposition": "fr", "variante": ""}, "fuseau": "Europe/Paris"}))' "$C" "$EMPREINTE" "$GARDE"
+}
+plan_c | moteur installer > "$OUT/moteur-c.log" 2>&1 \
+    || { tail -n 20 "$OUT/moteur-c.log"; tail -n 60 /var/log/grenos-installation.log || true; faute "C : le moteur s est arrete"; }
+grep -q '^FINI$' "$OUT/moteur-c.log" || faute "C : le moteur n a pas dit FINI"
+grep -q 'Réduction de Windows' "$OUT/moteur-c.log" || faute "C : l ecran n a pas vu la reduction"
+udevadm settle || true
+
+sfdisk -J "$C" | python3 -c '
+import json, sys
+p = sorted(json.load(sys.stdin)["partitiontable"]["partitions"], key=lambda x: x["start"])
+vu = [(x["start"] // 2048, x["size"] // 2048) for x in p][:3]
+attendu = [(1, 300), (301, 16), (317, int(sys.argv[1]))]
+if vu != attendu:
+    sys.exit(f"table : {vu} au lieu de {attendu}")
+if len(p) != 4 or p[3]["start"] // 2048 != 317 + int(sys.argv[1]):
+    sys.exit(f"grenOS n est pas juste apres Windows : {p}")' "$GARDE" || faute "C : la table n est pas celle montree"
+[ "$(blkid -p -s UUID -o value "${C}p3")" = "$NTFS_UUID" ] || faute "C : Windows a ete reformate"
+# Windows est marqué « à vérifier » (chkdsk à son prochain démarrage) : on
+# le lit sans le monter, comme Windows le verra.
+[ "$(ntfscat -f "${C}p3" /Users/Lea/Documents/photos.bin | sha256sum)" = "$PHOTOS" ] || faute "C : les fichiers de Windows ont change"
+[ "$(ntfscat -f "${C}p3" /Windows/System32/config.txt)" = "les reglages de Windows" ] || faute "C : Windows a perdu ses reglages"
+mount -o ro "${C}p1" "$MONTE"
+[ -f "$MONTE/EFI/debian/shimx64.efi" ] || faute "C : grenOS n est pas sur la partition EFI de Windows"
+umount "$MONTE"
+mount -o ro "${C}p4" "$MONTE"
+grep -q '^lea:' "$MONTE/etc/passwd" || faute "C : le compte n est pas sur le disque"
+umount "$MONTE"
+hote_intact C
+echo "INSTALLATEUR C : Windows reduit a $GARDE Mio, ses fichiers intacts, grenOS installe a cote" | tee -a "$OUT/verdict.txt"
 echo "INSTALLATEUR : notre installateur est prouve de bout en bout" | tee -a "$OUT/verdict.txt"

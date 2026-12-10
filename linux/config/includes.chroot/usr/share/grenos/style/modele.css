@@ -1,0 +1,260 @@
+/* La feuille GTK de tout le système, après les @define-color de la palette.
+   Lu à la compilation par linux/natif/src/theme.rs (include_str!) et à la
+   construction par verif-style.py. Était dans grenosui.py jusqu'au 10 décembre. */
+* {
+    font-family: "Inter", "DejaVu Sans", sans-serif;
+    font-size: 14px;
+}
+
+window, .fenetre { background-color: @fond; color: @texte; }
+
+/* ---- Le texte : une échelle, et on s'y tient --------------------------- */
+.titre {
+    font-size: 27px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    color: @texte;
+}
+.sous { font-size: 13.5px; color: @texte-faible; }
+.section {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    color: @texte-faible;
+}
+.entree-titre { font-weight: 600; }
+.grand-chiffre { font-size: 22px; font-weight: 700; color: @accent-clair; }
+
+/* ---- La carte : l'unité de mise en page de tout le système ------------- */
+.carte {
+    background-image: linear-gradient(to bottom, @fond-clair, @fond-haut);
+    border: 1px solid @bord;
+    border-radius: 16px;
+    padding: 18px;
+}
+.carte:hover { border-color: @bord-clair; }
+
+.carte-accent {
+    background-image: linear-gradient(135deg, alpha(@accent, 0.18), alpha(@second, 0.14));
+    border: 1px solid alpha(@accent, 0.45);
+    border-radius: 18px;
+    padding: 20px;
+}
+
+/* ---- Les boutons ------------------------------------------------------- */
+/* `background-image: none` n'est pas une coquetterie : le thème GTK du
+   système peint ses boutons avec une image de dégradé, et une image couvre la
+   couleur de fond. Sans cette ligne, tous nos boutons restent gris. */
+button, .bouton {
+    color: @texte;
+    background-color: @fond-clair;
+    background-image: none;
+    border: 1px solid @bord;
+    border-radius: 12px;
+    padding: 10px 18px;
+    font-weight: 600;
+    box-shadow: none;
+    text-shadow: none;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+button:hover, .bouton:hover {
+    background-color: @survol;
+    background-image: none;
+    border-color: @accent;
+}
+button:active {
+    background-color: @accent-sombre;
+    background-image: none;
+    color: #ffffff;
+    border-color: @accent-sombre;
+}
+button:disabled {
+    color: @texte-faible;
+    background-color: @fond-creux;
+    background-image: none;
+    border-color: @bord;
+}
+
+.principal {
+    background-image: linear-gradient(to bottom, @accent-clair, @accent);
+    color: #ffffff;
+    border: 1px solid @accent-sombre;
+}
+.principal:hover {
+    background-image: linear-gradient(to bottom, @accent-clair, @accent-clair);
+    border-color: @accent;
+}
+.principal:disabled {
+    background-image: none;
+    background-color: @fond-creux;
+    color: @texte-faible;
+    border-color: @bord;
+}
+
+.discret {
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+    font-weight: 500;
+}
+.discret:hover { background-color: @survol; border-color: @bord; }
+
+.danger { color: @danger; border-color: alpha(@danger, 0.4); }
+.danger:hover { background-color: @danger; background-image: none; color: #ffffff; }
+
+/* ---- Les champs -------------------------------------------------------- */
+entry {
+    background-color: @fond-creux;
+    background-image: none;
+    color: @texte;
+    border: 1px solid @bord;
+    border-radius: 12px;
+    padding: 11px 14px;
+    caret-color: @accent;
+    transition: border-color 140ms ease;
+}
+entry:focus { border-color: @accent; }
+entry image { color: @texte-faible; }
+
+.apercu {
+    font-family: "Hack", monospace;
+    color: @accent-clair;
+    font-size: 16px;
+    letter-spacing: 0.3px;
+}
+.erreur { color: @danger; font-size: 13px; }
+.reussi { color: @reussi; font-size: 13px; }
+
+/* ---- Les listes et les onglets latéraux -------------------------------- */
+stacksidebar {
+    background-color: @fond-creux;
+    border-right: 1px solid @bord;
+}
+stacksidebar list { background-color: transparent; }
+stacksidebar row {
+    border-radius: 10px;
+    margin: 3px 8px;
+    padding: 9px 12px;
+    color: @texte-faible;
+    transition: background-color 130ms ease, color 130ms ease;
+}
+stacksidebar row:hover { background-color: @survol; color: @texte; }
+stacksidebar row:selected {
+    background-image: linear-gradient(to right, alpha(@accent, 0.30), alpha(@accent, 0.14));
+    color: @texte;
+    box-shadow: inset 3px 0 0 @accent;
+}
+stacksidebar row label { font-weight: 600; }
+
+/* ---- Les barres de défilement, fines et discrètes ---------------------- */
+scrollbar { background-color: transparent; border: none; }
+scrollbar slider {
+    background-color: @bord-clair;
+    border-radius: 10px;
+    min-width: 8px;
+    min-height: 34px;
+    border: 3px solid transparent;
+    background-clip: padding-box;
+}
+scrollbar slider:hover { background-color: @accent; }
+
+/* ---- Le reste ---------------------------------------------------------- */
+separator { background-color: @bord; min-height: 1px; min-width: 1px; }
+
+progressbar trough {
+    background-color: @fond-creux;
+    border: 1px solid @bord;
+    border-radius: 999px;
+    min-height: 10px;
+}
+progressbar progress {
+    background-image: linear-gradient(to right, @accent, @second);
+    border-radius: 999px;
+    min-height: 10px;
+}
+
+switch {
+    background-color: @fond-creux;
+    border: 1px solid @bord;
+    border-radius: 999px;
+}
+switch:checked { background-color: @accent; border-color: @accent; }
+switch slider { border-radius: 999px; }
+
+scale trough {
+    background-color: @fond-creux;
+    border: 1px solid @bord;
+    border-radius: 999px;
+    min-height: 8px;
+}
+scale highlight {
+    background-image: linear-gradient(to right, @accent, @accent-clair);
+    border-radius: 999px;
+}
+scale slider {
+    background-color: #ffffff;
+    border: 1px solid @bord-clair;
+    border-radius: 999px;
+    min-width: 18px;
+    min-height: 18px;
+}
+
+expander title { color: @texte-faible; font-weight: 600; }
+expander title:hover { color: @texte; }
+
+textview, textview text {
+    background-color: @fond-creux;
+    color: @texte-faible;
+    font-family: "Hack", monospace;
+    font-size: 12.5px;
+}
+
+/* LES INFOBULLES (9 décembre). Grenofar : « du texte en blanc sur fond blanc
+   en thème clair » et « problème avec les border-radius des aperçus de nom
+   d'app ». Adwaita (gtk-contained.css) écrit `tooltip * { color: white }`, une
+   ombre de texte noire, `tooltip.background` sombre, et arrondit le CADRE
+   d'une infobulle composée à 5 px (`tooltip.csd decoration`) : notre bulle
+   claire gardait son texte blanc, et ses coins à 10 px sortaient d'un cadre
+   à 5 px. Chaque nœud est donc dit ici, au même rayon. */
+tooltip, tooltip.background {
+    background-color: @fond-haut;
+    background-clip: padding-box;
+    border: 1px solid @bord;
+    border-radius: 10px;
+    box-shadow: none;
+    color: @texte;
+    text-shadow: none;
+}
+tooltip * {
+    background-color: transparent;
+    color: @texte;
+    text-shadow: none;
+}
+tooltip decoration, tooltip.csd decoration {
+    background-color: transparent;
+    border-radius: 10px;
+    box-shadow: none;
+}
+
+menu, .menu {
+    background-color: @fond-haut;
+    border: 1px solid @bord;
+    border-radius: 12px;
+    padding: 6px;
+}
+menuitem {
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: @texte;
+}
+menuitem:hover { background-color: @accent; color: #ffffff; }
+
+/* L'anneau qui marque la personne : une pastille avec son initiale. */
+.avatar {
+    background-image: linear-gradient(135deg, @accent, @second);
+    color: #ffffff;
+    font-size: 19px;
+    font-weight: 800;
+    border-radius: 999px;
+    padding: 10px 16px;
+}

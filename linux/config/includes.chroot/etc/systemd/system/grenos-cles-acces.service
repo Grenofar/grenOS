@@ -1,5 +1,5 @@
 [Unit]
-Description=grenOS : la cle d'acces virtuelle (relais uhid, voir cles_acces.py)
+Description=grenOS : la cle d'acces virtuelle (relais uhid, linux/outils : cles_acces.rs)
 After=systemd-udevd.service
 
 [Service]

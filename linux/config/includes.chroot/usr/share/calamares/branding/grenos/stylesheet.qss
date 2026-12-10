@@ -28,7 +28,7 @@
  * contient la chaîne `stylesheet.qss` — vérifié dans le .deb, pas supposé —
  * et lit ce fichier dans le dossier d'habillage.
  *
- * Les couleurs sont celles de `grenosui.py`, qui tient la seule palette du
+ * Les couleurs sont celles de `usr/share/grenos/style`, seule palette du
  * système. Les recopier ici est un doublon assumé : Calamares ne sait pas
  * lire notre Python, et un installateur qui déparaille est pire qu'une
  * constante répétée une fois.

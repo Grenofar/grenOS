@@ -1,0 +1,31 @@
+# Où chaque programme de linux/outils se pose dans l'image (9 décembre).
+# Un programme par ligne : <nom du binaire Cargo> <chemin dans includes.chroot>.
+# Le chemin est celui du script Python qu'il remplace : services, polkit,
+# grenos-ui et raccourcis n'ont rien à changer. Lu par
+# scripts/construire-outils.sh ; chaque chemin est aussi dans .gitignore
+# (le binaire n'est jamais suivi, la CI le compile).
+grenos-installation usr/lib/grenos/grenos-installation
+grenos-steam-shaders usr/lib/grenos/grenos-steam-shaders
+grenos-steam-sans-conteneur usr/lib/grenos/grenos-steam-sans-conteneur
+grenos-steam-bibliotheques usr/lib/grenos/grenos-steam-bibliotheques
+grenos-steam-menus usr/lib/grenos/grenos-steam-menus
+grenos-steam-manettes usr/lib/grenos/grenos-steam-manettes
+grenos-sober-manettes usr/lib/grenos/grenos-sober-manettes
+grenos-alt-codes usr/lib/grenos/grenos-alt-codes
+grenos-navigateur usr/bin/grenos-navigateur
+grenos-parametres usr/bin/grenos-parametres
+grenos-fichiers usr/bin/grenos-fichiers
+grenos-installer-choix usr/lib/grenos/grenos-installer-choix
+grenos-maj-nouveautes usr/lib/grenos/grenos-maj-nouveautes
+grenos-maj-notifier usr/lib/grenos/grenos-maj-notifier
+grenos-trousseau usr/lib/grenos/grenos-trousseau
+grenos-video usr/lib/grenos/grenos-video
+gren usr/bin/gren
+grenget usr/bin/grenget
+grenshell usr/bin/grenshell
+grenos-disposer-ecrans usr/bin/grenos-disposer-ecrans
+grenos-terminal-texte usr/lib/grenos/grenos-terminal-texte
+grenos-materiel usr/lib/grenos/grenos-materiel
+grenos-cles-acces usr/lib/grenos/grenos-cles-acces
+grenos-cles-acces-relais usr/lib/grenos/grenos-cles-acces-relais
+temprep usr/lib/grenos/temprep

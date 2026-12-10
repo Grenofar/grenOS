@@ -864,11 +864,14 @@ echo "grenos: un seul installateur a la fois, la cle reste cachee jusqu a la fin
 # Notre installateur (22 novembre) : la page, le moteur, ses outils. Un seul
 # absent, et « Installer grenOS » serait un bouton sans rien derriere.
 MOTEUR=/usr/lib/grenos/grenos-installation
-if [ ! -x "$MOTEUR" ] || ! python3 -B -c "compile(open('$MOTEUR', encoding='utf-8').read(), 'moteur', 'exec')"; then
-    echo "grenos: $MOTEUR absent, pas executable ou illisible par python3" >&2
+# En Rust depuis le 9 decembre (linux/outils) : il doit TOURNER dans l image,
+# pas seulement y etre. `calculer` sans plan ne lit aucun disque et rend [].
+if [ ! -x "$MOTEUR" ] || [ "$(echo null | "$MOTEUR" calculer 2>/dev/null)" != "[]" ]; then
+    echo "grenos: $MOTEUR absent, pas executable ou ne tourne pas dans l image" >&2
     exit 1
 fi
-for outil in sfdisk wipefs partx blockdev mkfs.vfat mkfs.ext4 unsquashfs lsblk blkid udevadm pgrep efibootmgr; do
+# ntfsresize : « Reduire » Windows (9 decembre).
+for outil in sfdisk wipefs partx blockdev mkfs.vfat mkfs.ext4 unsquashfs lsblk blkid udevadm pgrep efibootmgr ntfsresize; do
     if ! command -v "$outil" >/dev/null 2>&1 && [ ! -x "/usr/sbin/$outil" ] && [ ! -x "/sbin/$outil" ]; then
         echo "grenos: l installateur a besoin de $outil, absent de l image" >&2
         exit 1
@@ -997,7 +1000,6 @@ echo "--- grenOS : le navigateur sait-il ce que la carte decode ---"
 manque=""
 [ -f /etc/systemd/system/grenos-video.service ] || manque="$manque le-service"
 [ -x /usr/lib/grenos/grenos-video ] || manque="$manque le-script"
-[ -f /usr/lib/grenos/video.py ] || manque="$manque le-module"
 if [ -n "$manque" ]; then
     echo "grenos: le reglage video du navigateur est incomplet :$manque" >&2
     exit 1
@@ -1210,23 +1212,22 @@ python3 - <<'MAJ'
 import re
 import sys
 
-sys.path.insert(0, "/usr/lib/grenos")
+# La commande vit dans /usr/share/grenos/commande-maj depuis le 10 decembre
+# (maj.py, qui la portait, est parti avec le passage en Rust).
 try:
-    import maj
-except Exception as souci:
-    print("grenos: impossible de lire maj.py : %s" % souci, file=sys.stderr)
+    COMMANDE_MAJ = open("/usr/share/grenos/commande-maj", encoding="utf-8").read().split()
+except OSError as souci:
+    print("grenos: impossible de lire commande-maj : %s" % souci, file=sys.stderr)
     raise SystemExit(1)
 
 # Tout ce qui suit `apt-get`, valeurs comprises : un `-o` dont la valeur
 # differe est une divergence comme une autre.
-attendu = list(maj.COMMANDE_MAJ[1:])
+attendu = list(COMMANDE_MAJ[1:])
 # Depuis le 1er octobre le BOUTON ne pose plus rien : il telecharge et arme
 # le service d avant-bureau. COMMANDE_MAJ est donc ce que lance CE service,
 # et c est lui que le garde compare — la phrase disait encore « le bouton ».
 print("grenos: la mise a jour au demarrage lance : %s"
-      % " ".join(maj.COMMANDE_MAJ))
-print("grenos: le bouton telecharge : %s"
-      % " ".join(maj.COMMANDE_TELECHARGER))
+      % " ".join(COMMANDE_MAJ))
 
 # LE MODE AUTOMATIQUE N'INSTALLE PLUS RIEN A CHAUD, ET C'EST CE QU'ON JUGE.
 #
@@ -1693,7 +1694,10 @@ echo "--- grenOS : l horloge automatique a-t-elle un demon derriere ---"
 #
 # Le garde est ancre sur ce que le CODE OFFRE, pas sur une liste de paquets :
 # le jour ou l interrupteur disparait, il se tait tout seul.
-if grep -q 'set-ntp' /usr/lib/grenos/heure.py 2> /dev/null; then
+# heure.py est parti avec le passage en Rust (9 decembre) : l interrupteur
+# vit dans grenos-ui (linux/outils/src/reglages.rs). Sans cette ligne, le
+# garde s etait tu, exactement ce que la phrase ci-dessus annoncait.
+if grep -qa 'set-ntp' /usr/bin/grenos-ui /usr/lib/grenos/heure.py 2> /dev/null; then
     demon=""
     if [ -f /usr/lib/systemd/system/systemd-timesyncd.service ]; then
         demon="systemd-timesyncd"

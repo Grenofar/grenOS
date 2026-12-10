@@ -1,0 +1,19 @@
+/* La palette Jour de grenOS : les mêmes rôles que nuit.css.
+   Lu à la compilation par linux/natif/src/theme.rs (include_str!) et à la
+   construction par verif-style.py. Était dans grenosui.py jusqu'au 10 décembre. */
+@define-color fond #f3f6fc;
+@define-color fond-haut #ffffff;
+@define-color fond-clair #ffffff;
+@define-color fond-creux #e9eef8;
+@define-color bord #d7dee9;
+@define-color bord-clair #c5cfdf;
+@define-color texte #0f1729;
+@define-color texte-faible #5a6880;
+@define-color accent #2563eb;
+@define-color accent-clair #3b82f6;
+@define-color accent-sombre #1e40af;
+@define-color second #7c4df0;
+@define-color survol #e6ecf8;
+@define-color danger #d02a3a;
+@define-color reussi #10916a;
+@define-color ombre rgba(15, 23, 41, 0.14);

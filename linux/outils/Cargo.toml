@@ -1,0 +1,148 @@
+[package]
+name = "grenos-outils"
+version = "0.1.0"
+edition = "2021"
+description = "Les programmes de grenOS sans fenêtre, en Rust : ils remplacent les scripts Python"
+license = "MIT"
+
+# 9 décembre : Grenofar, « pour la prochaine maj, qu'il n'y ait plus aucun
+# processus Python, l'intégralité est en Rust ». Chaque programme garde le
+# chemin et les arguments du script qu'il remplace : rien d'autre ne change
+# (services, raccourcis, polkit, grenos-ui).
+#
+# Pas de GTK ni de WebKit ici : ce qui a une fenêtre vit dans grenos-ui ou
+# linux/natif. Peu de dépendances, toutes pures Rust sauf libc.
+
+[[bin]]
+name = "grenos-installation"
+path = "src/bin/installation.rs"
+
+[[bin]]
+name = "grenos-steam-shaders"
+path = "src/bin/steam-shaders.rs"
+
+[[bin]]
+name = "grenos-steam-sans-conteneur"
+path = "src/bin/steam-sans-conteneur.rs"
+
+[[bin]]
+name = "grenos-steam-bibliotheques"
+path = "src/bin/steam-bibliotheques.rs"
+
+[[bin]]
+name = "grenos-steam-menus"
+path = "src/bin/steam-menus.rs"
+
+[[bin]]
+name = "grenos-steam-manettes"
+path = "src/bin/steam-manettes.rs"
+
+[[bin]]
+name = "grenos-sober-manettes"
+path = "src/bin/sober-manettes.rs"
+
+[[bin]]
+name = "grenos-alt-codes"
+path = "src/bin/alt-codes.rs"
+
+[[bin]]
+name = "grenos-navigateur"
+path = "src/bin/navigateur.rs"
+
+[[bin]]
+name = "grenos-parametres"
+path = "src/bin/parametres.rs"
+
+[[bin]]
+name = "grenos-fichiers"
+path = "src/bin/fichiers.rs"
+
+[[bin]]
+name = "grenos-installer-choix"
+path = "src/bin/installer-choix.rs"
+
+[[bin]]
+name = "grenos-maj-nouveautes"
+path = "src/bin/maj-nouveautes.rs"
+
+[[bin]]
+name = "grenos-maj-notifier"
+path = "src/bin/maj-notifier.rs"
+
+[[bin]]
+name = "grenos-trousseau"
+path = "src/bin/trousseau.rs"
+
+[[bin]]
+name = "grenos-video"
+path = "src/bin/video.rs"
+
+[[bin]]
+name = "gren"
+path = "src/bin/gren.rs"
+
+[[bin]]
+name = "grenget"
+path = "src/bin/grenget.rs"
+
+[[bin]]
+name = "grenos-disposer-ecrans"
+path = "src/bin/disposer-ecrans.rs"
+
+[[bin]]
+name = "grenos-terminal-texte"
+path = "src/bin/terminal-texte.rs"
+
+[[bin]]
+name = "grenos-materiel"
+path = "src/bin/materiel.rs"
+
+[[bin]]
+name = "grenos-cles-acces"
+path = "src/bin/cles-acces.rs"
+
+[[bin]]
+name = "grenos-cles-acces-relais"
+path = "src/bin/cles-acces-relais.rs"
+
+[[bin]]
+name = "temprep"
+path = "src/bin/temprep.rs"
+
+[lib]
+name = "outils"
+path = "src/lib.rs"
+doctest = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+libc = "0.2"
+# X11 en pur Rust, comme grenos-coins et linux/natif ; « res » : X-Resource,
+# le vrai pid du client d'une fenêtre.
+# Le service des secrets (grenos-trousseau), par D-Bus, en pur Rust.
+# GrenShell : « Téléchargements » = « telechargements », la largeur des
+# caractères à l'écran, les mots d'$EDITOR.
+unicode-normalization = "0.1"
+unicode-width = "0.2"
+shlex = "1.3"
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+x11rb = { version = "0.13", features = ["res", "xtest"] }
+# Les clés d'accès (10 décembre) : P-256 (ES256), clés privées en PKCS#8 comme
+# l'ancien fichier, et le hasard du système.
+p256 = { version = "0.13", features = ["ecdsa", "ecdh", "pkcs8", "std"] }
+aes = "0.8"
+aes-gcm = "0.10"
+hkdf = "0.12"
+hmac = "0.12"
+# temprep : TLS 1.3 à clé pré-partagée et scrypt, par OpenSSL comme le Python
+# d'avant (le protocole reste le même : un PC pas encore à jour lui parle).
+openssl = "0.10"
+getrandom = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
