@@ -176,10 +176,6 @@ jobs:
           sh linux/tools/essai-depot-apt.sh
       - name: La passerelle Supabase vers GitHub, 7 cas
         run: python3 linux/tools/passerelle-supabase.py --essai
-      # 2 decembre : « sitemap.xml » tape par Claude arrivait « site;qp<x »
-      # (clavier virtuel XTEST reste americain, vrai clavier francais).
-      - name: Claude tape juste sur un clavier AZERTY, 25 cas
-        run: python3 linux/tools/essai-mcp-clavier.py
       # 2 decembre : 2,3 Go d anciens paquets dans le bucket apt, projet
       # Supabase bloque (402). Ce qui part, ce qui reste, et les refus.
       - name: Le menage du depot APT ne casse jamais le depot, 22 cas
@@ -348,6 +344,12 @@ jobs:
           # exigé, et les essais des trois caisses avant la compilation.
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           sh scripts/construire-binaires.sh
+      # 2 decembre : « sitemap.xml » tape par Claude arrivait « site;qp<x »
+      # (clavier virtuel XTEST reste americain, vrai clavier francais).
+      # Depuis le 10 decembre, grenos-mcp est en Rust : l essai parle au
+      # binaire que l etape precedente vient de poser.
+      - name: Claude tape juste sur un clavier AZERTY, 25 cas
+        run: python3 linux/tools/essai-mcp-clavier.py
 
       # La clé du dépôt APT de grenOS. Elle vit dans le secret GitHub
       # APT_SIGNING_KEY : personne ne la voit passer, et l'image n'embarque que

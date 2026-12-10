@@ -387,7 +387,12 @@ fn aligner_clavier(e: &mut Etat) {
         if absente("DISPLAY") {
             return Ok(());
         }
-        let claviers = x_natif(e)?.claviers();
+        // GRENOS_MCP_ESSAI_CLAVIERS : la liste en JSON, pour l'essai sans
+        // serveur X (linux/tools/essai-mcp-clavier.py).
+        let claviers = match std::env::var("GRENOS_MCP_ESSAI_CLAVIERS") {
+            Ok(j) => serde_json::from_str::<Vec<(u8, String, bool)>>(&j).map_err(|e| e.to_string())?,
+            Err(_) => x_natif(e)?.claviers(),
+        };
         let maitre = claviers.iter().find(|c| c.2).map(|c| c.0);
         let virtuel = claviers.iter().find(|c| !c.2 && c.1.ends_with(VIRTUEL)).map(|c| c.0);
         let vrais: Vec<Vec<u8>> = claviers.iter().filter(|c| !c.2 && !c.1.ends_with(VIRTUEL)).filter_map(|c| carte_clavier(c.0)).collect();
