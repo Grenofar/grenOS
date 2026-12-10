@@ -2,6 +2,7 @@
 //! les lanceurs, les fichiers .desktop, et les petits gestes de fenêtre que
 //! `grenosui.py` donnait aux programmes Python.
 
+pub mod apercus;
 pub mod applications;
 pub mod batterie;
 pub mod dispositions;
