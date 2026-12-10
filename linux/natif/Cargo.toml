@@ -49,6 +49,11 @@ path = "src/bin/premier.rs"
 name = "grenos-volumes"
 path = "src/bin/volumes.rs"
 
+# La capture d'écran et son aperçu (en Rust le 10 décembre).
+[[bin]]
+name = "grenos-capture"
+path = "src/bin/capture.rs"
+
 [lib]
 name = "natif"
 path = "src/lib.rs"

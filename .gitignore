@@ -119,3 +119,4 @@ linux/config/includes.chroot/usr/lib/grenos/grenos-terminal-texte
 linux/config/includes.chroot/usr/lib/grenos/grenos-materiel
 linux/config/includes.chroot/usr/lib/grenos/grenos-cles-acces
 linux/config/includes.chroot/usr/lib/grenos/grenos-cles-acces-relais
+linux/config/includes.chroot/usr/bin/grenos-capture
