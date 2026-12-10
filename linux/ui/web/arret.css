@@ -7,6 +7,12 @@ body[data-page="arret"] { overflow: hidden; }
 /* Six gestes (mise a jour, veille ET Windows, 22 novembre) : 638 px dans une
    fenetre de 560, Annuler hors de l'ecran. On resserre ; au pire la liste
    defile, jamais le bouton Annuler. */
+/* Cinq gestes (mise a jour en attente, 10 decembre) : 20 px de trop en
+   440x560, et Eteindre choisi d'avance faisait defiler la liste — la premiere
+   ligne coupee en haut. On resserre un peu, avant la regle des six. */
+.page-arret:has(.geste:nth-child(5)) { gap: 12px; padding-top: 20px; }
+.page-arret:has(.geste:nth-child(5)) .gestes { gap: 6px; }
+.page-arret:has(.geste:nth-child(5)) .geste { padding-top: 10px; padding-bottom: 10px; }
 .page-arret:has(.geste:nth-child(6)) { gap: 10px; padding-top: 18px; padding-bottom: 12px; }
 .page-arret:has(.geste:nth-child(6)) .gestes { gap: 5px; }
 .page-arret:has(.geste:nth-child(6)) .geste { padding-top: 5px; padding-bottom: 5px; }
@@ -18,7 +24,11 @@ body[data-page="arret"] { overflow: hidden; }
   border: 1px solid var(--bord); background: var(--surface); color: var(--texte); cursor: pointer;
   transition: transform 140ms var(--courbe), border-color 140ms, background 140ms;
 }
-.geste:hover { border-color: var(--accent); background: var(--surface-haute); }
+/* Le choix : une seule marque (10 decembre). Pas de :hover a part — la souris
+   deplace le choix (arret.js), elle ne pose pas une deuxieme lumiere — et pas
+   le cadre du focus non plus : la marque le remplace. */
+.geste.selection { border-color: var(--accent); background: var(--surface-haute); box-shadow: inset 0 0 0 1px var(--accent); }
+.geste:focus, .geste:focus-visible { outline: none; }
 .geste:active { transform: scale(.985); }
 .geste:disabled { cursor: default; opacity: .5; }
 .geste.choisi { opacity: 1; border-color: var(--accent); }
@@ -31,7 +41,8 @@ body[data-page="arret"] { overflow: hidden; }
 .geste.accent { border-color: color-mix(in srgb, var(--accent) 45%, var(--bord)); }
 .geste.danger .pastille { color: #fff; background: var(--danger); }
 .geste.danger strong { color: var(--danger); }
-.geste.danger:hover { border-color: var(--danger); }
+.geste.danger.selection { border-color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--surface-haute)); }
 .annuler { align-self: center; margin-top: auto; }
 .geste .touche { margin-left: auto; flex: none; min-width: 22px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--bord-fort); color: var(--texte-3); font: 600 12px var(--mono); text-align: center; }
-.geste:hover .touche { color: var(--texte); border-color: var(--accent); }
+.geste.selection .touche { color: var(--texte); border-color: var(--accent); }
+.geste.danger.selection .touche { border-color: var(--danger); }

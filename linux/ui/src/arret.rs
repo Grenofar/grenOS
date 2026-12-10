@@ -108,18 +108,23 @@ fn composer(veille: Option<&str>, paquets: u32, travaux: u32) -> Vec<Geste> {
 pub struct Vue {
     gestes: Vec<Geste>,
     adresse: String,
-    /// Ouverte par Alt+F4 sur le bureau (`grenos-ui arret eteindre`, 9
+    /// Ouverte par Alt+F4 sur le bureau (`grenos-ui arret:eteindre`, 9
     /// décembre) : Éteindre est déjà choisi, Entrée le confirme — comme la
-    /// fenêtre « Arrêter Windows ». Ouverte du menu, le focus reste sur un
+    /// fenêtre « Arrêter Windows ». Ouverte du menu, le choix reste sur un
     /// geste sans danger.
     entree_eteint: bool,
 }
 
+/// `eteindre` vient de la PAGE (son onglet, `arret:eteindre`), plus de nos
+/// arguments (10 décembre). Le résident (`grenos-ui --resident`) ouvre la
+/// fenêtre : ses arguments à lui sont « --resident », et la demande d'Alt+F4
+/// lui arrivait par la prise sans le mot « eteindre ». Éteindre n'était
+/// donc jamais choisi d'avance, dès que le résident tournait.
 #[tauri::command]
-pub fn arret_vue() -> Vue {
+pub fn arret_vue(eteindre: Option<bool>) -> Vue {
     let etat = veille();
     let gestes = composer(etat, combien_attendent(), combien_de_travaux());
-    let entree_eteint = std::env::args().nth(2).as_deref() == Some("eteindre");
+    let entree_eteint = eteindre.unwrap_or(false);
     dire(&format!("arret : {} geste(s), veille {}{}", gestes.len(), etat.unwrap_or("impossible ici"),
         if entree_eteint { ", entree eteint (alt+f4)" } else { "" }));
     Vue { gestes, adresse: crate::systeme::adresse(), entree_eteint }

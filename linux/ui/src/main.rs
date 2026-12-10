@@ -204,6 +204,9 @@ pub fn ouvrir(app: &AppHandle, page: &str) -> tauri::Result<()> {
     if let (false, Some(fenetre)) = (plusieurs, app.get_webview_window(page)) {
         let _ = fenetre.unminimize();
         let _ = fenetre.set_focus();
+        if page == "arret" {
+            insister_focus(fenetre);
+        }
         return Ok(());
     }
     let etiquette = if plusieurs {
@@ -255,6 +258,9 @@ pub fn ouvrir(app: &AppHandle, page: &str) -> tauri::Result<()> {
             .visible(false);
     }
     let fenetre = constructeur.build()?;
+    if page == "arret" {
+        insister_focus(fenetre.clone());
+    }
     // OUVRIR SANS CADRE VIDE (19 novembre) : « rend plus smooth les ouvertures
     // d'app ». La fenêtre naît cachée et se montre quand sa page est dessinée
     // (`fenetre_prete`) ; on ne voit plus un cadre vide 200 ms avant le
@@ -271,6 +277,35 @@ pub fn ouvrir(app: &AppHandle, page: &str) -> tauri::Result<()> {
         });
     }
     Ok(())
+}
+
+/// Fin de session au PREMIER PLAN, même ouverte d'une touche (10 décembre,
+/// Grenofar : « quand on fait alt+f4 au bureau, des fois l'interface n'est
+/// pas en premier plan »).
+///
+/// Openbox refuse le focus à une fenêtre qui paraît moins d'une demi-seconde
+/// après une touche ou un clic : « la personne travaille ailleurs » (sa
+/// prévention du vol de focus, OB_EVENT_USER_TIME_DELAY = 500 ms). Or le
+/// résident ouvre la fenêtre bien plus vite que ça après Alt+F4 : elle
+/// s'affichait au-dessus (always_on_top), sans le clavier — Entrée et les
+/// flèches allaient au bureau. Selon la vitesse du moment, une fois sur deux.
+///
+/// On redemande donc le focus une fois la demi-seconde passée, puis encore
+/// un peu plus tard, et seulement si la fenêtre ne l'a pas déjà.
+fn insister_focus(fenetre: tauri::WebviewWindow) {
+    std::thread::spawn(move || {
+        for attente in [120u64, 480, 600] {
+            std::thread::sleep(std::time::Duration::from_millis(attente));
+            if !fenetre.is_visible().unwrap_or(false) {
+                return;
+            }
+            if !fenetre.is_focused().unwrap_or(false) {
+                let _ = fenetre.set_focus();
+            }
+        }
+        systeme::dire(&format!("arret : premier plan {}",
+            if fenetre.is_focused().unwrap_or(false) { "oui" } else { "non" }));
+    });
 }
 
 #[tauri::command]
@@ -334,7 +369,13 @@ fn fermeture_animee(fenetre: &tauri::Window, evenement: &tauri::WindowEvent) {
 
 fn main() {
     NAISSANCE.get_or_init(Instant::now);
-    let page = std::env::args().nth(1).unwrap_or_else(|| "maj".into());
+    let mut page = std::env::args().nth(1).unwrap_or_else(|| "maj".into());
+    // `grenos-ui arret eteindre` (l'ancien rc.xml d'openbox, encore posé tant
+    // que la mise à jour ne l'a pas remplacé) : c'est `arret:eteindre`. Le
+    // deuxième argument ne passe pas par la prise du résident ; l'onglet, si.
+    if page == "arret" && std::env::args().nth(2).as_deref() == Some("eteindre") {
+        page = "arret:eteindre".into();
+    }
 
     // `grenos-ui --grenai` : une question sur l'entrée standard, la réponse
     // sur la sortie — pour `gren ia` et `gren corrige` (todo H4). La MÊME
