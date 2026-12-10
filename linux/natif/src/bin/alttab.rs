@@ -13,6 +13,14 @@
 //! Alt (ou Entrée, ou un clic sur une carte) montre la fenêtre choisie ;
 //! Échap ne change rien. Un Alt+Tab bref, Alt lâché avant que la liste ne
 //! s'affiche, passe directement à la fenêtre d'avant, comme sous Windows.
+//!
+//! PLUS GRAND, ET CHAQUE FENÊTRE A SON IMAGE (10 décembre, Grenofar :
+//! « agrandis et améliore le design de alt+tab », « on peut pas voir l'aperçu
+//! de Steam et War Robots »). Les cartes prennent la place de l'écran (jusqu'à
+//! 360 px d'aperçu), l'aperçu a ses coins arrondis et garde ses proportions,
+//! le titre COMPLET de la fenêtre choisie s'écrit au-dessus de la rangée. Une
+//! fenêtre réduite montre sa dernière image gardée (natif::apercus), un peu
+//! éteinte, avec « Réduite » dessus — plus seulement son icône.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -22,25 +30,40 @@ use gtk::gdk_pixbuf::{Colorspace, InterpType, Pixbuf};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use natif::fenetres::{Ecran, Fenetre};
-use natif::{classe, dire, image_de};
+use natif::{classe, dire};
 
-const LARGEUR_APERCU: i32 = 240;
-const HAUTEUR_APERCU: i32 = 150;
-const ICONE: i32 = 20;
+/// L'aperçu : entre ces deux largeurs, selon la place (voir `largeur_apercu`).
+const APERCU_MIN: i32 = 220;
+const APERCU_MAX: i32 = 360;
+/// Ce qu'une carte ajoute autour de son aperçu (marges, bord, rembourrage).
+const AUTOUR_CARTE: i32 = 2 * 10 + 8;
 
 const STYLE: &str = r#"
-#alttab { background-color: alpha(@fond, 0.97); border: 1px solid @bord-clair; border-radius: 14px; }
+#alttab { background-color: alpha(@fond, 0.93); border: 1px solid alpha(@texte, 0.10); border-radius: 14px; }
+.alttab-entete { color: alpha(@texte, 0.92); font-size: 15px; font-weight: 600; margin: 4px 28px 8px 28px; }
 .alttab-carte {
-    padding: 10px; margin: 6px; border-radius: 12px;
-    border: 2px solid transparent; background-color: transparent;
-    transition: background-color 120ms ease, border-color 120ms ease;
+    border-radius: 16px;
+    background-color: transparent; border: none;
+    transition: background-color 120ms ease, box-shadow 120ms ease;
 }
-.alttab-carte:hover { background-color: @survol; }
-.alttab-choisie { background-color: alpha(@accent, 0.16); border-color: @accent; }
-.alttab-titre { color: @texte; font-size: 13px; font-weight: 600; }
-.alttab-apercu { border-radius: 8px; background-color: alpha(@texte, 0.05); }
+.alttab-carte:hover { background-color: alpha(@texte, 0.05); }
+.alttab-choisie, .alttab-choisie:hover {
+    background-color: alpha(@accent, 0.16);
+    box-shadow: inset 0 0 0 2px @accent;
+}
+.alttab-titre { color: alpha(@texte, 0.72); font-size: 13px; }
+.alttab-choisie .alttab-titre { color: @texte; font-weight: 600; }
 .alttab-vide { color: @texte-faible; font-size: 15px; padding: 24px 40px; }
 "#;
+
+/// La largeur d'un aperçu pour `n` cartes sur un écran de `largeur_ecran` :
+/// la rangée prend au plus 90 % de l'écran, chaque aperçu entre 220 et 360.
+/// Au-delà de ce qui tient au minimum, la rangée défile.
+pub fn largeur_apercu(n: usize, largeur_ecran: i32) -> i32 {
+    let n = n.max(1) as i32;
+    let dispo = largeur_ecran * 9 / 10 - 40;
+    (dispo / n - AUTOUR_CARTE).clamp(APERCU_MIN, APERCU_MAX)
+}
 
 /// L'ordre de Windows : la fenêtre au premier plan d'abord, puis les autres
 /// de la plus récemment utilisée à la plus ancienne (l'empilement d'openbox,
@@ -69,39 +92,103 @@ fn pixbuf(rgba: Vec<u8>, l: u32, h: u32) -> Pixbuf {
     Pixbuf::from_bytes(&glib::Bytes::from_owned(rgba), Colorspace::Rgb, true, 8, l as i32, h as i32, (l * 4) as i32)
 }
 
-/// L'aperçu, réduit pour tenir dans la carte sans la déformer.
-fn image_apercu(ecran: &Ecran, f: &Fenetre) -> gtk::Widget {
-    let cadre = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    cadre.set_size_request(LARGEUR_APERCU, HAUTEUR_APERCU);
-    classe(&cadre, "alttab-apercu");
-    let image = (!f.reduite)
-        .then(|| ecran.apercu(f.xid, LARGEUR_APERCU as u32 * 2))
-        .flatten()
-        .map(|(rgba, l, h)| {
-            let p = pixbuf(rgba, l, h);
-            let echelle = (LARGEUR_APERCU as f64 / l as f64).min(HAUTEUR_APERCU as f64 / h as f64);
-            let (nl, nh) = (((l as f64) * echelle).max(1.0) as i32, ((h as f64) * echelle).max(1.0) as i32);
-            gtk::Image::from_pixbuf(p.scale_simple(nl, nh, InterpType::Bilinear).as_ref())
-        })
-        .or_else(|| {
-            // Réduite, ou rien à lire : sa grande icône, au milieu.
-            ecran.icone(f.xid, 96).map(|(rgba, l, h)| {
-                let p = pixbuf(rgba, l, h);
-                gtk::Image::from_pixbuf(p.scale_simple(72, 72, InterpType::Bilinear).as_ref())
-            }).or_else(|| image_de(&[&f.classe.to_lowercase(), "application-x-executable"], 72))
-        });
-    if let Some(i) = image {
-        i.set_valign(gtk::Align::Center);
-        i.set_vexpand(true);
-        cadre.pack_start(&i, true, true, 0);
-    }
-    cadre.upcast()
+/// Un rectangle aux coins arrondis, en chemin cairo.
+fn chemin_arrondi(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    use std::f64::consts::PI;
+    let r = r.min(w / 2.0).min(h / 2.0);
+    cr.new_sub_path();
+    cr.arc(x + w - r, y + r, r, -PI / 2.0, 0.0);
+    cr.arc(x + w - r, y + h - r, r, 0.0, PI / 2.0);
+    cr.arc(x + r, y + h - r, r, PI / 2.0, PI);
+    cr.arc(x + r, y + r, r, PI, 1.5 * PI);
+    cr.close_path();
+}
+
+/// L'icône de la fenêtre, à la taille voulue (la sienne, sinon celle du thème).
+fn icone_de(ecran: &Ecran, f: &Fenetre, taille: i32) -> Option<Pixbuf> {
+    ecran.icone(f.xid, (taille * 2) as u32)
+        .map(|(rgba, l, h)| pixbuf(rgba, l, h))
+        .or_else(|| natif::pixbuf_de(&[&f.classe.to_lowercase(), "application-x-executable"], taille))
+        .and_then(|p| p.scale_simple(taille, taille, InterpType::Bilinear))
+}
+
+/// L'aperçu : l'image de la fenêtre REMPLIT le cadre (centrée, rognée au
+/// besoin, jamais déformée), coins arrondis, et l'icône de l'application en
+/// pastille dans l'angle — on reconnaît l'application d'un coup d'œil, comme
+/// sur un Mac. Réduite : sa dernière image gardée, un peu éteinte, avec
+/// « Réduite ». Rien à montrer : un fond doux et sa grande icône au milieu.
+fn image_apercu(ecran: &Ecran, f: &Fenetre, largeur: i32, hauteur: i32) -> gtk::Widget {
+    let image = ecran.apercu_ou_dernier(f.xid, f.reduite).map(|(rgba, l, h)| pixbuf(rgba, l, h));
+    let grande = if image.is_none() { icone_de(ecran, f, 80) } else { None };
+    let pastille = if image.is_some() { icone_de(ecran, f, 30) } else { None };
+    let reduite = f.reduite;
+    let zone = gtk::DrawingArea::new();
+    zone.set_size_request(largeur, hauteur);
+    zone.connect_draw(move |z, cr| {
+        let (w, h) = (z.allocated_width() as f64, z.allocated_height() as f64);
+        cr.save().ok();
+        chemin_arrondi(cr, 0.0, 0.0, w, h, 10.0);
+        cr.clip();
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.05);
+        let _ = cr.paint();
+        if let Some(pb) = &image {
+            let (pw, ph) = (pb.width() as f64, pb.height() as f64);
+            let echelle = (w / pw).max(h / ph);
+            let (sw, sh) = ((pw * echelle).ceil().max(1.0), (ph * echelle).ceil().max(1.0));
+            if let Some(petite) = pb.scale_simple(sw as i32, sh as i32, InterpType::Bilinear) {
+                // Le haut de la fenêtre compte plus que le bas : on rogne en bas.
+                cr.set_source_pixbuf(&petite, ((w - sw) / 2.0).round(), 0.0);
+                let _ = cr.paint_with_alpha(if reduite { 0.5 } else { 1.0 });
+            }
+        } else if let Some(ic) = &grande {
+            let (iw, ih) = (ic.width() as f64, ic.height() as f64);
+            cr.set_source_pixbuf(ic, ((w - iw) / 2.0).round(), ((h - ih) / 2.0).round());
+            let _ = cr.paint();
+        }
+        // Un liseré très fin : l'image se détache d'un fond de même couleur.
+        chemin_arrondi(cr, 0.5, 0.5, w - 1.0, h - 1.0, 10.0);
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.08);
+        cr.set_line_width(1.0);
+        let _ = cr.stroke();
+        cr.restore().ok();
+        if let Some(ic) = &pastille {
+            // La pastille : un carré sombre arrondi, l'icône dedans.
+            let (c, m) = (42.0, 8.0);
+            let (x, y) = (m, h - c - m);
+            chemin_arrondi(cr, x, y, c, c, 10.0);
+            cr.set_source_rgba(0.06, 0.07, 0.10, 0.82);
+            let _ = cr.fill_preserve();
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.12);
+            cr.set_line_width(1.0);
+            let _ = cr.stroke();
+            let (iw, ih) = (ic.width() as f64, ic.height() as f64);
+            cr.set_source_pixbuf(ic, (x + (c - iw) / 2.0).round(), (y + (c - ih) / 2.0).round());
+            let _ = cr.paint();
+            if reduite {
+                let texte = "Réduite";
+                cr.select_font_face("Sans", gtk::cairo::FontSlant::Normal, gtk::cairo::FontWeight::Bold);
+                cr.set_font_size(11.0);
+                let large = cr.text_extents(texte).map(|e| e.x_advance()).unwrap_or(44.0);
+                let (bx, by) = (x + c + 6.0, y + (c - 20.0) / 2.0);
+                chemin_arrondi(cr, bx, by, large + 16.0, 20.0, 10.0);
+                cr.set_source_rgba(0.06, 0.07, 0.10, 0.82);
+                let _ = cr.fill();
+                cr.set_source_rgba(1.0, 1.0, 1.0, 0.9);
+                cr.move_to(bx + 8.0, by + 14.0);
+                let _ = cr.show_text(texte);
+            }
+        }
+        glib::Propagation::Stop
+    });
+    zone.upcast()
 }
 
 struct Selecteur {
     ecran: Ecran,
     fenetre: gtk::Window,
-    cartes: RefCell<Vec<(gtk::EventBox, u32)>>,
+    /// Le titre complet de la fenêtre choisie, au-dessus de la rangée.
+    entete: gtk::Label,
+    cartes: RefCell<Vec<(gtk::EventBox, u32, String)>>,
     choisie: Cell<usize>,
     fini: Cell<bool>,
 }
@@ -113,9 +200,21 @@ impl Selecteur {
             return;
         }
         let i = i % cartes.len();
-        for (j, (c, _)) in cartes.iter().enumerate() {
+        for (j, (c, _, _)) in cartes.iter().enumerate() {
             let s = c.style_context();
             if j == i { s.add_class("alttab-choisie") } else { s.remove_class("alttab-choisie") }
+        }
+        self.entete.set_text(&cartes[i].2);
+        // La rangée défile : la carte choisie reste en vue.
+        let carte = cartes[i].0.clone();
+        if let Some(defile) = carte.ancestor(gtk::ScrolledWindow::static_type()).and_then(|w| w.downcast::<gtk::ScrolledWindow>().ok()) {
+            let a = carte.allocation();
+            let h = defile.hadjustment();
+            if (a.x() as f64) < h.value() {
+                h.set_value(a.x() as f64);
+            } else if (a.x() + a.width()) as f64 > h.value() + h.page_size() {
+                h.set_value((a.x() + a.width()) as f64 - h.page_size());
+            }
         }
         self.choisie.set(i);
     }
@@ -132,7 +231,7 @@ impl Selecteur {
         if self.fini.replace(true) {
             return;
         }
-        let xid = self.cartes.borrow().get(self.choisie.get()).map(|(_, x)| *x);
+        let xid = self.cartes.borrow().get(self.choisie.get()).map(|(_, x, _)| *x);
         self.fenetre.hide();
         if let Some(x) = xid {
             self.ecran.activer(x, gtk::current_event_time());
@@ -210,16 +309,23 @@ fn main() {
         });
     }
     natif::arrondir(&f);
-    let rangee = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    for m in [10] {
-        rangee.set_margin_top(m);
-        rangee.set_margin_bottom(m);
-        rangee.set_margin_start(m);
-        rangee.set_margin_end(m);
+    let corps = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    for m in [16] {
+        corps.set_margin_top(m);
+        corps.set_margin_bottom(m);
+        corps.set_margin_start(m);
+        corps.set_margin_end(m);
     }
-    f.add(&rangee);
+    let entete = gtk::Label::new(None);
+    entete.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    entete.set_xalign(0.5);
+    classe(&entete, "alttab-entete");
+    corps.pack_start(&entete, false, false, 0);
+    let rangee = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    rangee.set_halign(gtk::Align::Center);
+    f.add(&corps);
 
-    let s = Rc::new(Selecteur { ecran, fenetre: f.clone(), cartes: RefCell::new(Vec::new()), choisie: Cell::new(0), fini: Cell::new(false) });
+    let s = Rc::new(Selecteur { ecran, fenetre: f.clone(), entete: entete.clone(), cartes: RefCell::new(Vec::new()), choisie: Cell::new(0), fini: Cell::new(false) });
     if fenetres.is_empty() {
         let l = gtk::Label::new(Some("Aucune fenêtre ouverte"));
         classe(&l, "alttab-vide");
@@ -227,27 +333,31 @@ fn main() {
     }
     // Au plus ce qui tient à l'écran ; au-delà, on fait défiler la rangée.
     let largeur_ecran = moniteur.map(|g| g.width()).unwrap_or(1920);
+    let largeur = largeur_apercu(fenetres.len(), largeur_ecran);
+    let hauteur = largeur * 5 / 8;
+    entete.set_max_width_chars(((largeur_ecran * 8 / 10) / 9).max(20));
     for (i, fe) in fenetres.iter().enumerate() {
         let carte = gtk::EventBox::new();
         classe(&carte, "alttab-carte");
-        let pile = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        let tete = gtk::Box::new(gtk::Orientation::Horizontal, 7);
-        let icone = s.ecran.icone(fe.xid, ICONE as u32 * 2)
-            .map(|(rgba, l, h)| gtk::Image::from_pixbuf(pixbuf(rgba, l, h).scale_simple(ICONE, ICONE, InterpType::Bilinear).as_ref()))
-            .or_else(|| image_de(&[&fe.classe.to_lowercase(), "application-x-executable"], ICONE));
-        if let Some(icone) = icone {
-            tete.pack_start(&icone, false, false, 0);
-        }
-        let titre = gtk::Label::new(Some(if fe.titre.is_empty() { &fe.classe } else { &fe.titre }));
+        // L'aperçu d'abord, le titre dessous, centré.
+        let pile = gtk::Box::new(gtk::Orientation::Vertical, 9);
+        // Les marges ICI : une EventBox ignore le rembourrage de la feuille,
+        // et l'anneau de la carte choisie passerait sous l'aperçu.
+        pile.set_margin_top(10);
+        pile.set_margin_start(10);
+        pile.set_margin_end(10);
+        pile.set_margin_bottom(9);
+        let nom = if fe.titre.is_empty() { fe.classe.clone() } else { fe.titre.clone() };
+        let titre = gtk::Label::new(Some(&nom));
         titre.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        titre.set_max_width_chars(26);
-        titre.set_xalign(0.0);
+        titre.set_max_width_chars(1);
+        titre.set_width_chars(1);
+        titre.set_xalign(0.5);
         classe(&titre, "alttab-titre");
-        tete.pack_start(&titre, true, true, 0);
-        pile.pack_start(&tete, false, false, 0);
-        pile.pack_start(&image_apercu(&s.ecran, fe), true, true, 0);
+        pile.pack_start(&image_apercu(&s.ecran, fe, largeur, hauteur), true, true, 0);
+        pile.pack_start(&titre, false, false, 0);
+        pile.set_size_request(largeur, -1);
         carte.add(&pile);
-        carte.set_tooltip_text(Some(&fe.titre));
         let s2 = s.clone();
         carte.connect_button_release_event(move |_, _| {
             s2.choisir(i);
@@ -260,16 +370,17 @@ fn main() {
             glib::Propagation::Proceed
         });
         rangee.add(&carte);
-        s.cartes.borrow_mut().push((carte, fe.xid));
+        s.cartes.borrow_mut().push((carte, fe.xid, nom));
     }
-    let defile = (fenetres.len() as i32) * (LARGEUR_APERCU + 32) + 20 > largeur_ecran - 80;
+    let defile = (fenetres.len() as i32) * (largeur + AUTOUR_CARTE) > largeur_ecran * 9 / 10 - 40;
     if defile {
-        f.remove(&rangee);
         let fen = gtk::ScrolledWindow::new(None::<&gtk::Adjustment>, None::<&gtk::Adjustment>);
-        fen.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Never);
-        fen.set_size_request(largeur_ecran - 80, -1);
+        fen.set_policy(gtk::PolicyType::External, gtk::PolicyType::Never);
+        fen.set_size_request(largeur_ecran * 9 / 10 - 40, -1);
         fen.add(&rangee);
-        f.add(&fen);
+        corps.pack_start(&fen, false, false, 0);
+    } else {
+        corps.pack_start(&rangee, false, false, 0);
     }
     s.choisir(depart(fenetres.len(), precedent));
     {
@@ -369,6 +480,14 @@ mod essais {
         // Empilement : 1 en bas, 4 en haut ; 3 réduite ; 2 active.
         let v = ordonner(vec![f(1, false), f(2, false), f(3, true), f(4, false)], &[1, 3, 4, 2], Some(2));
         assert_eq!(v.iter().map(|x| x.xid).collect::<Vec<_>>(), [2, 4, 1, 3]);
+    }
+
+    #[test]
+    fn la_taille_des_apercus() {
+        assert_eq!(largeur_apercu(2, 1920), APERCU_MAX, "peu de fenêtres : grand");
+        assert_eq!(largeur_apercu(5, 1920), 1688 / 5 - AUTOUR_CARTE);
+        assert_eq!(largeur_apercu(20, 1920), APERCU_MIN, "beaucoup : la rangée défile");
+        assert_eq!(largeur_apercu(0, 1280), APERCU_MAX);
     }
 
     #[test]

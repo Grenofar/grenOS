@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-10-alt-tab-grand-apercus-gardes",
+      "date": "2026-12-10",
+      "genre": "nouveaute",
+      "titre": "Alt+Tab plus grand, et un aperçu même pour Steam et les jeux réduits",
+      "texte": "Les cartes d'Alt+Tab prennent maintenant la place de l'écran : un grand aperçu qui remplit la carte, l'icône de l'application posée dans son coin, le nom de la fenêtre dessous, et le titre complet de celle que tu choisis en haut. Une fenêtre réduite (Steam dans la zone d'état, un jeu en plein écran qui se réduit quand tu le quittes) montre la dernière image qu'on a vue d'elle, marquée « Réduite », au lieu de sa seule icône. La bulle du dock fait pareil."
+    },
+    {
       "id": "2026-12-10-dock-coins-nets",
       "date": "2026-12-10",
       "genre": "correctif",

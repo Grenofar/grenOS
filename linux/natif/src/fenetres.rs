@@ -51,7 +51,7 @@ const NOMS: &[&str] = &[
     "_NET_WM_STRUT", "_NET_WM_STRUT_PARTIAL",
     "_NET_CURRENT_DESKTOP", "_NET_WM_DESKTOP",
     "_NET_FRAME_EXTENTS", "_NET_MOVERESIZE_WINDOW", "_NET_WM_STATE_MAXIMIZED_VERT",
-    "_NET_WM_STATE_MAXIMIZED_HORZ", "_NET_WM_PID",
+    "_NET_WM_STATE_MAXIMIZED_HORZ", "_NET_WM_PID", "_NET_WM_STATE_FULLSCREEN",
 ];
 
 /// Une fenêtre a-t-elle sa tuile sur ce bureau ? Celles « de tous les
@@ -116,6 +116,32 @@ impl Ecran {
     /// est celle du dessus).
     pub fn empilement(&self) -> Vec<u32> {
         self.propriete32(self.racine, self.a("_NET_CLIENT_LIST_STACKING"), AtomEnum::WINDOW.into(), 4096)
+    }
+
+    /// Toutes les fenêtres que gère openbox, tuile ou pas.
+    pub fn clients(&self) -> Vec<u32> {
+        self.propriete32(self.racine, self.a("_NET_CLIENT_LIST"), AtomEnum::WINDOW.into(), 4096)
+    }
+
+    /// En plein écran (un jeu, une vidéo) ?
+    pub fn plein_ecran(&self, xid: u32) -> bool {
+        self.propriete32(xid, self.a("_NET_WM_STATE"), AtomEnum::ATOM.into(), 64).contains(&self.a("_NET_WM_STATE_FULLSCREEN"))
+    }
+
+    /// L'aperçu À JOUR si la fenêtre en a un (et il est alors gardé), sinon
+    /// la dernière image gardée d'elle (voir `crate::apercus`) : une fenêtre
+    /// réduite montre ce qu'elle montrait.
+    pub fn apercu_ou_dernier(&self, xid: u32, reduite: bool) -> Option<(Vec<u8>, u32, u32)> {
+        if !reduite {
+            // Toute noire : une fenêtre que le compositeur n'a pas encore
+            // peinte (GrenLaunch, vu le 10 décembre). Ce n'est pas une image
+            // à montrer ni à garder.
+            if let Some((rgba, l, h)) = self.apercu(xid, crate::apercus::LARGEUR).filter(|(px, _, _)| !crate::apercus::toute_noire(px)) {
+                crate::apercus::garder(xid, &rgba, l, h);
+                return Some((rgba, l, h));
+            }
+        }
+        crate::apercus::relire(xid).filter(|(px, _, _)| !crate::apercus::toute_noire(px))
     }
 
     /// Les fenêtres qui ont droit à une tuile, dans l'ordre d'ouverture.

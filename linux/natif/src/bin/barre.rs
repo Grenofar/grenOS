@@ -12,7 +12,7 @@
 //! binaire GTK de quelques Mo, et le son se lit dans un fil à part pour que
 //! `pactl` ne fige jamais l'horloge.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -1052,7 +1052,8 @@ impl Barre {
 
             // L'image : celle de la fenêtre, ou son icône si elle est réduite
             // (une fenêtre cachée n'a rien à l'écran).
-            let image = if f.reduite { None } else { ecran.apercu(f.xid, (L * 2) as u32) }.map(|(rgba, l, h)| {
+            // Réduite : la dernière image gardée d'elle (natif::apercus).
+            let image = ecran.apercu_ou_dernier(f.xid, f.reduite).map(|(rgba, l, h)| {
                 gdk_pixbuf::Pixbuf::from_bytes(
                     &glib::Bytes::from_owned(rgba), gdk_pixbuf::Colorspace::Rgb, true, 8, l as i32, h as i32, (l * 4) as i32,
                 )
@@ -2136,9 +2137,48 @@ fn main() {
         }
     });
     copies_secondaires();
+    garder_les_apercus(barre.clone());
     // Les dispositions en glissant une fenêtre : la barre principale seule.
     dispositions_en_glissant(barre.clone());
     gtk::main();
+}
+
+/// LA DERNIÈRE IMAGE DE CHAQUE FENÊTRE (10 décembre, voir natif::apercus) :
+/// Alt+Tab et la bulle du dock la montrent quand la fenêtre est réduite —
+/// Steam dans sa zone d'état, un jeu en plein écran qui se réduit dès qu'on
+/// le quitte. La barre principale seule, toutes les 4 s : la fenêtre active
+/// (et, quand elle change, celle qu'on vient de quitter, si elle se voit
+/// encore). Un jeu en plein écran, une fois toutes les 20 s seulement : lire
+/// son image coûte quelques millisecondes, qu'on ne lui prend pas sans cesse.
+fn garder_les_apercus(barre: Rc<Barre>) {
+    let derniere: Cell<Option<u32>> = Cell::new(None);
+    let tours = Cell::new(0u32);
+    glib::timeout_add_seconds_local(4, move || {
+        let Some(ecran) = barre.ecran.as_ref() else { return glib::ControlFlow::Break };
+        let tour = tours.get().wrapping_add(1);
+        tours.set(tour);
+        let visibles: Vec<u32> = ecran.fenetres().into_iter().filter(|f| !f.reduite).map(|f| f.xid).collect();
+        let garder = |xid: u32| {
+            if visibles.contains(&xid) {
+                let _ = ecran.apercu_ou_dernier(xid, false);
+            }
+        };
+        let active = ecran.active();
+        let avant = derniere.replace(active);
+        let changee = active != avant;
+        if let (true, Some(avant)) = (changee, avant) {
+            garder(avant);
+        }
+        if let Some(a) = active {
+            if changee || !ecran.plein_ecran(a) || tour % 5 == 0 {
+                garder(a);
+            }
+        }
+        if tour % 15 == 0 {
+            natif::apercus::oublier_sauf(&ecran.clients());
+        }
+        glib::ControlFlow::Continue
+    });
 }
 
 /// Une barre par AUTRE écran (20 novembre), relancées quand on branche ou
