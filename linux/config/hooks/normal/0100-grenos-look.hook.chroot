@@ -1694,7 +1694,10 @@ echo "--- grenOS : l horloge automatique a-t-elle un demon derriere ---"
 #
 # Le garde est ancre sur ce que le CODE OFFRE, pas sur une liste de paquets :
 # le jour ou l interrupteur disparait, il se tait tout seul.
-if grep -q 'set-ntp' /usr/lib/grenos/heure.py 2> /dev/null; then
+# heure.py est parti avec le passage en Rust (9 decembre) : l interrupteur
+# vit dans grenos-ui (linux/outils/src/reglages.rs). Sans cette ligne, le
+# garde s etait tu, exactement ce que la phrase ci-dessus annoncait.
+if grep -qa 'set-ntp' /usr/bin/grenos-ui /usr/lib/grenos/heure.py 2> /dev/null; then
     demon=""
     if [ -f /usr/lib/systemd/system/systemd-timesyncd.service ]; then
         demon="systemd-timesyncd"

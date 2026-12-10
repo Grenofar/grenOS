@@ -63,7 +63,7 @@ echo "--- ce qui est arrive ---"
 # n'existait pas, une entrée de menu, une icône. Sans eux, il faudrait regraver
 # une image pour changer autre chose qu'un programme.
 for fichier in /usr/bin/grenos-shell /usr/bin/grenos-maj /usr/bin/grenos-jeux \
-               /usr/lib/grenos/grenosui.py /usr/share/grenos/catalogue.json \
+               /usr/lib/grenos/temprep /usr/share/grenos/catalogue.json \
                /usr/lib/grenos/appliquer-systeme \
                /etc/systemd/system/grenos-maj-verif.timer \
                /etc/systemd/system/grenos-maj-auto.service \
