@@ -128,7 +128,7 @@
         <class>grenos-bureau</class>
         <then>
           <action name="Execute">
-            <command>grenos-ui arret eteindre</command>
+            <command>grenos-ui arret:eteindre</command>
           </action>
         </then>
         <else>

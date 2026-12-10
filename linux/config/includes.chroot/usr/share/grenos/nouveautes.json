@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-10-altf4-eteindre-premier-plan",
+      "date": "2026-12-10",
+      "genre": "correctif",
+      "titre": "Alt+F4 sur le bureau : la fenêtre Éteindre passe devant, Éteindre déjà choisi",
+      "texte": "Après Alt+F4 sur le bureau, la fenêtre Fin de session restait parfois derrière, sans le clavier, et Éteindre n'était pas choisi d'avance. Elle prend maintenant le clavier, Éteindre est choisi : Entrée éteint, Échap annule. Les flèches haut et bas changent de choix, la souris aussi en passant dessus, et il n'y a plus qu'une seule marque à la fois sur la liste."
+    },
+    {
       "id": "2026-12-10-tout-en-rust",
       "date": "2026-12-10",
       "genre": "nouveaute",
