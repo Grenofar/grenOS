@@ -9,3 +9,5 @@ grenos-epic-connexion usr/bin/grenos-epic-connexion
 grenos-premier usr/bin/grenos-premier
 grenos-volumes usr/lib/grenos/grenos-volumes
 grenos-capture usr/bin/grenos-capture
+grenos-mcp usr/lib/grenos/grenos-mcp
+grenos-mcp-curseur usr/lib/grenos/grenos-mcp-curseur

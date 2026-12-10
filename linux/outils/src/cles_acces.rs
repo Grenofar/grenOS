@@ -265,6 +265,19 @@ pub fn b64(o: &[u8]) -> String {
     s
 }
 
+/// base64 ordinaire, avec « = » (les images du protocole MCP).
+pub fn b64_standard(o: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::with_capacity(o.len().div_ceil(3) * 4);
+    for c in o.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for j in 0..4 {
+            s.push(if j <= c.len() { T[(n >> (18 - 6 * j)) as usize & 63] as char } else { '=' });
+        }
+    }
+    s
+}
+
 pub fn deb64(t: &str) -> Option<Vec<u8>> {
     let mut bits = 0u32;
     let mut n = 0;
