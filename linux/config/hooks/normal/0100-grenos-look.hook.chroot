@@ -1212,23 +1212,22 @@ python3 - <<'MAJ'
 import re
 import sys
 
-sys.path.insert(0, "/usr/lib/grenos")
+# La commande vit dans /usr/share/grenos/commande-maj depuis le 10 decembre
+# (maj.py, qui la portait, est parti avec le passage en Rust).
 try:
-    import maj
-except Exception as souci:
-    print("grenos: impossible de lire maj.py : %s" % souci, file=sys.stderr)
+    COMMANDE_MAJ = open("/usr/share/grenos/commande-maj", encoding="utf-8").read().split()
+except OSError as souci:
+    print("grenos: impossible de lire commande-maj : %s" % souci, file=sys.stderr)
     raise SystemExit(1)
 
 # Tout ce qui suit `apt-get`, valeurs comprises : un `-o` dont la valeur
 # differe est une divergence comme une autre.
-attendu = list(maj.COMMANDE_MAJ[1:])
+attendu = list(COMMANDE_MAJ[1:])
 # Depuis le 1er octobre le BOUTON ne pose plus rien : il telecharge et arme
 # le service d avant-bureau. COMMANDE_MAJ est donc ce que lance CE service,
 # et c est lui que le garde compare — la phrase disait encore « le bouton ».
 print("grenos: la mise a jour au demarrage lance : %s"
-      % " ".join(maj.COMMANDE_MAJ))
-print("grenos: le bouton telecharge : %s"
-      % " ".join(maj.COMMANDE_TELECHARGER))
+      % " ".join(COMMANDE_MAJ))
 
 # LE MODE AUTOMATIQUE N'INSTALLE PLUS RIEN A CHAUD, ET C'EST CE QU'ON JUGE.
 #
