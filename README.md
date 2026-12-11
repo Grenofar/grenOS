@@ -16,7 +16,7 @@
 [![TikTok](https://img.shields.io/badge/TikTok-%40grnfrscripts-000000?logo=tiktok&logoColor=white)](https://www.tiktok.com/@grnfrscripts)
 [![Portfolio](https://img.shields.io/badge/portfolio-grnfr.vercel.app-8A2BE2)](https://grnfr.vercel.app)
 
-<a href="https://grenos.vercel.app/download"><img src="https://img.shields.io/badge/⬇_Download_grenOS-free_·_1.6_GB-ec4899?style=for-the-badge" alt="Download grenOS" height="42"></a>
+<a href="https://grenos.vercel.app/download"><img src="https://img.shields.io/badge/⬇_Download_grenOS_·_free_·_1.6_GB-ec4899?style=for-the-badge" alt="Download grenOS" height="42"></a>
 
 [Website](https://grenos.vercel.app) · [What's inside](https://grenos.vercel.app/about) · [Documentation](https://grenos.vercel.app/documentation) · [Français](README.fr.md)
 
@@ -112,7 +112,7 @@ The taskbar, the menu, the desktop, the file explorer and the settings are **wri
 
 ## 🚀 Try it in 3 steps
 
-| | |
+| Step | How |
 |---|---|
 | **1. Download** | The **[VirtualBox machine](https://grenos.vercel.app/download)** to try it without touching anything, the **ISO** for a USB stick, or the **USB stick maker** for Windows that does everything for you. |
 | **2. Type your name** | The first screen asks for a name: it becomes your account and your home folder. No password to invent. |
@@ -120,7 +120,7 @@ The taskbar, the menu, the desktop, the file explorer and the settings are **wri
 
 <div align="center">
 
-<a href="https://grenos.vercel.app/download"><img src="https://img.shields.io/badge/⬇_Download_grenOS-free_·_no_account-ec4899?style=for-the-badge" alt="Download grenOS" height="42"></a>
+<a href="https://grenos.vercel.app/download"><img src="https://img.shields.io/badge/⬇_Download_grenOS_·_free_·_no_account-ec4899?style=for-the-badge" alt="Download grenOS" height="42"></a>
 
 </div>
 

@@ -16,7 +16,7 @@
 [![TikTok](https://img.shields.io/badge/TikTok-%40grnfrscripts-000000?logo=tiktok&logoColor=white)](https://www.tiktok.com/@grnfrscripts)
 [![Portfolio](https://img.shields.io/badge/portfolio-grnfr.vercel.app-8A2BE2)](https://grnfr.vercel.app)
 
-<a href="https://grenos.vercel.app/download"><img src="https://img.shields.io/badge/⬇_Télécharger_grenOS-gratuit_·_1,6_Go-ec4899?style=for-the-badge" alt="Télécharger grenOS" height="42"></a>
+<a href="https://grenos.vercel.app/download"><img src="https://img.shields.io/badge/⬇_Télécharger_grenOS_·_gratuit_·_1,6_Go-ec4899?style=for-the-badge" alt="Télécharger grenOS" height="42"></a>
 
 [Site](https://grenos.vercel.app) · [Tout ce qu’il y a dedans](https://grenos.vercel.app/about) · [Documentation](https://grenos.vercel.app/documentation) · [English](README.md)
 
@@ -112,7 +112,7 @@ La barre des tâches, le menu, le bureau, l’explorateur et les réglages sont 
 
 ## 🚀 L’essayer en 3 étapes
 
-| | |
+| Étape | Comment |
 |---|---|
 | **1. Télécharger** | La **[machine VirtualBox](https://grenos.vercel.app/download)** pour essayer sans rien toucher, l’**ISO** pour une clé USB, ou le **créateur de clé** pour Windows qui fait tout pour toi. |
 | **2. Taper ton prénom** | Le premier écran demande un prénom : il devient ton compte et ton dossier personnel. Aucun mot de passe à inventer. |
@@ -120,7 +120,7 @@ La barre des tâches, le menu, le bureau, l’explorateur et les réglages sont 
 
 <div align="center">
 
-<a href="https://grenos.vercel.app/download"><img src="https://img.shields.io/badge/⬇_Télécharger_grenOS-gratuit_·_sans_compte-ec4899?style=for-the-badge" alt="Télécharger grenOS" height="42"></a>
+<a href="https://grenos.vercel.app/download"><img src="https://img.shields.io/badge/⬇_Télécharger_grenOS_·_gratuit_·_sans_compte-ec4899?style=for-the-badge" alt="Télécharger grenOS" height="42"></a>
 
 </div>
 
