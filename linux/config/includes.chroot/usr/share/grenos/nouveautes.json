@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-11-barre-icones-jour",
+      "date": "2026-12-11",
+      "genre": "correctif",
+      "titre": "Mode jour : le son, le Wi-Fi et l'Ethernet se voient dans la barre",
+      "texte": "En mode jour, la barre est claire et les icônes du son, du Wi-Fi et de l'Ethernet, blanches, s'y effaçaient. Elles passent maintenant en noir le jour et restent blanches la nuit, et changent dès qu'on bascule le thème."
+    },
+    {
       "id": "2026-12-10-alt-tab-grand-apercus-gardes",
       "date": "2026-12-10",
       "genre": "nouveaute",
