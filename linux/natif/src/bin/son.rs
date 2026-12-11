@@ -321,7 +321,7 @@ impl Panneau {
         let haut = gtk::Box::new(gtk::Orientation::Vertical, 10);
         classe(&haut, "bloc-son");
         let titre = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        let image = gtk::Image::from_icon_name(Some("grenos-son"), gtk::IconSize::LargeToolbar);
+        let image = gtk::Image::from_icon_name(Some(&natif::theme::icone_du_moment("grenos-son")), gtk::IconSize::LargeToolbar);
         titre.pack_start(&image, false, false, 0);
         let valeur = gtk::Label::new(None);
         valeur.set_xalign(0.0);
@@ -478,7 +478,7 @@ impl Panneau {
         self.curseur.set_value(v as f64);
         self.valeur.set_text(&if m { "Silence".to_string() } else { format!("Volume {v} %") });
         let icone = if m { "grenos-son-muet" } else if v < 45 { "grenos-son-faible" } else { "grenos-son" };
-        self.image.set_from_icon_name(Some(icone), gtk::IconSize::LargeToolbar);
+        self.image.set_from_icon_name(Some(&natif::theme::icone_du_moment(icone)), gtk::IconSize::LargeToolbar);
         self.bouton_muet.set_label(if m { "Rétablir" } else { "Couper" });
 
         let nouvelles = sorties();

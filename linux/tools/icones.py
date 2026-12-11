@@ -27,6 +27,13 @@ ACCENT = (0x3B, 0x82, 0xF6)
 ACCENT_CLAIR = (0x60, 0xA5, 0xFA)
 SECOND = (0x7C, 0x4D, 0xF0)
 CLAIR = (0xEE, 0xF2, 0xFA)
+# Le trait des icones de la barre EN MODE JOUR (11 decembre) : la barre y est
+# claire, et le haut-parleur, l'ecran de l'Ethernet et les arcs du Wi-Fi,
+# dessines en CLAIR, s'y effacaient. Grenofar : « en mode jour on peut pas voir
+# le logo son et wifi ethernet ». C'est le « texte » de la palette JOUR.
+SOMBRE = (0x0F, 0x17, 0x29)
+# Le fond de la barre de jour, pour detacher la pastille de « aucun reseau ».
+FOND_JOUR = (0xF3, 0xF6, 0xFC)
 
 
 def png(chemin, pixels):
@@ -139,7 +146,7 @@ def fichiers(chemin, taille):
     png(chemin, octets(image))
 
 
-def son(chemin, taille, niveau=2):
+def son(chemin, taille, niveau=2, trait_=CLAIR):
     """Le haut-parleur de la barre : un trapeze et des ondes.
 
     Dessine plutot qu'emprunte a un emoji : un emoji depend de la police
@@ -158,12 +165,12 @@ def son(chemin, taille, niveau=2):
     # onde naissait a 0.52 et le pavillon finissait a 0.53. Elles se touchaient,
     # et l'onde se lisait comme un eclat colle au pavillon — pas comme une onde.
     corps = rectangle(u, v, 0.12, 0.40, 0.28, 0.60, rayon=0.03)
-    poser(image, corps, CLAIR, 1.0)
+    poser(image, corps, trait_, 1.0)
 
     # Le pavillon : tout ce qui est a droite de 0.24 et dans le triangle.
     largeur = np.clip((u - 0.24) / 0.22, 0.0, 1.0)
     dans = (np.abs(v - 0.50) < 0.06 + largeur * 0.26) & (u > 0.24) & (u < 0.47)
-    poser(image, dans.astype(float), CLAIR, 1.0)
+    poser(image, dans.astype(float), trait_, 1.0)
 
     if niveau <= 0:
         # Le silence : une croix, plutot qu'un haut-parleur barre qu'on ne
@@ -172,7 +179,7 @@ def son(chemin, taille, niveau=2):
             trait = np.clip(
                 (0.035 - np.abs((v - 0.50) - pente * (u - 0.72))) / 0.014, 0.0, 1.0)
             trait *= ((u > 0.60) & (u < 0.86)).astype(float)
-            poser(image, trait, CLAIR, 0.95)
+            poser(image, trait, trait_, 0.95)
     else:
         # Les ondes, decoupees par un ANGLE et non par un rectangle.
         #
@@ -190,7 +197,7 @@ def son(chemin, taille, niveau=2):
             if index >= niveau:
                 break
             onde = np.clip((epaisseur - np.abs(rayon - distance)) / 0.022, 0.0, 1.0)
-            poser(image, onde * ouvert, CLAIR, 0.95 - index * 0.10)
+            poser(image, onde * ouvert, trait_, 0.95 - index * 0.10)
 
     png(chemin, octets(image))
 
@@ -366,7 +373,7 @@ def connexions(chemin, taille):
     png(chemin, octets(image))
 
 
-def wifi(chemin, taille, barres=3):
+def wifi(chemin, taille, barres=3, trait_=CLAIR):
     """Le Wi-Fi, avec sa force : les arcs allumes, et les autres en creux.
 
     C'est l'icone de Windows, et ce n'est pas un hasard : trois arcs au-dessus
@@ -392,14 +399,14 @@ def wifi(chemin, taille, barres=3):
         else:
             # L'arc eteint : la meme forme, presque effacee. On voit qu'il
             # existe et qu'il n'est pas atteint.
-            poser(image, arc, CLAIR, 0.22)
+            poser(image, arc, trait_, 0.22)
 
     source = np.clip((0.075 - np.hypot(u - 0.5, v - 0.78)) / 0.014, 0.0, 1.0)
-    poser(image, source, CLAIR if barres else (0x94, 0xA1, 0xBA), 1.0)
+    poser(image, source, trait_ if barres else (0x94, 0xA1, 0xBA), 1.0)
     png(chemin, octets(image))
 
 
-def cable(chemin, taille):
+def cable(chemin, taille, trait_=CLAIR):
     """L'Ethernet : un ecran, comme Windows — et non plus une prise RJ45.
 
     **Quatrieme dessin, et le premier qui change de metaphore.** Les trois
@@ -429,16 +436,16 @@ def cable(chemin, taille):
     trait = 0.075
     exterieur = rectangle(u, v, 0.10, 0.20, 0.90, 0.64, rayon=0.07)
     interieur = rectangle(u, v, 0.10 + trait, 0.20 + trait, 0.90 - trait, 0.64 - trait, rayon=0.02)
-    poser(image, np.clip(exterieur - interieur, 0.0, 1.0), CLAIR, 1.0)
+    poser(image, np.clip(exterieur - interieur, 0.0, 1.0), trait_, 1.0)
 
     # Le pied : une tige et une base arrondie, du meme trait.
-    poser(image, rectangle(u, v, 0.4625, 0.63, 0.5375, 0.73), CLAIR, 1.0)
-    poser(image, rectangle(u, v, 0.30, 0.725, 0.70, 0.725 + trait, rayon=0.035), CLAIR, 1.0)
+    poser(image, rectangle(u, v, 0.4625, 0.63, 0.5375, 0.73), trait_, 1.0)
+    poser(image, rectangle(u, v, 0.30, 0.725, 0.70, 0.725 + trait, rayon=0.035), trait_, 1.0)
 
     png(chemin, octets(image))
 
 
-def sans_reseau(chemin, taille):
+def sans_reseau(chemin, taille, trait_=CLAIR, fond=(0x14, 0x1B, 0x2D)):
     """Aucune connexion : les arcs eteints, barres d'une croix.
 
     Ne rien dessiner du tout laisserait croire a une icone manquante. Les arcs
@@ -451,13 +458,13 @@ def sans_reseau(chemin, taille):
     for distance, epaisseur in ((0.22, 0.090), (0.39, 0.100), (0.56, 0.110)):
         arc = (np.clip((epaisseur / 2 - np.abs(rayon - distance)) / 0.016, 0.0, 1.0)
                * vers_le_haut)
-        poser(image, arc, CLAIR, 0.22)
+        poser(image, arc, trait_, 0.22)
 
     # La croix, en bas a droite, comme une pastille — pas en travers de tout.
     # Barrer l'icone entiere effacait les arcs : on ne voyait plus qu'une croix,
     # et l'icone ne disait plus de quoi elle parlait. Vu sur la planche.
     pastille = np.clip((0.235 - np.hypot(u - 0.74, v - 0.74)) / 0.02, 0.0, 1.0)
-    poser(image, pastille, (0x14, 0x1B, 0x2D), 1.0)
+    poser(image, pastille, fond, 1.0)
     pastille = np.clip((0.205 - np.hypot(u - 0.74, v - 0.74)) / 0.02, 0.0, 1.0)
     poser(image, pastille, (0xEF, 0x4D, 0x5E), 1.0)
     for pente in (1.0, -1.0):
@@ -829,6 +836,17 @@ def main():
              barres=barres)
     cable(os.path.join(dossier, 'grenos-reseau-cable.png'), taille)
     sans_reseau(os.path.join(dossier, 'grenos-reseau-aucun.png'), taille)
+    # Les memes en sombre, pour la barre claire du mode jour : la barre ajoute
+    # « -jour » au nom quand le theme est « jour » (natif::theme::icone_du_moment).
+    son(os.path.join(dossier, 'grenos-son-jour.png'), taille, niveau=2, trait_=SOMBRE)
+    son(os.path.join(dossier, 'grenos-son-faible-jour.png'), taille, niveau=1, trait_=SOMBRE)
+    son(os.path.join(dossier, 'grenos-son-muet-jour.png'), taille, niveau=0, trait_=SOMBRE)
+    for barres in range(4):
+        wifi(os.path.join(dossier, f'grenos-reseau-wifi-{barres}-jour.png'), taille,
+             barres=barres, trait_=SOMBRE)
+    cable(os.path.join(dossier, 'grenos-reseau-cable-jour.png'), taille, trait_=SOMBRE)
+    sans_reseau(os.path.join(dossier, 'grenos-reseau-aucun-jour.png'), taille,
+                trait_=SOMBRE, fond=FOND_JOUR)
     taches(os.path.join(dossier, 'grenos-taches.png'), taille)
     reglages(os.path.join(dossier, 'grenos-parametres.png'), taille)
     maj(os.path.join(dossier, 'grenos-maj.png'), taille)

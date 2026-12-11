@@ -61,6 +61,21 @@ pub fn palette_pour(theme: &str, accent: &str) -> Palette {
     base
 }
 
+/// Le nom d'une icône de la barre (son, réseau) pour le thème du moment.
+///
+/// 11 décembre, Grenofar : « en mode jour on peut pas voir le logo son et
+/// wifi ethernet ». Ces icônes sont dessinées en clair pour la barre de nuit ;
+/// sur la barre de jour, claire elle aussi, elles disparaissaient. `icones.py`
+/// en dessine donc une variante sombre, du même nom suivi de « -jour ».
+pub fn icone_du_moment(nom: &str) -> String {
+    icone_pour(&reglage("theme"), nom)
+}
+
+pub fn icone_pour(theme: &str, nom: &str) -> String {
+    let nom = nom.strip_suffix("-jour").unwrap_or(nom);
+    if theme == "jour" { format!("{nom}-jour") } else { nom.to_string() }
+}
+
 /// Les `@define-color` qui précèdent toute feuille.
 pub fn entete(couleurs: &Palette) -> String {
     couleurs.iter().map(|(n, v)| format!("@define-color {n} {v};\n")).collect()
@@ -103,6 +118,14 @@ mod tests {
         let m = modele();
         assert!(m.contains("menuitem"), "modele.css illisible");
         assert!(m.contains(".avatar"));
+    }
+
+    #[test]
+    fn les_icones_de_la_barre_suivent_le_jour() {
+        assert_eq!(icone_pour("jour", "grenos-son"), "grenos-son-jour");
+        assert_eq!(icone_pour("jour", "grenos-son-jour"), "grenos-son-jour");
+        assert_eq!(icone_pour("nuit", "grenos-reseau-cable-jour"), "grenos-reseau-cable");
+        assert_eq!(icone_pour("", "grenos-reseau-wifi-3"), "grenos-reseau-wifi-3");
     }
 
     #[test]

@@ -1713,7 +1713,7 @@ impl Barre {
     /// Le réseau, lu dans /sys et /proc : jamais de `nmcli` dans une minuterie.
     fn relire_reseau(&self) {
         let (nom, phrase) = icone_reseau();
-        self.image_reseau.set_from_icon_name(Some(&nom), gtk::IconSize::LargeToolbar);
+        self.image_reseau.set_from_icon_name(Some(&natif::theme::icone_du_moment(&nom)), gtk::IconSize::LargeToolbar);
         poser_infobulle(&self.bouton_reseau, &format!("{phrase} — cliquer pour les connexions"));
     }
 
@@ -1738,12 +1738,22 @@ impl Barre {
         let b = self.clone();
         reception.attach(None, move |(volume, muet)| {
             let nom = if muet { "grenos-son-muet" } else if volume < 45 { "grenos-son-faible" } else { "grenos-son" };
-            b.image_son.set_from_icon_name(Some(nom), gtk::IconSize::LargeToolbar);
+            b.image_son.set_from_icon_name(Some(&natif::theme::icone_du_moment(nom)), gtk::IconSize::LargeToolbar);
             poser_infobulle(&b.bouton_son, &if muet { "Son coupé".to_string() } else { format!("Son : {volume} %") });
             glib::ControlFlow::Continue
         });
         // Une première icône tout de suite, avant la première réponse.
-        self.image_son.set_from_icon_name(Some("grenos-son"), gtk::IconSize::LargeToolbar);
+        self.image_son.set_from_icon_name(Some(&natif::theme::icone_du_moment("grenos-son")), gtk::IconSize::LargeToolbar);
+    }
+
+    /// Le jour ou la nuit vient de changer : le son et le réseau prennent tout
+    /// de suite leur variante (claire la nuit, sombre le jour), sans attendre
+    /// leur prochaine relecture.
+    fn repeindre_icones(&self) {
+        self.relire_reseau();
+        if let Some(nom) = self.image_son.icon_name() {
+            self.image_son.set_from_icon_name(Some(&natif::theme::icone_du_moment(&nom)), gtk::IconSize::LargeToolbar);
+        }
     }
 
     /// Les deux positions que la CI vise : le menu et le son.
@@ -2090,7 +2100,13 @@ fn main() {
     barre.panneau.show_all();
     barre.surveiller_applications();
     // grenos-theme : le thème ou l'accent a changé (toutes les barres).
-    natif::sur_signal(natif::SIGUSR1, move || style.repeindre());
+    // Le son et le réseau ont une variante par moment (claire la nuit, sombre
+    // le jour) : on la change avec les couleurs.
+    let b = barre.clone();
+    natif::sur_signal(natif::SIGUSR1, move || {
+        style.repeindre();
+        b.repeindre_icones();
+    });
 
     if let Some(n) = natif::ecran_secondaire() {
         // UNE COPIE SECONDAIRE (dock sur chaque écran, 20 novembre).
