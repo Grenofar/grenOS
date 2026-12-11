@@ -2,6 +2,14 @@
 
 **grenOS is a free Linux system built on Debian: a desktop written for it, a one-click app store, all your games in one place.**
 
+[![CI](https://img.shields.io/github/actions/workflow/status/Grenofar/grenOS/linux.yml?branch=main&label=CI&logo=github)](https://github.com/Grenofar/grenOS/actions/workflows/linux.yml)
+[![Version](https://img.shields.io/github/v/release/Grenofar/grenOS?label=version&color=0a7bbb)](https://github.com/Grenofar/grenOS/releases/latest)
+[![Site](https://img.shields.io/badge/site-grenos.vercel.app-111111?logo=vercel&logoColor=white)](https://grenos.vercel.app)
+[![Discord](https://img.shields.io/badge/Discord-rejoindre-5865F2?logo=discord&logoColor=white)](https://discord.gg/jpjjDUQgMx)
+[![Reddit](https://img.shields.io/badge/Reddit-r%2FgrenOS-FF4500?logo=reddit&logoColor=white)](https://www.reddit.com/r/grenOS)
+[![TikTok](https://img.shields.io/badge/TikTok-%40grnfrscripts-000000?logo=tiktok&logoColor=white)](https://www.tiktok.com/@grnfrscripts)
+[![Portfolio](https://img.shields.io/badge/portfolio-grnfr.vercel.app-8A2BE2)](https://grnfr.vercel.app)
+
 Website: **[grenos.vercel.app](https://grenos.vercel.app)** · [Everything inside grenOS](https://grenos.vercel.app/about) · [Download](https://grenos.vercel.app/download) · [Documentation](https://grenos.vercel.app/documentation)
 
 > Le site de grenOS, en anglais et en français : [grenos.vercel.app](https://grenos.vercel.app) — [tout ce qu'il y a dans grenOS](https://grenos.vercel.app/about).
