@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-11-grenplace-417-applications",
+      "date": "2026-12-11",
+      "genre": "nouveaute",
+      "titre": "GrenPlace et grenget : 183 applications de plus, et les langages de programmation",
+      "texte": "Le catalogue passe de 234 à 417 applications, dans GrenPlace comme dans grenget. Dans Développement : Go, Rust, Java, C et C++, C#, Ruby, PHP, Lua, Haskell, OCaml, Kotlin, Scala, R, Erlang, Elixir, Fortran, Ada, Pascal, Lisp, Prolog, TypeScript et d'autres, avec Docker, Podman, CMake et GitHub CLI, plus les environnements JetBrains (WebStorm, CLion, Rider, GoLand…), Eclipse, Qt Creator, Thonny ou Scratch. Et aussi : des émulateurs (Cemu, xemu, melonDS…), osu!, le cloud gaming (Xbox, GeForce NOW), LM Studio, PrusaSlicer, Bambu Studio, OpenRGB, Flameshot et bien d'autres. Exemple : grenget installer go."
+    },
+    {
       "id": "2026-12-11-barre-icones-jour",
       "date": "2026-12-11",
       "genre": "correctif",
