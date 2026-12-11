@@ -33,7 +33,7 @@
 <table>
 <tr>
 <td align="center" width="25%"><h3>🎮</h3><b>All your games</b><br><sub>Steam, Epic, GOG, Roblox, Minecraft, emulators, in one launcher</sub></td>
-<td align="center" width="25%"><h3>🛍️</h3><b>One-click apps</b><br><sub>234 apps in the store, checked at the source</sub></td>
+<td align="center" width="25%"><h3>🛍️</h3><b>One-click apps</b><br><sub>417 apps in the store, checked at the source</sub></td>
 <td align="center" width="25%"><h3>✨</h3><b>Just type your name</b><br><sub>No password to invent, no partition to choose</sub></td>
 <td align="center" width="25%"><h3>🔒</h3><b>Zero telemetry</b><br><sub>Your data stays on your machine</sub></td>
 </tr>
@@ -58,7 +58,7 @@ Steam, Epic and GOG through Heroic, Roblox through Sober, Minecraft, emulators a
 <td width="55%"><img src="docs/captures/grenplace.webp" alt="GrenPlace"></td>
 <td width="45%">
 
-**234 apps, one click on “Install”.**
+**417 apps, one click on “Install”.**
 
 Games, office, creation, internet, development, AI… Every app comes straight from Flathub or Debian: nothing is stored on our side.
 

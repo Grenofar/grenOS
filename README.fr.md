@@ -33,7 +33,7 @@
 <table>
 <tr>
 <td align="center" width="25%"><h3>🎮</h3><b>Tous tes jeux</b><br><sub>Steam, Epic, GOG, Roblox, Minecraft, émulateurs, dans un seul lanceur</sub></td>
-<td align="center" width="25%"><h3>🛍️</h3><b>Applis en un clic</b><br><sub>234 applis dans le magasin, vérifiées à la source</sub></td>
+<td align="center" width="25%"><h3>🛍️</h3><b>Applis en un clic</b><br><sub>417 applis dans le magasin, vérifiées à la source</sub></td>
 <td align="center" width="25%"><h3>✨</h3><b>Ton prénom suffit</b><br><sub>Aucun mot de passe à inventer, aucune partition à choisir</sub></td>
 <td align="center" width="25%"><h3>🔒</h3><b>Zéro télémétrie</b><br><sub>Tes données restent sur ta machine</sub></td>
 </tr>
@@ -58,7 +58,7 @@ Steam, Epic et GOG par Heroic, Roblox par Sober, Minecraft, les émulateurs et l
 <td width="55%"><img src="docs/captures/grenplace.webp" alt="GrenPlace"></td>
 <td width="45%">
 
-**234 applis, un clic sur « Installer ».**
+**417 applis, un clic sur « Installer ».**
 
 Jeux, bureautique, création, internet, développement, IA… Chaque appli vient directement de Flathub ou de Debian : rien n’est stocké chez nous.
 
