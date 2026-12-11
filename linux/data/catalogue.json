@@ -3369,6 +3369,17 @@
       "site": "https://librewolf.net/"
     },
     {
+      "slug": "mullvad-browser",
+      "nom": "Mullvad Browser",
+      "rayon": "Internet",
+      "editeur": "Mullvad",
+      "description": "Navigateur fondé sur Tor Browser, qui efface tes traces et limite le pistage.",
+      "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/net.mullvad.MullvadBrowser.png",
+      "source": "flatpak",
+      "identifiant": "net.mullvad.MullvadBrowser",
+      "site": "https://mullvad.net/fr/browser/"
+    },
+    {
       "slug": "floorp",
       "nom": "Floorp",
       "rayon": "Internet",
