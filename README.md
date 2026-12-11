@@ -1,109 +1,169 @@
+<div align="center">
+
+<img src="docs/captures/logo.png" alt="grenOS logo" width="120">
+
 # grenOS
 
-**grenOS is a free Linux system built on Debian: a desktop written for it, a one-click app store, all your games in one place.**
+### Your computer, finally yours.
+
+**A free Linux system built on Debian: a desktop written for it, a one-click app store, and all your games in one place.**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Grenofar/grenOS/linux.yml?branch=main&label=CI&logo=github)](https://github.com/Grenofar/grenOS/actions/workflows/linux.yml)
 [![Version](https://img.shields.io/github/v/release/Grenofar/grenOS?label=version&color=0a7bbb)](https://github.com/Grenofar/grenOS/releases/latest)
 [![Site](https://img.shields.io/badge/site-grenos.vercel.app-111111?logo=vercel&logoColor=white)](https://grenos.vercel.app)
-[![Discord](https://img.shields.io/badge/Discord-rejoindre-5865F2?logo=discord&logoColor=white)](https://discord.gg/jpjjDUQgMx)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/jpjjDUQgMx)
 [![Reddit](https://img.shields.io/badge/Reddit-r%2FgrenOS-FF4500?logo=reddit&logoColor=white)](https://www.reddit.com/r/grenOS)
 [![TikTok](https://img.shields.io/badge/TikTok-%40grnfrscripts-000000?logo=tiktok&logoColor=white)](https://www.tiktok.com/@grnfrscripts)
 [![Portfolio](https://img.shields.io/badge/portfolio-grnfr.vercel.app-8A2BE2)](https://grnfr.vercel.app)
 
-Website: **[grenos.vercel.app](https://grenos.vercel.app)** · [Everything inside grenOS](https://grenos.vercel.app/about) · [Download](https://grenos.vercel.app/download) · [Documentation](https://grenos.vercel.app/documentation)
+<a href="https://grenos.vercel.app/download"><img src="https://img.shields.io/badge/⬇_Download_grenOS-free_·_1.6_GB-ec4899?style=for-the-badge" alt="Download grenOS" height="42"></a>
 
-> Le site de grenOS, en anglais et en français : [grenos.vercel.app](https://grenos.vercel.app) — [tout ce qu'il y a dans grenOS](https://grenos.vercel.app/about).
+[Website](https://grenos.vercel.app) · [What's inside](https://grenos.vercel.app/about) · [Documentation](https://grenos.vercel.app/documentation) · [Français](README.fr.md)
 
-Un système d'exploitation x86_64 en Rust, écrit par une équipe d'agents IA
-supervisée depuis un site web.
+<br>
 
-Deux objectifs de valeur égale : **l'OS**, et **la fabrique qui le produit**.
+<img src="docs/captures/hero.webp" alt="grenOS: GrenLaunch, GrenPlace and Settings" width="100%">
 
-## Comment ça marche
+</div>
 
-```
-Humain ──► Vercel ──► Supabase ──► Cerveau (agents) ──► git push
-                          ▲                                 │
-                          └──── verdict ◄── GitHub Actions ◄─┘
-                                            build + QEMU
-```
+<br>
 
-Trois plans séparés, pour une raison précise à chaque fois :
+## Why grenOS?
 
-| Plan | Rôle | Pourquoi là |
-|---|---|---|
-| **Vercel** | UI, missions, dashboard live | affiche et commande, **n'exécute aucun agent** — les fonctions serverless sont coupées après quelques minutes |
-| **Supabase** | file de tâches, état, Realtime, RLS | bus et mémoire partagée ; le worker est sans état et peut être tué à tout moment |
-| **Cerveau** | la boucle d'agents, 24/7 | tient dans 256 Mo : appels LLM et planification, aucun calcul lourd |
-| **GitHub Actions** | `cargo build`, QEMU, tests | la seule chose autorisée à dire « ça marche » |
+<table>
+<tr>
+<td align="center" width="25%"><h3>🎮</h3><b>All your games</b><br><sub>Steam, Epic, GOG, Roblox, Minecraft, emulators, in one launcher</sub></td>
+<td align="center" width="25%"><h3>🛍️</h3><b>One-click apps</b><br><sub>234 apps in the store, checked at the source</sub></td>
+<td align="center" width="25%"><h3>✨</h3><b>Just type your name</b><br><sub>No password to invent, no partition to choose</sub></td>
+<td align="center" width="25%"><h3>🔒</h3><b>Zero telemetry</b><br><sub>Your data stays on your machine</sub></td>
+</tr>
+</table>
 
-## L'équipe
+grenOS is for the whole household. If you are not a techie, you never have to open a terminal. If you are, it's **Debian trixie** underneath: `apt`, systemd and every Linux tutorial work as they are.
 
-```
-              MASTER          ← seul à router le travail
-    ┌───────────┼───────────┐
-ARCHITECT     CODER      TESTER
-              └─ sub: kernel, filesystem, drivers, security, review
-```
+<br>
 
-Les prompts vivent dans [`agents/`](agents/) et **sont la configuration**, pas
-de la documentation : le worker les charge et en fait les system prompts.
-Changer le comportement d'un agent, c'est un diff relisible dans git.
+## 🎮 GrenLaunch: all your games, one place
 
-Commence par [`agents/README.md`](agents/README.md) : c'est le protocole de
-coordination, et il explique les quatre garde-fous qui empêchent neuf IA de se
-marcher dessus.
+<img src="docs/captures/grenlaunch.webp" alt="GrenLaunch" width="100%">
 
-## Les règles qui tiennent le système
+Steam, Epic and GOG through Heroic, Roblox through Sober, Minecraft, emulators and cloud gaming. A game you install in Steam shows up on its own, and **each of the 190 games in the catalog says plainly whether it runs on Linux**, including the ones blocked by anti-cheat.
 
-1. **Étoile, pas maillage.** Aucun agent ne parle à un autre. Neuf agents en
-   maillage, c'est 36 canaux et deux IA qui peuvent boucler toute la nuit.
-2. **Personne ne valide son propre travail.** Le Testeur ne peut pas écrire
-   dans `kernel/src/`. Seule vérité : une CI verte.
-3. **Un seul écrivain par fichier.** Verrous en base, pas en bonne volonté.
-4. **Aucun agent ne peut modifier `agents/`.** Un système qui réécrit ses
-   propres prompts dérive sans que personne ne le voie.
+<br>
 
-Ces règles sont appliquées **en code** — sandbox de chemins, contraintes SQL,
-RLS. Un prompt est une demande ; le runtime est la loi.
+## 🛍️ GrenPlace: the app store
 
-## Démarrer
+<table>
+<tr>
+<td width="55%"><img src="docs/captures/grenplace.webp" alt="GrenPlace"></td>
+<td width="45%">
 
-```bash
-cp .env.example .env.local     # puis remplir — voir les liens dans le fichier
-npm install
-```
+**234 apps, one click on “Install”.**
 
-Dans Supabase → SQL Editor, exécuter dans l'ordre :
+Games, office, creation, internet, development, AI… Every app comes straight from Flathub or Debian: nothing is stored on our side.
 
-```
-packages/db/migrations/0001_schema.sql
-packages/db/migrations/0002_rls.sql
-packages/db/migrations/0003_seed_agents.sql
-```
+Prefer the terminal? `grenget install discord` does the same thing in one line.
 
-Puis :
+</td>
+</tr>
+</table>
 
-```bash
-npm run dev       # le site sur http://localhost:3000
-npm run worker    # la boucle d'agents
-```
+## 🎨 A desktop written for it, not re-skinned
 
-## Structure
+<table>
+<tr>
+<td width="45%">
 
-```
-agents/          prompts = configuration des agents
-docs/            architecture, journal des décisions, état vivant
-packages/db/     migrations SQL (schéma, RLS, seed)
-packages/router/ routeur multi-modèles, quotas, cascade de repli
-apps/web/        le site Next.js (Vercel)
-worker/          le daemon cerveau
-kernel/          l'OS lui-même
-```
+The taskbar, the menu, the desktop, the file explorer and the settings are **written for grenOS**: the taskbar and desktop in native Rust, the big windows in Rust and WebKit.
 
-## Documentation
+- Windows-style taskbar **or** floating dock
+- Day and night, six accent colors
+- A “Performance” theme for small machines
+- No 3D card needed: the mouse stays smooth
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — le détail technique
-- [`docs/DECISIONS.md`](docs/DECISIONS.md) — pourquoi chaque choix, et ce qui a
-  été écarté
-- [`docs/STATE.md`](docs/STATE.md) — où en est le projet maintenant
+</td>
+<td width="55%"><img src="docs/captures/reglages.webp" alt="grenOS Settings"></td>
+</tr>
+</table>
+
+## 🛠️ Everything you need, nothing more
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/captures/preparer-materiel.webp" alt="Prepare hardware"><br><b>Prepare hardware</b><br><sub>Finds your processor, graphics card and disks, and installs the NVIDIA driver for you.</sub></td>
+<td width="50%" align="center"><img src="docs/captures/mises-a-jour.webp" alt="Updates"><br><b>Updates</b><br><sub>Downloaded in the background and installed at restart, never while you work.</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/captures/grenai.webp" alt="GrenAI"><br><b>GrenAI</b><br><sub>An assistant with the model you choose, which can run entirely on your computer.</sub></td>
+<td width="50%">
+
+**And also**
+
+- ⚡ **grenPerf**: memory and CPU app by app, “Free up RAM”, a reversible game mode
+- 💻 **grensh**: a terminal with readable commands (`Installer-App`, `Afficher-Systeme`) and Tab completion, with bash underneath
+- 🔐 **Secure Boot can stay on**: Microsoft-signed shim, Debian-signed GRUB and kernel
+- 🖥️ Boots in **BIOS and UEFI**
+
+</td>
+</tr>
+</table>
+
+<br>
+
+## 🚀 Try it in 3 steps
+
+| | |
+|---|---|
+| **1. Download** | The **[VirtualBox machine](https://grenos.vercel.app/download)** to try it without touching anything, the **ISO** for a USB stick, or the **USB stick maker** for Windows that does everything for you. |
+| **2. Type your name** | The first screen asks for a name: it becomes your account and your home folder. No password to invent. |
+| **3. The desktop opens** | Updates then arrive on their own: you never download grenOS again. |
+
+<div align="center">
+
+<a href="https://grenos.vercel.app/download"><img src="https://img.shields.io/badge/⬇_Download_grenOS-free_·_no_account-ec4899?style=for-the-badge" alt="Download grenOS" height="42"></a>
+
+</div>
+
+### ✅ Tested before every release
+
+Every image is **built, booted and photographed by a machine** before it is published: the desktop opens, UEFI boot passes, the update installs, and it boots with no disk and no network card. Without those five proofs, it is not released.
+
+### ⚠️ What doesn't work yet, said before you download
+
+- **Wi-Fi** has only been tried on a Realtek RTL8851BE card so far.
+- **Installing to a disk** has been carried all the way through on a single PC so far: back up your files first. The VirtualBox machine is safe.
+
+<br>
+
+## 💬 Join the community
+
+<div align="center">
+
+[![Discord](https://img.shields.io/badge/Discord-Join_the_server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/jpjjDUQgMx)
+[![Reddit](https://img.shields.io/badge/Reddit-r%2FgrenOS-FF4500?style=for-the-badge&logo=reddit&logoColor=white)](https://www.reddit.com/r/grenOS)
+[![TikTok](https://img.shields.io/badge/TikTok-%40grnfrscripts-000000?style=for-the-badge&logo=tiktok&logoColor=white)](https://www.tiktok.com/@grnfrscripts)
+
+Found a bug or have an idea? [Open an issue](https://github.com/Grenofar/grenOS/issues). Want to help? Read the [contributor guide](docs/CONTRIBUER.md).
+
+### ⭐ If grenOS makes you want to try it, give it a star: it helps other people find it.
+
+</div>
+
+<br>
+
+<details>
+<summary><b>For developers: how this repository is organized</b></summary>
+
+<br>
+
+| Folder | What's in it |
+|---|---|
+| [`linux/`](linux/) | the grenOS image: Debian live-build config, the native Rust desktop, the apps |
+| [`createur/`](createur/) | the USB stick maker for Windows |
+| [`apps/web/`](apps/web/) | the website and its dashboard (Next.js) |
+| [`agents/`](agents/), [`worker/`](worker/) | the AI agent team that helps build grenOS |
+| [`docs/`](docs/) | architecture, decisions, specs |
+
+grenOS is built with AI agents as tools, supervised from a website, and judged by CI alone: [how the factory works](docs/FABRIQUE.md).
+
+</details>
