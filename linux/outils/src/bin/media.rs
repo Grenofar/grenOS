@@ -60,6 +60,15 @@ fn wpctl(arguments: &[&str]) {
     let _ = Command::new("wpctl").args(arguments).status();
 }
 
+/// La pastille du volume (linux/natif, grenos-apercu-volume), posée à côté
+/// de ce programme : elle lit le volume que wpctl vient de régler. Lancée
+/// sans l'attendre — un appui de plus pendant qu'elle est là la fait relire.
+fn montrer_le_volume() {
+    let a_cote = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("grenos-apercu-volume")));
+    let chemin = a_cote.filter(|c| c.exists()).unwrap_or_else(|| "/usr/lib/grenos/grenos-apercu-volume".into());
+    let _ = Command::new(chemin).spawn();
+}
+
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     match arguments.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
@@ -68,6 +77,9 @@ fn main() {
                 wpctl(&a);
                 if matches!(*mot, "plus" | "moins") {
                     wpctl(&["set-mute", "@DEFAULT_AUDIO_SINK@", "0"]);
+                }
+                if *mot != "micro-muet" {
+                    montrer_le_volume();
                 }
             }
         }

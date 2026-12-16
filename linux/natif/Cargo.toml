@@ -71,6 +71,13 @@ path = "src/bin/cles-acces-fenetre.rs"
 name = "grenos-alt-tab"
 path = "src/bin/alttab.rs"
 
+# L'aperçu du volume (16 décembre) : la pastille de Windows 11, à chaque
+# touche de volume. Pas « grenos-son-… » : la barre ouvre et ferme son
+# panneau par `pgrep -f grenos-son`.
+[[bin]]
+name = "grenos-apercu-volume"
+path = "src/bin/apercu-volume.rs"
+
 [lib]
 name = "natif"
 path = "src/lib.rs"

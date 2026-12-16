@@ -6,7 +6,7 @@
       "date": "2026-12-16",
       "genre": "nouveaute",
       "titre": "Les boutons du casque et du clavier règlent le son et mettent en pause",
-      "texte": "Les boutons d'un casque (par son dongle sans fil ou en Bluetooth) et les touches multimédia d'un clavier marchent maintenant : monter et baisser le son (jusqu'à 100 %), couper le son ou le micro, lecture et pause, morceau suivant ou précédent. La pause agit sur la vidéo ou la musique qui joue, dans Firefox, Chromium, VLC, Spotify ou ailleurs, même si sa fenêtre est derrière, et un second appui reprend celle qu'on vient d'arrêter."
+      "texte": "Les boutons d'un casque (par son dongle sans fil ou en Bluetooth) et les touches multimédia d'un clavier marchent maintenant : monter et baisser le son (jusqu'à 100 %), avec une petite pastille en bas de l'écran qui montre le volume, comme sur Windows, même par-dessus un jeu ; couper le son ou le micro, lecture et pause, morceau suivant ou précédent. La pause agit sur la vidéo ou la musique qui joue, dans Firefox, Chromium, VLC, Spotify ou ailleurs, même si sa fenêtre est derrière, et un second appui reprend celle qu'on vient d'arrêter."
     },
     {
       "id": "2026-12-16-menu-devant-les-jeux",
