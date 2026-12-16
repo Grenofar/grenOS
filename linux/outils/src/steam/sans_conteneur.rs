@@ -181,18 +181,35 @@ mod essais {
         String::from_utf8_lossy(&o.stdout).trim().to_string()
     }
 
+    /// Un faux programme, écrit par un `sh` à part et non par l'essai.
+    ///
+    /// Écrit ici avec std::fs::write, le fichier était ouvert en écriture
+    /// dans CE processus ; si un autre essai lançait un programme au même
+    /// instant, son fork héritait de cette écriture le temps de son exec, et
+    /// exécuter le faux programme échouait : « Text file busy » (ETXTBSY),
+    /// sortie vide. Vu en CI le 16 décembre (run 49872672397), et ici environ
+    /// une fois sur quinze sous `cargo test`. Le processus des essais ne
+    /// tient plus jamais ce fichier ouvert.
+    fn executable(chemin: &Path, contenu: &str) {
+        use std::io::Write;
+        let mut sh = Command::new("sh")
+            .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+            .arg(chemin)
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        sh.stdin.take().unwrap().write_all(contenu.as_bytes()).unwrap();
+        assert!(sh.wait().unwrap().success());
+    }
+
     #[test]
     fn le_lancement() {
-        use std::os::unix::fs::PermissionsExt;
         let d = dossier("lancement");
         let jeu = d.join("Steam Library/common/BeamNG.drive");
         std::fs::create_dir_all(jeu.join("BinLinux")).unwrap();
         let x64 = jeu.join("BinLinux/BeamNG.drive.x64");
-        std::fs::write(&x64, "#!/bin/sh\necho \"JEU|$(pwd)|$*|audit=${LD_AUDIT-absent}|preload=${LD_PRELOAD-absent}|couche=${ENABLE_VK_LAYER_VALVE_steam_overlay_1-absente}|appid=$SteamAppId\"\n").unwrap();
-        std::fs::write(d.join("chaine"), "#!/bin/sh\necho \"STEAM|$*|audit=${LD_AUDIT-absent}\"\n").unwrap();
-        for f in [&x64, &d.join("chaine")] {
-            std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        executable(&x64, "#!/bin/sh\necho \"JEU|$(pwd)|$*|audit=${LD_AUDIT-absent}|preload=${LD_PRELOAD-absent}|couche=${ENABLE_VK_LAYER_VALVE_steam_overlay_1-absente}|appid=$SteamAppId\"\n");
+        executable(&d.join("chaine"), "#!/bin/sh\necho \"STEAM|$*|audit=${LD_AUDIT-absent}\"\n");
         let (d_, jeu_) = (d.display(), jeu.display());
         let binaire = format!("'{jeu_}/BinLinux/BeamNG.drive.x64'");
         let native = format!("{d_}/chaine -- /s/steamrt64/reaper SteamLaunch AppId=284160 -- '/s/common/SteamLinuxRuntime_sniper'/_v2-entry-point --verb=waitforexitandrun --  {binaire} -forceCloud on");
