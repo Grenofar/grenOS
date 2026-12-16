@@ -816,6 +816,24 @@ def grenai(chemin, taille):
     png(chemin, octets(image))
 
 
+def grenlink(chemin, taille):
+    """GrenLink (16 decembre) : un telephone, et deux fleches qui vont et
+    viennent — envoyer, recevoir. Les memes fleches que l'icone de l'app iPhone.
+    """
+    image, u, v = toile(taille)
+    poser(image, rectangle(u, v, 0.27, 0.10, 0.73, 0.90, rayon=0.10), ACCENT, 1.0)
+    poser(image, rectangle(u, v, 0.33, 0.18, 0.67, 0.80, rayon=0.04), CLAIR, 0.96)
+    # Fleche qui monte, a gauche ; fleche qui descend, a droite.
+    poser(image, segment(u, v, 0.43, 0.70, 0.43, 0.29, 0.045), ACCENT, 1.0)
+    poser(image, segment(u, v, 0.43, 0.29, 0.37, 0.36, 0.045), ACCENT, 1.0)
+    poser(image, segment(u, v, 0.43, 0.29, 0.49, 0.36, 0.045), ACCENT, 1.0)
+    poser(image, segment(u, v, 0.57, 0.29, 0.57, 0.70, 0.045), ACCENT_CLAIR, 1.0)
+    poser(image, segment(u, v, 0.57, 0.70, 0.51, 0.63, 0.045), ACCENT_CLAIR, 1.0)
+    poser(image, segment(u, v, 0.57, 0.70, 0.63, 0.63, 0.045), ACCENT_CLAIR, 1.0)
+    poser(image, rectangle(u, v, 0.45, 0.83, 0.55, 0.86, rayon=0.015), CLAIR, 0.9)
+    png(chemin, octets(image))
+
+
 def main():
     dossier = sys.argv[1] if len(sys.argv) > 1 else '.'
     taille = int(sys.argv[2]) if len(sys.argv) > 2 else 256
@@ -859,6 +877,7 @@ def main():
     horloge(os.path.join(dossier, 'grenos-horloge.png'), taille)
     agenda(os.path.join(dossier, 'grenos-agenda.png'), taille)
     grenai(os.path.join(dossier, 'grenos-grenai.png'), taille)
+    grenlink(os.path.join(dossier, 'grenos-grenlink.png'), taille)
 
 
 if __name__ == '__main__':

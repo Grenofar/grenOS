@@ -131,6 +131,12 @@
       case "secours_vue": return { echecs: 2, cause: "iwlwifi 0000:00:14.3: probe with driver iwlwifi failed with error -110", propositions: [
         { cle: "analyser", intitule: "Analyser la machine", possible: true, pourquoi: "" }, { cle: "journal", intitule: "Voir ce que le dernier démarrage a dit", possible: true, pourquoi: "" },
         { cle: "instantane", intitule: "Restaurer un instantané", possible: false, pourquoi: "aucun disque d'instantanés n'est encore choisi" }, { cle: "pilote", intitule: "Désactiver « iwlwifi »", possible: true, pourquoi: "" }] };
+      case "grenlink_etat": await attendre(200); return { service: true, nom: "grenos", adresse: "192.168.1.20", interface: "enp4s0", mac: "aa:bb:cc:dd:ee:ff", wifi: false,
+        reveil: location.search.includes("tout"), reveilPose: location.search.includes("tout"), tous: false, claude: location.search.includes("tout"), claudeMode: "acceptEdits",
+        claudeInstalle: true, claudeConnecte: false, claudeProgramme: "/usr/bin/claude",
+        telephones: [{ nom: "Loutre Calme", empreinte: "e1", depuis: 1797445417 }], code: { code: "482913", reste: 271 }, dossier: "/home/lea/Téléchargements/GrenLink" };
+      case "grenlink_code": return { code: "482913", reste: 300 };
+      case "grenlink_regler": await attendre(300); return { ok: true };
       case "connexions_etat": await attendre(400); return { lien: { connecte: true, par: "Wi-Fi", nom: "Livebox-4F2A" }, wifi_la: true, wifi_on: true, bt_la: true, bt_on: true };
       case "connexions_wifi_liste": await attendre(500); return [{ nom: "Livebox-4F2A", force: 82, protege: true, connecte: true }, { nom: "Freebox-Salon", force: 55, protege: true, connecte: false }, { nom: "Café du coin", force: 20, protege: false, connecte: false }];
       case "connexions_bt_liste": return [{ adresse: "AA:BB:CC:DD:EE:FF", nom: "Casque Sony WH-1000XM5", connecte: true }, { adresse: "11:22:33:44:55:66", nom: "Manette Xbox", connecte: false }];

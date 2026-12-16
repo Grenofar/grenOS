@@ -1,0 +1,34 @@
+/* GrenLink (16 décembre). */
+body[data-page="grenlink"] { overflow: auto; }
+.page-grenlink { position: relative; z-index: 1; max-width: 640px; margin: 0 auto; padding: 24px 22px 26px; display: flex; flex-direction: column; gap: 14px; }
+.page-grenlink .tete h1 { font-size: 24px; }
+.gl-intro { margin: 0 2px; color: var(--texte-2); font-size: 14px; line-height: 1.45; }
+.gl-carte { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; }
+.gl-haut { display: flex; align-items: center; gap: 12px; }
+.gl-icone { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; flex: none; border-radius: 11px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.gl-icone svg { width: 20px; height: 20px; }
+.gl-icone.petite { width: 32px; height: 32px; border-radius: 9px; }
+.gl-icone.petite svg { width: 17px; height: 17px; }
+.gl-titre { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gl-titre strong { font-size: 15px; }
+.gl-titre small { color: var(--texte-2); font-size: 12.5px; line-height: 1.35; }
+.gl-bloc-code { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 2px; }
+.gl-code { font-family: "Hack", monospace; font-size: 42px; font-weight: 700; letter-spacing: 6px; color: var(--texte); }
+.gl-code.vide { color: var(--texte-3, var(--texte-2)); opacity: .5; }
+.gl-liste { display: flex; flex-direction: column; gap: 8px; }
+.gl-ligne { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--bord); }
+.gl-note:empty { display: none; }
+.gl-note { margin: 0; font-size: 13px; }
+.gl-detail { display: flex; flex-direction: column; gap: 10px; }
+.gl-detail.cache, .page-grenlink .cache { display: none; }
+.gl-ligne-etat { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gl-pastille { display: inline-flex; align-items: center; padding: 5px 11px; border-radius: 99px; font-size: 12.5px; font-weight: 650; }
+.gl-pastille.bien { background: color-mix(in srgb, var(--reussi) 18%, transparent); color: var(--reussi); }
+.gl-pastille.attention { background: color-mix(in srgb, var(--danger) 15%, transparent); color: var(--danger); }
+.gl-etiquette { margin: 2px 2px 0; font-weight: 650; font-size: 13.5px; }
+.gl-modes { display: flex; flex-direction: column; gap: 6px; }
+.gl-mode { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--bord); background: var(--surface); cursor: pointer; }
+.gl-mode:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.gl-mode input { margin-top: 3px; accent-color: var(--accent); }
+.gl-mode span { display: flex; flex-direction: column; gap: 2px; }
+.gl-mode small { color: var(--texte-2); font-size: 12.5px; line-height: 1.35; }
