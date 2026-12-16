@@ -29,3 +29,4 @@ grenos-materiel usr/lib/grenos/grenos-materiel
 grenos-cles-acces usr/lib/grenos/grenos-cles-acces
 grenos-cles-acces-relais usr/lib/grenos/grenos-cles-acces-relais
 temprep usr/lib/grenos/temprep
+grenos-grenlink usr/lib/grenos/grenos-grenlink

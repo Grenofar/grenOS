@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=GrenLink
+Comment=Ton iPhone et ce PC : fichiers, veille, réveil, écran et Claude Code
+Keywords=téléphone;iphone;mobile;envoyer;fichiers;localsend;réveil;wake;claude;
+Exec=grenlink
+Icon=grenos-grenlink
+Terminal=false
+Categories=Network;FileTransfer;Utility;

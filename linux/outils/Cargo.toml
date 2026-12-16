@@ -109,6 +109,12 @@ path = "src/bin/cles-acces-relais.rs"
 name = "temprep"
 path = "src/bin/temprep.rs"
 
+# GrenLink (16 décembre) : le compagnon de l'app iPhone — fichiers, veille,
+# écran, Claude Code depuis le téléphone.
+[[bin]]
+name = "grenos-grenlink"
+path = "src/bin/grenlink.rs"
+
 [lib]
 name = "outils"
 path = "src/lib.rs"
@@ -140,6 +146,8 @@ hmac = "0.12"
 # d'avant (le protocole reste le même : un PC pas encore à jour lui parle).
 openssl = "0.10"
 getrandom = "0.2"
+# GrenLink : l'écran vu du téléphone, en JPEG (pur Rust, sans dépendance).
+jpeg-encoder = "0.6"
 
 [profile.release]
 opt-level = "s"

@@ -434,6 +434,15 @@ if [ -x /usr/lib/grenos/grenos-cles-acces ]; then
     grenos-veilleur nice -n 5 /usr/lib/grenos/grenos-cles-acces &
 fi
 
+# GrenLink (16 décembre) : le compagnon de l'app iPhone, sur le port 53317.
+# Recevoir des fichiers des téléphones appairés ; pour eux seuls (https et
+# jeton), la veille, l'écran, et Claude Code si la fenêtre GrenLink l'a
+# permis. Le réveil à distance et Claude sont éteints par défaut. Voir
+# linux/outils (grenlink/).
+if [ -x /usr/lib/grenos/grenos-grenlink ]; then
+    grenos-veilleur nice -n 5 /usr/lib/grenos/grenos-grenlink &
+fi
+
 # LA VEILLE VERROUILLE (26 novembre) : avant toute mise en veille (capot,
 # bouton, menu), la session passe à l'écran de connexion ; au réveil, une
 # touche ou un clic le montre. Seulement avec LightDM, et hors clé live.

@@ -26,6 +26,7 @@ mod grenplace;
 mod hub;
 mod taches;
 mod connexions;
+mod grenlink;
 mod secours;
 mod bienvenue;
 mod lance;
@@ -167,6 +168,7 @@ const PAGES: &[(&str, &str, f64, f64)] = &[
     ("taches", "Gestionnaire de tâches", 1000.0, 700.0),
     ("preparer", "Préparer le matériel", 820.0, 680.0),
     ("connexions", "Connexions", 560.0, 640.0),
+    ("grenlink", "GrenLink", 640.0, 720.0),
     ("secours", "Mode sans échec de grenOS", 720.0, 560.0),
     ("bienvenue", "Bienvenue dans grenOS", 940.0, 700.0),
     ("installation", "Installer grenOS", 1040.0, 700.0),
@@ -551,6 +553,11 @@ fn main() {
             preparer::preparer_etat,
             preparer::preparer_fini,
             preparer::preparer_redemarrer,
+            grenlink::grenlink_etat,
+            grenlink::grenlink_code,
+            grenlink::grenlink_regler,
+            grenlink::grenlink_dossier,
+            grenlink::grenlink_connecter_claude,
             connexions::connexions_etat,
             connexions::connexions_wifi_liste,
             connexions::connexions_wifi_radio,
