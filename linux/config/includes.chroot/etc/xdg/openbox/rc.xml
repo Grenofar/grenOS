@@ -284,6 +284,41 @@
     <keybind key="C-W-F4">
       <action name="RemoveDesktop"><where>current</where></action>
     </keybind>
+
+    <!-- LES TOUCHES MULTIMÉDIA (16 décembre). Grenofar : « fais qu'on puisse
+         augmenter, diminuer le son, faire pause dans une vidéo direct depuis
+         le casque, en dongle et en Bluetooth ». Un casque (par son dongle ou
+         par AVRCP en Bluetooth) et un clavier multimédia envoient ces
+         touches ; rien ne les écoutait. grenos-media règle le volume de la
+         sortie par défaut et met en pause ou reprend la vidéo ou la musique
+         par MPRIS, même si sa fenêtre n'a pas le focus. -->
+    <keybind key="XF86AudioRaiseVolume">
+      <action name="Execute"><command>/usr/lib/grenos/grenos-media volume plus</command></action>
+    </keybind>
+    <keybind key="XF86AudioLowerVolume">
+      <action name="Execute"><command>/usr/lib/grenos/grenos-media volume moins</command></action>
+    </keybind>
+    <keybind key="XF86AudioMute">
+      <action name="Execute"><command>/usr/lib/grenos/grenos-media volume muet</command></action>
+    </keybind>
+    <keybind key="XF86AudioMicMute">
+      <action name="Execute"><command>/usr/lib/grenos/grenos-media volume micro-muet</command></action>
+    </keybind>
+    <keybind key="XF86AudioPlay">
+      <action name="Execute"><command>/usr/lib/grenos/grenos-media lecture</command></action>
+    </keybind>
+    <keybind key="XF86AudioPause">
+      <action name="Execute"><command>/usr/lib/grenos/grenos-media pause</command></action>
+    </keybind>
+    <keybind key="XF86AudioNext">
+      <action name="Execute"><command>/usr/lib/grenos/grenos-media suivant</command></action>
+    </keybind>
+    <keybind key="XF86AudioPrev">
+      <action name="Execute"><command>/usr/lib/grenos/grenos-media precedent</command></action>
+    </keybind>
+    <keybind key="XF86AudioStop">
+      <action name="Execute"><command>/usr/lib/grenos/grenos-media stop</command></action>
+    </keybind>
   </keyboard>
 
   <mouse>

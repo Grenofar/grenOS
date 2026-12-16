@@ -77,6 +77,12 @@ path = "src/bin/trousseau.rs"
 name = "grenos-video"
 path = "src/bin/video.rs"
 
+# Les touches multimédia (16 décembre) : volume et lecture depuis un casque,
+# en dongle ou en Bluetooth, ou depuis un clavier.
+[[bin]]
+name = "grenos-media"
+path = "src/bin/media.rs"
+
 [[bin]]
 name = "gren"
 path = "src/bin/gren.rs"
