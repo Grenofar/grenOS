@@ -9,6 +9,13 @@
       "texte": "La mise à jour automatique remplaçait le pilote graphique des applications Flatpak pendant que Steam ou Heroic étaient ouverts : les jeux lancés ensuite ne voyaient plus la carte graphique et restaient sur un écran vide, même relancés. Ce que Steam, Heroic ou une autre application ouverte utilise attend maintenant le prochain démarrage ; le reste se met à jour tout de suite. Si c'est déjà arrivé : quitte Steam et Heroic complètement, puis relance-les."
     },
     {
+      "id": "2026-12-17-menu-du-dock-ne-disparait-plus",
+      "date": "2026-12-17",
+      "genre": "correctif",
+      "titre": "Le logo grenOS du dock ouvre toujours le menu",
+      "texte": "Fermer le menu avec Alt+F4 le faisait disparaître pour de bon : ensuite, cliquer sur le logo grenOS ou appuyer sur la touche Windows n'ouvrait plus rien, jusqu'à la prochaine session. Alt+F4 cache maintenant le menu, comme Échap, et il se rouvre normalement."
+    },
+    {
       "id": "2026-12-16-touches-multimedia",
       "date": "2026-12-16",
       "genre": "nouveaute",
