@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-17-maj-flatpak-jeux-ouverts",
+      "date": "2026-12-17",
+      "genre": "correctif",
+      "titre": "Les jeux gardent la carte graphique après une mise à jour automatique",
+      "texte": "La mise à jour automatique remplaçait le pilote graphique des applications Flatpak pendant que Steam ou Heroic étaient ouverts : les jeux lancés ensuite ne voyaient plus la carte graphique et restaient sur un écran vide, même relancés. Ce que Steam, Heroic ou une autre application ouverte utilise attend maintenant le prochain démarrage ; le reste se met à jour tout de suite. Si c'est déjà arrivé : quitte Steam et Heroic complètement, puis relance-les."
+    },
+    {
       "id": "2026-12-16-touches-multimedia",
       "date": "2026-12-16",
       "genre": "nouveaute",

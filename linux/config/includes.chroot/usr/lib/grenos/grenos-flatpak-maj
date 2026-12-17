@@ -1,0 +1,107 @@
+#!/bin/sh
+# Mettre à jour les applications Flatpak SANS rien retirer sous une
+# application ouverte (17 décembre).
+#
+# Grenofar : « RL est touché, même au redémarrage ça refait ». La mise à jour
+# automatique de 7 h 19 avait remplacé le pilote NVIDIA de Flatpak
+# (org.freedesktop.Platform.GL.nvidia-…) et la plateforme pendant que Steam
+# et Heroic tournaient depuis la veille. L'ancienne version a été effacée
+# sous leurs pieds : dans ces bacs à sable, le dossier du pilote n'existait
+# plus. Les jeux lancés ensuite (Rocket League, War Robots) ne voyaient plus
+# que le rendu au processeur (« Found D3D11 adapter 0: llvmpipe ») et
+# n'affichaient rien en plein écran. Relancer le jeu ne suffisait pas : il
+# fallait relancer Steam et Heroic.
+#
+# Ce qu'il fait :
+#   - aucune application Flatpak ouverte : `flatpak update` comme avant ;
+#   - sinon, il met à jour tout de suite ce qu'aucune application ouverte
+#     n'utilise, et laisse le reste (l'application elle-même, sa plateforme,
+#     ses extensions : pilote, codecs, traductions) au prochain démarrage,
+#     avant le bureau — grenos-maj-demarrage, que l'appelant arme.
+#
+# Une application ouverte se reconnaît à son bac à sable : tout processus
+# qu'il contient voit un fichier /.flatpak-info, qui nomme l'application, sa
+# plateforme et les extensions montées. Lu par /proc/<pid>/root : il faut
+# être root pour voir ceux de tous les comptes, ce que sont les appelants.
+#
+# Rend 0 : à jour. 1 : échec (réseau, dépôt). 2 : une partie attend le
+# prochain démarrage ; la dernière ligne dit alors « ouvertes : » et les noms
+# des applications, pour la fenêtre Mises à jour.
+
+set -u
+DUREE=${GRENOS_FLATPAK_DUREE:-900}
+PROC=${GRENOS_PROC:-/proc}
+APPLIS=${GRENOS_FLATPAK_APPLIS:-/var/lib/flatpak/exports/share/applications}
+
+# Les identifiants que les bacs à sable ouverts utilisent : l'application, sa
+# plateforme, et chaque extension (« nom=commit » séparés par des « ; »).
+occupes() {
+    for info in "$PROC"/[0-9]*/root/.flatpak-info; do
+        [ -r "$info" ] || continue
+        sed -n \
+            -e 's/^name=//p' \
+            -e 's/^runtime=runtime\/\([^/]*\)\/.*/\1/p' \
+            -e 's/^\(app\|runtime\)-extensions=//p' "$info" 2>/dev/null \
+            | tr ';' '\n' | sed 's/=.*//'
+    done | sed '/^$/d' | sort -u
+}
+
+# Les applications ouvertes elles-mêmes, pour les nommer.
+ouvertes() {
+    for info in "$PROC"/[0-9]*/root/.flatpak-info; do
+        [ -r "$info" ] || continue
+        sed -n '/^\[Application\]/,/^\[/s/^name=//p' "$info" 2>/dev/null
+    done | sort -u
+}
+
+# Le nom affiché d'une application (« Steam », « Heroic Games Launcher »).
+nom_de() {
+    n=$(sed -n 's/^Name=//p' "$APPLIS/$1.desktop" 2>/dev/null | head -n 1)
+    printf '%s\n' "${n:-$1}"
+}
+
+OCCUPES=$(occupes)
+if [ -z "$OCCUPES" ]; then
+    timeout "$DUREE" flatpak update -y --noninteractive --system 2>&1 && exit 0
+    exit 1
+fi
+
+# Une référence est prise si son identifiant est utilisé, ou s'il en
+# prolonge un (« org.freedesktop.Platform » prend aussi
+# « org.freedesktop.Platform.GL.nvidia-… » et « ….Locale ») : dans le doute,
+# on attend.
+prise() {
+    id=${1%%/*}
+    printf '%s\n' "$OCCUPES" | while IFS= read -r o; do
+        case "$id" in "$o"|"$o".*) echo oui; break ;; esac
+    done
+}
+
+if ! MAJ=$(timeout 300 flatpak remote-ls --updates --system --columns=ref 2>/dev/null); then
+    exit 1
+fi
+LIBRES=""
+RESTE=0
+for ref in $MAJ; do
+    if [ -n "$(prise "$ref")" ]; then
+        echo "attend le prochain démarrage (utilisé par une application ouverte) : $ref"
+        RESTE=1
+    else
+        LIBRES="$LIBRES $ref"
+    fi
+done
+
+CODE=0
+if [ -n "$LIBRES" ]; then
+    # --no-related : pas d'extension tirée en passant ; --no-deps : la
+    # plateforme d'une application libre, si elle a une mise à jour, est
+    # dans la liste elle-même — et si elle est prise, elle attend.
+    # shellcheck disable=SC2086
+    timeout "$DUREE" flatpak update -y --noninteractive --system --no-related --no-deps $LIBRES 2>&1 || CODE=1
+fi
+if [ "$RESTE" = 1 ]; then
+    NOMS=$(ouvertes | while IFS= read -r a; do nom_de "$a"; done | paste -sd ',' - | sed 's/,/, /g')
+    echo "ouvertes : $NOMS"
+    exit 2
+fi
+exit "$CODE"

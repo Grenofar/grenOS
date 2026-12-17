@@ -9,8 +9,9 @@
 #
 # CE QU'IL FAIT : le même chemin que le bouton.
 #   1. vérifier et télécharger (`grenos-maj-verif`) ;
-#   2. mettre à jour les applications Flatpak, sûres à chaud ;
-#   3. s'il y a des paquets prêts, armer `grenos-maj-demarrage` : ils seront
+#   2. mettre à jour les applications Flatpak que rien n'utilise ; celles
+#      qui sont ouvertes attendent le prochain démarrage (grenos-flatpak-maj) ;
+#   3. s'il y a des paquets prêts, ou des Flatpak qui attendent, armer `grenos-maj-demarrage` : ils seront
 #      posés au prochain redémarrage, avant le bureau, sous la barre de
 #      progression de Plymouth.
 #
@@ -30,21 +31,25 @@ dire() {
 /usr/lib/grenos/grenos-maj-verif || true
 
 if command -v flatpak >/dev/null 2>&1 && flatpak remotes --system 2>/dev/null | grep -q .; then
-    if timeout 900 flatpak update -y --noninteractive --system >/dev/null 2>&1; then
-        printf '0\n' > "$DOSSIER/maj-flatpak" 2>/dev/null || true
-        dire "applications flatpak a jour"
-    else
-        dire "flatpak : echec ou delai, on reessaiera demain"
-    fi
+    # Jamais rien retiré sous une application ouverte (17 décembre, voir
+    # grenos-flatpak-maj) : ce qu'elle utilise attend le prochain démarrage.
+    /usr/lib/grenos/grenos-flatpak-maj >/dev/null 2>&1
+    case $? in
+        0) printf '0\n' > "$DOSSIER/maj-flatpak" 2>/dev/null || true
+           dire "applications flatpak a jour" ;;
+        2) FLATPAK_REMIS=oui
+           dire "flatpak : applications ouvertes, la suite au prochain demarrage" ;;
+        *) dire "flatpak : echec ou delai, on reessaiera demain" ;;
+    esac
 fi
 
 NOMBRE=$(cat "$DOSSIER/maj" 2>/dev/null || echo 0)
 case "$NOMBRE" in ''|*[!0-9]*) NOMBRE=0 ;; esac
 PRETE=$(cat "$DOSSIER/maj-telechargee" 2>/dev/null || echo non)
 
-if [ "$NOMBRE" -gt 0 ] && [ "$PRETE" = oui ]; then
+if { [ "$NOMBRE" -gt 0 ] && [ "$PRETE" = oui ]; } || [ "${FLATPAK_REMIS:-}" = oui ]; then
     if systemctl enable grenos-maj-demarrage.service >/dev/null 2>&1; then
-        dire "$NOMBRE paquets prets, installation armee au prochain demarrage"
+        dire "$NOMBRE paquets prets (flatpak remis : ${FLATPAK_REMIS:-non}), installation armee au prochain demarrage"
     else
         dire "$NOMBRE paquets prets, mais l installation n a pas pu etre armee"
     fi
