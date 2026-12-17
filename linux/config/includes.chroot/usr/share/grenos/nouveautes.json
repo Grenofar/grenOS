@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-17-menu-du-dock-ne-disparait-plus",
+      "date": "2026-12-17",
+      "genre": "correctif",
+      "titre": "Le logo grenOS du dock ouvre toujours le menu",
+      "texte": "Fermer le menu avec Alt+F4 le faisait disparaître pour de bon : ensuite, cliquer sur le logo grenOS ou appuyer sur la touche Windows n'ouvrait plus rien, jusqu'à la prochaine session. Alt+F4 cache maintenant le menu, comme Échap, et il se rouvre normalement."
+    },
+    {
       "id": "2026-12-16-touches-multimedia",
       "date": "2026-12-16",
       "genre": "nouveaute",

@@ -631,6 +631,19 @@ impl Barre {
         });
         *self.poignee.borrow_mut() = Some(id);
 
+        // LE MENU NE SE DÉTRUIT PLUS (17 décembre). Grenofar : « mon dock
+        // droit fonctionne plus quand je clique sur le logo grenos ». Fermer
+        // le menu (Alt+F4 quand il a le clavier) le faisait détruire par GTK
+        // pour de bon : la barre « l'ouvrait » ensuite dans le vide, jusqu'au
+        // redémarrage de la session. Fermer le menu le cache, comme Échap ;
+        // la barre, elle, ne se ferme pas.
+        let b = self.clone();
+        self.menu.connect_delete_event(move |_, _| {
+            b.fermer_menu();
+            glib::Propagation::Stop
+        });
+        self.panneau.connect_delete_event(|_, _| glib::Propagation::Stop);
+
         let b = self.clone();
         self.recherche.connect_search_changed(move |_| b.remplir());
         let b = self.clone();
