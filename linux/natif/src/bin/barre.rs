@@ -1467,6 +1467,27 @@ impl Barre {
         self.remplir();
         self.menu.show_all();
         self.menu.present();
+        // DEVANT UN JEU EN PLEIN ÉCRAN (16 décembre). Grenofar : « quand je
+        // clique sur Meta, y a rien qui s'affiche » — Rocket League en plein
+        // écran sur l'écran principal. Openbox pose une fenêtre plein écran
+        // qui a le focus AU-DESSUS de tout, « toujours au-dessus » compris ;
+        // et la touche Windows arrive par un signal, sans heure d'événement :
+        // openbox refusait de donner le focus au menu (anti-vol de focus).
+        // Le menu s'ouvrait donc derrière le jeu. On le lui demande comme le
+        // ferait un pagineur (source 2), ce qu'il honore toujours : le menu
+        // prend le focus, le jeu quitte sa couche, le menu se voit — comme
+        // le menu Démarrer de Windows par-dessus un jeu.
+        let b = self.clone();
+        glib::timeout_add_local_once(Duration::from_millis(60), move || {
+            if !b.menu.is_visible() {
+                return;
+            }
+            if let (Some(ecran), Some(f)) = (&b.ecran, b.menu.window()) {
+                if let Ok(x) = f.downcast::<gdkx11::X11Window>() {
+                    ecran.activer(x.xid() as u32, 0);
+                }
+            }
+        });
         self.recherche.grab_focus();
         self.enfoncer(true);
         if let Some(a) = self.attrape.borrow_mut().take() {

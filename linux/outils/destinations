@@ -20,6 +20,7 @@ grenos-maj-nouveautes usr/lib/grenos/grenos-maj-nouveautes
 grenos-maj-notifier usr/lib/grenos/grenos-maj-notifier
 grenos-trousseau usr/lib/grenos/grenos-trousseau
 grenos-video usr/lib/grenos/grenos-video
+grenos-media usr/lib/grenos/grenos-media
 gren usr/bin/gren
 grenget usr/bin/grenget
 grenshell usr/bin/grenshell
