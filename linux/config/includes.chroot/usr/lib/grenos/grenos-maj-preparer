@@ -4,8 +4,8 @@
 #
 # Lancé en root (sudo -n ou pkexec), jamais directement. Il ne POSE aucun
 # paquet du système : il lit les dépôts, télécharge, met à jour les
-# applications Flatpak — qui se remplacent sans rien casser pendant qu'elles
-# tournent — et arme l'installation au prochain démarrage, avant le bureau.
+# applications Flatpak que rien n'utilise — celles qui sont ouvertes
+# attendent le prochain démarrage (grenos-flatpak-maj) — et arme l'installation au prochain démarrage, avant le bureau.
 # C'est la leçon du 1er octobre : remplacer le bureau pendant qu'il tourne,
 # c'est un écran noir au milieu d'une session.
 #
@@ -76,16 +76,23 @@ fi
 FLATPAK=""
 if command -v flatpak >/dev/null 2>&1 && flatpak remotes --system 2>/dev/null | grep -q .; then
     etape 84 "Mise à jour des applications…"
-    if timeout 900 flatpak update -y --noninteractive --system 2>&1; then
-        FLATPAK=" Les applications sont à jour."
-        printf '0\n' > "$DOSSIER/maj-flatpak"
-        chmod 0644 "$DOSSIER/maj-flatpak" 2>/dev/null || true
-    else
-        FLATPAK=" Les applications n'ont pas toutes pu être mises à jour."
-    fi
+    # Jamais rien retiré sous une application ouverte (17 décembre, voir
+    # grenos-flatpak-maj) : ce qu'elle utilise attend le prochain démarrage.
+    SORTIE=$(/usr/lib/grenos/grenos-flatpak-maj 2>&1)
+    CODE=$?
+    printf '%s\n' "$SORTIE"
+    case $CODE in
+        0) FLATPAK=" Les applications sont à jour."
+           printf '0\n' > "$DOSSIER/maj-flatpak"
+           chmod 0644 "$DOSSIER/maj-flatpak" 2>/dev/null || true ;;
+        2) OUVERTES=$(printf '%s\n' "$SORTIE" | sed -n 's/^ouvertes : //p' | tail -n 1)
+           FLATPAK_REMIS=oui
+           FLATPAK=" Applications ouvertes (${OUVERTES:-Flatpak}) : leur mise à jour se fera au prochain démarrage." ;;
+        *) FLATPAK=" Les applications n'ont pas toutes pu être mises à jour." ;;
+    esac
 fi
 
-if [ "$TOTAL" -eq 0 ]; then
+if [ "$TOTAL" -eq 0 ] && [ "${FLATPAK_REMIS:-}" != oui ]; then
     fin ok "Le système est à jour.$FLATPAK"
 fi
 
@@ -96,4 +103,7 @@ if ! systemctl enable grenos-maj-demarrage.service 2>&1; then
     fin echec "Les paquets sont là, mais le redémarrage n'a pas pu être armé."
 fi
 etape 100 "Prêt"
+if [ "$TOTAL" -eq 0 ]; then
+    fin ok "Le système est à jour.$FLATPAK"
+fi
 fin ok "$TOTAL paquet(s) prêt(s). Redémarre pour les installer.$FLATPAK"
