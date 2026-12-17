@@ -3,7 +3,7 @@ name = "grenos-createur"
 version = "1.0.0"
 edition = "2021"
 description = "Créateur de clé USB grenOS (Windows) : choisir la clé, et grenOS s'y installe"
-license = "MIT"
+license = "GPL-3.0-or-later"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

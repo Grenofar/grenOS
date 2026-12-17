@@ -3,7 +3,7 @@ name = "grenos-ui"
 version = "0.1.0"
 edition = "2021"
 description = "L'interface de grenOS : un seul processus Rust/Tauri pour toutes les fenêtres du système"
-license = "MIT"
+license = "GPL-3.0-or-later"
 
 [[bin]]
 name = "grenos-ui"

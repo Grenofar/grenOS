@@ -3,7 +3,7 @@ name = "grenos-outils"
 version = "0.1.0"
 edition = "2021"
 description = "Les programmes de grenOS sans fenêtre, en Rust : ils remplacent les scripts Python"
-license = "MIT"
+license = "GPL-3.0-or-later"
 
 # 9 décembre : Grenofar, « pour la prochaine maj, qu'il n'y ait plus aucun
 # processus Python, l'intégralité est en Rust ». Chaque programme garde le

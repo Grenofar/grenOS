@@ -3,7 +3,7 @@ name = "grenos-natif"
 version = "0.1.0"
 edition = "2021"
 description = "La barre et le bureau de grenOS, en Rust natif (GTK 3), sans Python"
-license = "MIT"
+license = "GPL-3.0-or-later"
 
 # Deux programmes, deux processus : si le bureau tombe, la barre reste, et
 # l'inverse. C'est ce que faisaient les deux scripts Python qu'ils remplacent.
