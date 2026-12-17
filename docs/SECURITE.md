@@ -52,6 +52,9 @@ de sécurité arrive par là, pas par une image refaite pour une version ancienn
 - `/etc/sysctl.d/50-grenos-durcissement.conf` : SYN cookies, filtre de chemin
   inverse, redirections ICMP refusées, adresses du noyau masquées, `ptrace`
   limité aux enfants, eBPF réservé à root ;
+- AppArmor : les profils de Debian chargés sur grenOS installé (paquet
+  `apparmor`) ; les espaces de noms non privilégiés restent ouverts pour les
+  bacs à sable de Steam, Flatpak et des navigateurs ;
 - les mises à jour signées (dépôt grenOS signé, clé privée jamais dans l'image).
 
 ## Ce qui est exclu

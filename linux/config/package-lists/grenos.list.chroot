@@ -661,6 +661,21 @@ gparted
 ## Le serveur MCP de grenOS (20 novembre) : la souris, le clavier et les
 ## fenetres que Claude pilote, par grenos-mcp. Petit, et sans demon.
 xdotool
+## D6 APPARMOR (évalué le 17 décembre). Le noyau l'a (Debian comme le noyau
+## Ubuntu signé du pilote NVIDIA : « apparmor » dans /sys/kernel/security/lsm),
+## mais `--apt-recommends false` laissait de côté le paquet que le noyau
+## recommande : aucun profil n'était chargé, même ceux que nos paquets livrent.
+## Lu dans apparmor 4.1.0-1 (le .deb, pas deviné) : 99 profils, 75 en
+## `unconfined` (dont steam et flatpak : ils n'enferment rien), 19 en
+## `complain` (dont Xorg : ils notent, ne refusent rien), 3 appliqués mais
+## sans chemin (nvidia_modprobe, lsb_release : seulement si un autre profil
+## les appelle). Aucun fichier sysctl : la restriction des espaces de noms
+## reste à 0, et 50-grenos-durcissement.conf l'écrit. Son service ne tourne
+## pas sur la clé live (ConditionPathExists=!/run/live/overlay/work). Ce qui
+## s'applique vraiment sur grenOS installé : le profil de freshclam (paquet
+## clamav-freshclam), et ceux des paquets Debian qu'on installera ensuite.
+## 98 profils compilés en 0,5 s, une fois (cache ensuite).
+apparmor
 ## G27 le pare-feu en fenêtre (D1 a posé ufw). Son action polkit
 ## `com.ubuntu.pkexec.gufw` est en auth_admin, lue dans le .deb 24.04.0-3 :
 ## ouverte par la même règle.
