@@ -510,6 +510,8 @@ fn main() {
             reglages::reglages_ouvert,
             reglages::reglages,
             reglages::reglages_signatures,
+            reglages::reglages_parefeu,
+            reglages::reglages_analyser,
             reglages::reglages_partitions_agir,
             desinstaller::reglages_applications,
             desinstaller::reglages_desinstaller_apercu,

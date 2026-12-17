@@ -365,6 +365,53 @@ pub mod securite {
         }
     }
 
+    /// Le pare-feu (ufw) est-il allumé ? Lu dans son fichier, lisible par
+    /// tous : pas besoin d'être administrateur pour le savoir.
+    pub fn pare_feu_actif() -> bool {
+        ufw_actif(&std::fs::read_to_string("/etc/ufw/ufw.conf").unwrap_or_default())
+    }
+
+    pub fn ufw_actif(conf: &str) -> bool {
+        conf.lines().any(|l| {
+            let l = l.trim();
+            !l.starts_with('#') && l.split_once('=').is_some_and(|(k, v)| k.trim() == "ENABLED" && v.trim().trim_matches('"').eq_ignore_ascii_case("yes"))
+        })
+    }
+
+    /// La base se tient-elle à jour seule ? (clamav-freshclam, armé après
+    /// le premier téléchargement, voir reglages_signatures dans grenos-ui).
+    pub fn maj_auto() -> bool {
+        Command::new("systemctl")
+            .args(["is-enabled", "--quiet", "clamav-freshclam.service"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    /// Le dossier que l'analyse parcourt : Téléchargements (celui de XDG,
+    /// en français ou non). C'est par là qu'arrive presque tout fichier
+    /// venu d'ailleurs — navigateur, GrenLink, pièces jointes.
+    pub fn dossier_analyse() -> std::path::PathBuf {
+        let recus = crate::grenlink::dossier_recus();
+        recus.parent().map(|p| p.to_path_buf()).unwrap_or(recus)
+    }
+
+    /// Ce que `clamscan --infected` a trouvé : (fichiers infectés avec le nom
+    /// de la menace, fichiers analysés).
+    pub fn lire_analyse(sortie: &str) -> (Vec<String>, Option<u64>) {
+        let infectes = sortie
+            .lines()
+            .filter_map(|l| l.strip_suffix(" FOUND"))
+            .map(|l| match l.rsplit_once(": ") {
+                Some((chemin, menace)) => format!("{chemin} — {menace}"),
+                None => l.to_string(),
+            })
+            .collect();
+        let analyses = sortie.lines().find_map(|l| l.strip_prefix("Scanned files:")).and_then(|n| n.trim().parse().ok());
+        (infectes, analyses)
+    }
+
     /// Une phrase qui dit où on en est, et qui ne ment pas.
     pub fn resume() -> String {
         if !present() {
@@ -382,6 +429,26 @@ pub mod securite {
         #[test]
         fn la_date() {
             assert_eq!(super::date_utc(1796415420), "2026-12-04 20:17");
+        }
+
+        #[test]
+        fn le_pare_feu() {
+            assert!(super::ufw_actif("# ufw.conf\nENABLED=yes\nLOGLEVEL=low\n"));
+            assert!(super::ufw_actif("ENABLED = \"yes\""));
+            assert!(!super::ufw_actif("ENABLED=no\n"));
+            assert!(!super::ufw_actif("#ENABLED=yes\n"));
+            assert!(!super::ufw_actif(""));
+        }
+
+        #[test]
+        fn le_rapport_de_clamscan() {
+            let sortie = "/home/lea/Téléchargements/eicar.com: Win.Test.EICAR_HDB-1 FOUND\n\
+                          \n----------- SCAN SUMMARY -----------\nKnown viruses: 8700000\n\
+                          Scanned files: 42\nInfected files: 1\n";
+            let (infectes, analyses) = super::lire_analyse(sortie);
+            assert_eq!(infectes, ["/home/lea/Téléchargements/eicar.com — Win.Test.EICAR_HDB-1"]);
+            assert_eq!(analyses, Some(42));
+            assert_eq!(super::lire_analyse("Scanned files: 0\n"), (vec![], Some(0)));
         }
     }
 }

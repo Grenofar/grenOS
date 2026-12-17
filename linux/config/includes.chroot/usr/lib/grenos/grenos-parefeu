@@ -1,0 +1,118 @@
+#!/bin/sh
+# Le pare-feu de grenOS, ALLUMÉ PAR DÉFAUT (audit de sécurité du 17 décembre).
+#
+# Jusqu'ici ufw n'était activé que dans le parcours Dev du premier démarrage :
+# sur toutes les autres machines, tout programme qui ouvre un port (GrenLink,
+# LocalSend, KDE Connect, Steam, un serveur de développement lancé sur
+# 0.0.0.0) répondait à n'importe qui sur le réseau — au café, à l'hôtel, et
+# en IPv6, où une machine a souvent une adresse joignable depuis Internet.
+#
+# CE QUI EST FERMÉ : toute connexion ENTRANTE. Ce qui sort (navigation, jeux,
+# mises à jour) passe, et les réponses à ce qui sort aussi.
+#
+# CE QUI RESTE OUVERT, ET SEULEMENT DEPUIS LE RÉSEAU LOCAL (adresses privées,
+# jamais Internet) : les ports des fonctions de grenOS qui reçoivent quelque
+# chose d'un appareil voisin.
+#   53317 tcp/udp        GrenLink (l'app iPhone) et LocalSend
+#   1714:1764 tcp/udp    KDE Connect et GSConnect
+#   27031:27036 udp      Steam Remote Play et les transferts de jeux en local
+#   27036:27037 tcp      idem
+# temprep pose sa propre règle, le temps de la séance (voir temprep).
+#
+# UN CHOIX FAIT N'EST JAMAIS REFAIT. /var/lib/grenos/parefeu garde « actif »
+# ou « inactif » : `defaut` (au démarrage) ne fait rien s'il existe. Le
+# parcours Dev qui a choisi « désactivé » est respecté, et la page Sécurité
+# des Réglages change le choix.
+#
+#   grenos-parefeu etat         actif | inactif
+#   grenos-parefeu activer      (administrateur)
+#   grenos-parefeu desactiver   (administrateur)
+#   grenos-parefeu defaut       au démarrage : activer, une fois, sauf choix contraire
+set -u
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C
+
+CHOIX=/var/lib/grenos/parefeu
+PREMIER=/etc/grenos/premier-choix
+RESEAUX_LOCAUX="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 fe80::/10 fc00::/7"
+PORTS="53317/tcp 53317/udp 1714:1764/tcp 1714:1764/udp 27031:27036/udp 27036:27037/tcp"
+
+dire() { echo "grenos-parefeu : $*"; }
+
+actif() {
+    grep -qsiE '^[[:space:]]*ENABLED[[:space:]]*=[[:space:]]*"?yes"?' /etc/ufw/ufw.conf
+}
+
+retenir() {
+    mkdir -p "$(dirname "$CHOIX")" && printf '%s\n' "$1" > "$CHOIX"
+}
+
+racine() {
+    [ "$(id -u)" -eq 0 ] || { dire "il faut être administrateur"; exit 1; }
+    command -v ufw >/dev/null || { dire "ufw n'est pas installé"; exit 1; }
+}
+
+activer() {
+    # Les règles d'abord, pare-feu éteint : ufw n'écrit alors que ses
+    # fichiers, sans recharger le noyau à chacune (36 règles).
+    ufw default deny incoming >/dev/null || return 1
+    ufw default allow outgoing >/dev/null || return 1
+    for reseau in $RESEAUX_LOCAUX; do
+        for p in $PORTS; do
+            ufw allow from "$reseau" to any port "${p%/*}" proto "${p#*/}" \
+                comment "grenOS reseau local" >/dev/null 2>&1 || true
+        done
+    done
+    ufw --force enable >/dev/null || return 1
+    actif
+}
+
+case "${1:-}" in
+etat)
+    if actif; then echo actif; else echo inactif; fi
+    ;;
+activer)
+    racine
+    if activer; then
+        retenir actif
+        dire "actif — entrant refusé, réseau local permis pour GrenLink, KDE Connect et Steam"
+    else
+        dire "ufw a refusé de s'activer"
+        exit 1
+    fi
+    ;;
+desactiver)
+    racine
+    ufw disable >/dev/null 2>&1 || true
+    retenir inactif
+    dire "désactivé"
+    ;;
+defaut)
+    racine
+    [ -e "$CHOIX" ] && exit 0
+    # Le parcours Dev a pu dire non : c'est un choix, il tient.
+    if grep -qsx 'parcours=dev' "$PREMIER" && ! grep -qsx 'parefeu=actif' "$PREMIER"; then
+        retenir inactif
+        dire "laissé éteint (choisi au premier démarrage)"
+        exit 0
+    fi
+    # Déjà allumé par quelqu'un (le parcours Dev, ou à la main) : ses règles
+    # restent les siennes, on note seulement le choix.
+    if actif; then
+        retenir actif
+        exit 0
+    fi
+    if activer; then
+        retenir actif
+        dire "allumé par défaut — entrant refusé, réseau local permis pour GrenLink, KDE Connect et Steam"
+    else
+        # Pas de marque : on réessaiera au prochain démarrage.
+        dire "ufw a refusé de s'activer, nouvel essai au prochain démarrage"
+    fi
+    ;;
+*)
+    echo "usage : grenos-parefeu etat|activer|desactiver|defaut" >&2
+    exit 2
+    ;;
+esac
+exit 0

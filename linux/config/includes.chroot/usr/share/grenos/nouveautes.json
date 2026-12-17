@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-17-securite-pare-feu-antivirus",
+      "date": "2026-12-17",
+      "genre": "correctif",
+      "titre": "Sécurité : pare-feu allumé pour tous, analyse antivirus, GrenLink renforcé",
+      "texte": "Le pare-feu est maintenant actif sur chaque machine (il ne l'était que dans le parcours Dev) : il refuse les connexions qui arrivent d'ailleurs, et laisse GrenLink, LocalSend, KDE Connect et Steam Remote Play joignables depuis le réseau de la maison seulement. Si tu l'avais éteint au premier démarrage, il reste éteint. Réglages › Sécurité montre son état et l'éteint ou le rallume, analyse ton dossier Téléchargements avec ClamAV, et la base de signatures, une fois téléchargée, se tient à jour seule. GrenLink : le code d'appairage ne se devine plus en essayant des milliers de codes à la fois, et un message envoyé à Claude depuis le téléphone ne peut plus lever le mode que tu as choisi sur le PC."
+    },
+    {
       "id": "2026-12-16-touches-multimedia",
       "date": "2026-12-16",
       "genre": "nouveaute",

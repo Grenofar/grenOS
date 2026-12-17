@@ -255,7 +255,15 @@ fn preparer_envoi(r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()> {
     let expediteur = demande.pointer("/info/alias").and_then(Value::as_str).unwrap_or("Un appareil").to_string();
     let empreinte = demande.pointer("/info/fingerprint").and_then(Value::as_str).unwrap_or("");
     let reg = lire_reglages();
-    let connu = reg.telephones.iter().any(|t| t.empreinte == empreinte);
+    // L'EMPREINTE NE PROUVE RIEN À ELLE SEULE (audit du 17 décembre) : c'est
+    // celle que le téléphone annonce à tout appareil LocalSend du réseau, et
+    // n'importe qui peut la recopier dans sa demande. Le JETON d'appairage,
+    // lui, ne passe qu'en https et n'est connu que du téléphone : quand il est
+    // présenté, c'est lui qui décide. L'empreinte seule reste acceptée tant
+    // que l'app iPhone n'envoie pas le jeton ; ensuite, elle pourra partir.
+    let jeton = r.entetes.get("authorization").and_then(|a| a.strip_prefix("Bearer ")).unwrap_or("");
+    let par_jeton = r.tls && !jeton.is_empty() && reglages::telephone_du_jeton(&reg, jeton).is_some();
+    let connu = par_jeton || reg.telephones.iter().any(|t| !empreinte.is_empty() && t.empreinte == empreinte);
     if !connu && !reg.tous {
         dire(&format!("envoi de « {expediteur} » refusé : appareil non appairé"));
         return http::json(l.get_mut(), 403, &json!({"message": "Appareil non appairé : appaire-le dans GrenLink sur le PC."}));

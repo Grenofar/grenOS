@@ -1,0 +1,17 @@
+# Le pare-feu allumé par défaut, une fois (voir /usr/lib/grenos/grenos-parefeu).
+# Après ufw.service, qui charge les règles déjà choisies ; ne retient rien du
+# démarrage : le bureau s'ouvre pendant ce temps.
+[Unit]
+Description=grenOS : le pare-feu allumé par défaut
+After=ufw.service local-fs.target
+Wants=ufw.service
+ConditionPathExists=!/var/lib/grenos/parefeu
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/grenos/grenos-parefeu defaut
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

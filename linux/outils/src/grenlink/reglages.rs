@@ -110,9 +110,26 @@ pub fn effacer_code() {
     let _ = std::fs::remove_file(chemin_code());
 }
 
+/// Une vérification à la fois (audit du 17 décembre).
+///
+/// Chaque connexion a son fil : sans ce verrou, cent connexions ouvertes
+/// ensemble lisaient toutes « 0 essai » dans code.json, comparaient, puis
+/// écrivaient chacune « 1 ». La limite de cinq essais ne tenait plus, et le
+/// million de codes se parcourait en quelques minutes depuis le réseau
+/// local — pendant que la fenêtre montre un code. Un téléphone appairé voit
+/// l'écran et peut lancer Claude : c'est la porte qu'il fallait fermer.
+static VERIFICATION: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Combien de codes ont vraiment été comparés (pour l'essai en rafale).
+#[cfg(test)]
+static COMPARAISONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// Compare le code tapé ; un mauvais essai est compté.
 pub fn verifier_code(propose: &str) -> bool {
+    let _un_a_la_fois = VERIFICATION.lock().unwrap_or_else(|e| e.into_inner());
     let Some(mut c) = code_valide() else { return false };
+    #[cfg(test)]
+    COMPARAISONS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     if egal_temps_constant(c.code.as_bytes(), propose.trim().as_bytes()) {
         effacer_code();
         return true;
@@ -179,6 +196,32 @@ mod essais {
         for _ in 0..ESSAIS_MAX {
             verifier_code("000000x");
         }
+        assert!(!verifier_code(&c.code));
+
+        // Les essais en rafale (audit du 17 décembre) : comptés un par un.
+        // Dans le même essai que ci-dessus, parce que les deux changent
+        // GRENOS_GRENLINK_DOSSIER, et que cargo test lance les essais ensemble.
+        let c = nouveau_code();
+        let faux = if c.code == "000000" { "111111" } else { "000000" };
+        COMPARAISONS.store(0, std::sync::atomic::Ordering::SeqCst);
+        let depart = std::sync::Arc::new(std::sync::Barrier::new(200));
+        let fils: Vec<_> = (0..200)
+            .map(|_| {
+                let depart = depart.clone();
+                std::thread::spawn(move || {
+                    depart.wait();
+                    verifier_code(faux)
+                })
+            })
+            .collect();
+        for f in fils {
+            assert!(!f.join().unwrap());
+        }
+        // Deux cents essais partis ensemble : cinq comparés, pas un de plus,
+        // et le bon code ne vaut plus rien.
+        let comparés = COMPARAISONS.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(comparés <= ESSAIS_MAX as usize, "{comparés} codes comparés pour {ESSAIS_MAX} essais permis");
+        assert!(code_valide().is_none());
         assert!(!verifier_code(&c.code));
         let _ = std::fs::remove_dir_all(&d);
     }

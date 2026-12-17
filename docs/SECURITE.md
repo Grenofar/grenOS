@@ -41,7 +41,14 @@ de sécurité arrive par là, pas par une image refaite pour une version ancienn
 
 ## Ce que grenOS durcit déjà, pour situer un signalement
 
-- le pare-feu `ufw` (entrant refusé dans le parcours Dev) ;
+- le pare-feu `ufw`, allumé par défaut (`grenos-parefeu`) : entrant refusé,
+  sauf GrenLink/LocalSend, KDE Connect et Steam Remote Play depuis les
+  adresses privées du réseau local ;
+- ClamAV : signatures téléchargées à la demande puis tenues à jour par
+  `clamav-freshclam`, analyse de Téléchargements depuis Réglages › Sécurité ;
+- GrenLink : appairage par code à six chiffres (cinq essais, vérifiés un par
+  un), jeton présenté en https seulement, message pour Claude passé sur
+  l'entrée standard (jamais comme option) ;
 - `/etc/sysctl.d/50-grenos-durcissement.conf` : SYN cookies, filtre de chemin
   inverse, redirections ICMP refusées, adresses du noyau masquées, `ptrace`
   limité aux enfants, eBPF réservé à root ;

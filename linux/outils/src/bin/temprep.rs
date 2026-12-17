@@ -249,7 +249,7 @@ fn lire_reseau(texte: &str) -> Option<Reseau> {
     (prefixe <= 32).then_some(Reseau { ip: ip.parse().ok()?, prefixe })
 }
 
-/// Les réseaux IPv4 de ce PC (192.168.68.0/22…), sans la boucle locale.
+/// Les réseaux IPv4 de ce PC (10.20.4.0/22…), sans la boucle locale.
 fn reseaux_locaux() -> Vec<Reseau> {
     let mut reseaux: Vec<Reseau> = Command::new("ip").args(["-4", "-o", "addr", "show", "scope", "global"]).output().ok()
         .map(|o| String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| {
@@ -1078,13 +1078,13 @@ mod essais {
 
     #[test]
     fn reseaux() {
-        let r = lire_reseau("192.168.68.20/22").unwrap();
-        assert!(r.contient("192.168.71.254".parse().unwrap()));
-        assert!(!r.contient("192.168.72.1".parse().unwrap()));
-        assert_eq!(r.reseau(), "192.168.68.0/22");
+        let r = lire_reseau("10.20.4.20/22").unwrap();
+        assert!(r.contient("10.20.7.254".parse().unwrap()));
+        assert!(!r.contient("10.20.8.1".parse().unwrap()));
+        assert_eq!(r.reseau(), "10.20.4.0/22");
         assert!(de_chez_nous(&"127.0.0.1:5".parse().unwrap(), &[]));
         assert!(!de_chez_nous(&"8.8.8.8:5".parse().unwrap(), &[r]));
-        assert!(de_chez_nous(&"[::ffff:192.168.69.3]:5".parse().unwrap(), &[r]));
+        assert!(de_chez_nous(&"[::ffff:10.20.5.3]:5".parse().unwrap(), &[r]));
     }
 
     #[test]

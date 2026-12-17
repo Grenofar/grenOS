@@ -293,15 +293,32 @@ pub fn dossiers() -> Vec<String> {
 
 /// Lance un tour de Claude ; les lignes de stream-json arrivent sur stdout.
 pub fn lancer(programme: &Path, dossier: &Path, message: &str, reprise: Option<&str>, mode: &str) -> std::io::Result<Child> {
+    // LE MESSAGE PASSE PAR L'ENTRÉE STANDARD, JAMAIS PAR LA LIGNE DE COMMANDE
+    // (audit du 17 décembre). Placé après `-p`, un message qui commence par
+    // « -- » devenait une OPTION de claude : « --dangerously-skip-permissions »
+    // envoyé du téléphone levait le mode choisi dans la fenêtre du PC
+    // (« lecture seule » compris), et un seul mot comme « update » lançait une
+    // sous-commande. Lu sur l'entrée, le texte n'est jamais qu'un message.
     let mut c = commande(programme);
     c.current_dir(dossier)
-        .args(["-p", message, "--output-format", "stream-json", "--verbose", "--permission-mode", mode])
+        .args(["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", mode])
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(id) = reprise {
         c.args(["--resume", id]);
     }
-    c.spawn()
+    let mut enfant = c.spawn()?;
+    if let Some(mut entree) = enfant.stdin.take() {
+        // Un fil à part : 256 Kio dépassent le tampon d'un tube, et claude
+        // pourrait écrire avant d'avoir tout lu.
+        let texte = message.to_string();
+        std::thread::spawn(move || {
+            use std::io::Write;
+            let _ = entree.write_all(texte.as_bytes());
+        });
+    }
+    Ok(enfant)
 }
 
 /// Une ligne de stream-json devient zéro, un ou plusieurs événements.
@@ -430,5 +447,27 @@ mod essais {
         assert!(id_valide("fec1fba4-45d1-4712-888d-2c88740386f8"));
         assert!(!id_valide("../../etc/passwd"));
         assert!(!id_valide(""));
+    }
+
+    /// Un message piégé reste un message : un faux claude écrit ses
+    /// arguments puis son entrée, et l'option glissée ne doit être que dans
+    /// l'entrée (audit du 17 décembre).
+    #[test]
+    fn le_message_n_est_jamais_une_option() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("grenlink-faux-claude-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let faux = d.join("claude");
+        fs::write(&faux, "#!/bin/sh\nprintf 'ARGS:%s\\n' \"$*\"\nprintf 'ENTREE:'\ncat\n").unwrap();
+        fs::set_permissions(&faux, fs::Permissions::from_mode(0o755)).unwrap();
+        let piege = "--dangerously-skip-permissions";
+        let enfant = lancer(&faux, &d, piege, None, "plan").unwrap();
+        let sortie = String::from_utf8(enfant.wait_with_output().unwrap().stdout).unwrap();
+        let args = sortie.lines().find_map(|l| l.strip_prefix("ARGS:")).unwrap();
+        assert!(!args.contains(piege), "option glissée dans les arguments : {args}");
+        assert!(args.contains("--permission-mode plan"), "{args}");
+        assert!(sortie.contains(&format!("ENTREE:{piege}")), "{sortie}");
+        let _ = fs::remove_dir_all(&d);
     }
 }

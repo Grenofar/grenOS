@@ -98,7 +98,14 @@ pub fn appeler(fonction: &str, a: &Value) -> Result<Value, String> {
             }
             Ok(json!({"texte": attendues.iter().map(|(n, de, vers)| format!("{n} : {de} vers {vers}")).collect::<Vec<_>>().join("\n")}))
         }
-        "reglages_securite" => Ok(json!({"resume": securite::resume(), "present": securite::present(), "signatures": securite::signatures().0})),
+        "reglages_securite" => Ok(json!({
+            "resume": securite::resume(),
+            "present": securite::present(),
+            "signatures": securite::signatures().0,
+            "majAuto": securite::maj_auto(),
+            "parefeu": securite::pare_feu_actif(),
+            "dossier": securite::dossier_analyse(),
+        })),
         "reglages_son" => Ok(reglages_son()),
         "reglages_son_regler" => {
             let valeur = chaine_ou(a, "valeur", "");

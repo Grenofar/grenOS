@@ -90,11 +90,79 @@ pub async fn reglages_signatures() -> Result<Value, String> {
     arguments.extend(p.iter().map(String::as_str));
     arguments.push("freshclam");
     let reussi = Command::new("timeout").args(&arguments).stdin(Stdio::null()).output().map(|o| o.status.success()).unwrap_or(false);
+    // ET ELLE SE TIENT À JOUR ENSUITE (audit du 17 décembre). Une base
+    // téléchargée une fois et plus jamais était périmée en quelques jours :
+    // l'antivirus disait « rien trouvé » avec des signatures d'il y a des
+    // mois. Le service de Debian (clamav-freshclam) ne prend que les
+    // différences, quelques fois par jour. Armé seulement APRÈS ce premier
+    // téléchargement, que la personne a demandé.
+    if reussi {
+        let mut armer: Vec<&str> = p.iter().map(String::as_str).collect();
+        armer.extend(["systemctl", "enable", "--now", "clamav-freshclam.service"]);
+        let (programme, reste) = armer.split_first().ok_or("rien à lancer")?;
+        let _ = Command::new(programme).args(reste).stdin(Stdio::null()).output();
+    }
     let mut v = pont::appeler("reglages_securite", json!({}))?;
     if !reussi {
         v["souci"] = json!("Le téléchargement n'a pas abouti.");
     }
     Ok(v)
+}
+
+/// Le pare-feu (audit du 17 décembre) : allumé par défaut, et la page dit
+/// s'il l'est. L'éteindre ou le rallumer passe par `grenos-parefeu`, en
+/// administrateur ; le choix est retenu et plus jamais refait seul.
+#[tauri::command]
+pub async fn reglages_parefeu(actif: bool) -> Result<Value, String> {
+    let mut l = privilegie();
+    l.extend(["/usr/lib/grenos/grenos-parefeu".into(), (if actif { "activer" } else { "desactiver" }).into()]);
+    let (programme, reste) = l.split_first().ok_or("rien à lancer")?;
+    let ok = Command::new(programme).args(reste).stdin(Stdio::null()).output().map(|o| o.status.success()).unwrap_or(false);
+    dire(&format!("reglages securite : pare-feu {} {}", if actif { "active" } else { "desactive" }, if ok { "" } else { "REFUSE" }));
+    let mut v = pont::appeler("reglages_securite", json!({}))?;
+    if !ok {
+        v["souci"] = json!("Le système a refusé.");
+    }
+    Ok(v)
+}
+
+/// Analyser Téléchargements avec ClamAV, avec les droits de la personne
+/// (jamais root : un fichier piégé ouvert par l'analyseur ne gagne rien).
+/// Jusqu'ici la page ne savait que télécharger les signatures ; analyser
+/// demandait d'ouvrir ClamTk et de le régler.
+#[tauri::command]
+pub async fn reglages_analyser() -> Result<Value, String> {
+    use outils::reglages::securite;
+    if !securite::present() {
+        return Err("ClamAV n'est pas installé sur cette machine.".into());
+    }
+    if !securite::signatures().0 {
+        return Err("Télécharge d'abord les signatures : sans elles, l'analyse ne trouverait rien.".into());
+    }
+    let dossier = securite::dossier_analyse();
+    if !dossier.is_dir() {
+        return Err(format!("Le dossier {} n'existe pas.", dossier.display()));
+    }
+    let chemin = dossier.to_string_lossy().into_owned();
+    let sortie = Command::new("timeout")
+        .args(["1800", "nice", "-n", "10", "clamscan", "--recursive", "--infected", "--max-filesize=200M", "--max-scansize=400M", "--", &chemin])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("clamscan : {e}"))?;
+    let texte = String::from_utf8_lossy(&sortie.stdout);
+    let (infectes, analyses) = securite::lire_analyse(&texte);
+    // clamscan : 0 rien, 1 trouvé, 2 erreur (timeout : 124).
+    let code = sortie.status.code().unwrap_or(2);
+    dire(&format!("reglages securite : analyse de {chemin}, {} fichier(s), {} infecte(s), code {code}", analyses.unwrap_or(0), infectes.len()));
+    if code != 0 && code != 1 {
+        return Err(if code == 124 { "L'analyse a dépassé trente minutes et a été arrêtée.".into() } else { "L'analyse n'a pas pu se faire.".into() });
+    }
+    let resume = match (infectes.len(), analyses) {
+        (0, Some(n)) => format!("Rien de malveillant dans {n} fichier{} de {chemin}.", if n > 1 { "s" } else { "" }),
+        (0, None) => format!("Rien de malveillant dans {chemin}."),
+        (k, _) => format!("{k} fichier{} malveillant{} trouvé{} : ne l'ouvre pas, supprime-le.", if k > 1 { "s" } else { "" }, if k > 1 { "s" } else { "" }, if k > 1 { "s" } else { "" }),
+    };
+    Ok(json!({"resume": resume, "infectes": infectes, "analyses": analyses}))
 }
 
 // ---- Partitions ----------------------------------------------------------------

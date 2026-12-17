@@ -375,18 +375,50 @@
     },
 
     async securite() {
-      const v = await R("reglages_securite");
+      // Audit du 17 décembre : le pare-feu (allumé par défaut), une analyse
+      // de Téléchargements, et des signatures qui se tiennent à jour seules.
+      let v = await R("reglages_securite");
       const etat = el("p.rg-diag", v.resume);
       const dire = el("p.note");
+      const etatFeu = el("p.note");
+      const feu = interrupteur(v.parefeu, async (oui) => {
+        etatFeu.textContent = oui ? "Activation…" : "Arrêt…";
+        try {
+          v = await api.appeler("reglages_parefeu", { actif: oui });
+          feu.checked = !!v.parefeu;
+          etatFeu.textContent = v.souci || (v.parefeu ? "Actif." : "Éteint.");
+        } catch (e) { feu.checked = !oui; etatFeu.textContent = String(e); }
+      });
+      const majAuto = el("p.note", v.majAuto ? "La base se met à jour seule, plusieurs fois par jour." : "");
       const telecharger = async () => {
         dire.textContent = "Téléchargement en cours, cela peut durer…";
-        try { const r = await api.appeler("reglages_signatures"); etat.textContent = r.resume; dire.textContent = r.souci || r.resume; }
-        catch (e) { dire.textContent = String(e); }
+        try {
+          const r = await api.appeler("reglages_signatures");
+          etat.textContent = r.resume; dire.textContent = r.souci || r.resume;
+          majAuto.textContent = r.majAuto ? "La base se met à jour seule, plusieurs fois par jour." : "";
+        } catch (e) { dire.textContent = String(e); }
       };
-      return [titre("Sécurité", "ClamAV, l'antivirus libre, et sa base de signatures."),
-        carte(etat, bouton("Télécharger les signatures", "principal", telecharger), dire,
-          note("La base pèse plusieurs centaines de mégaoctets et change tous les jours : elle n'est pas dans l'image, elle se télécharge ici.")),
+      const resultat = el("p.note");
+      const liste = el("ul.note");
+      const analyser = async () => {
+        resultat.textContent = "Analyse en cours… ClamAV charge sa base, puis lit chaque fichier : de une à plusieurs minutes.";
+        liste.replaceChildren();
+        try {
+          const r = await api.appeler("reglages_analyser");
+          resultat.textContent = r.resume;
+          liste.replaceChildren(...r.infectes.map((f) => el("li", f)));
+        } catch (e) { resultat.textContent = String(e); }
+      };
+      return [titre("Sécurité", "Le pare-feu, et ClamAV, l'antivirus libre."),
+        carte(ligne("Pare-feu", feu), etatFeu,
+          note("Actif, il refuse toute connexion qui arrive d'ailleurs ; ce qui part (navigation, jeux, mises à jour) passe. Depuis le réseau de la maison seulement, GrenLink, LocalSend, KDE Connect et Steam Remote Play restent joignables."),
+          note("Un jeu qui héberge une partie en réseau local peut avoir besoin qu'on l'éteigne le temps de jouer.")),
+        carte(etat, bouton("Télécharger les signatures", "principal", telecharger), dire, majAuto,
+          note("La base pèse plusieurs centaines de mégaoctets : elle n'est pas dans l'image, elle se télécharge ici, une fois. Ensuite, elle se tient à jour seule.")),
+        carte(ligne(`Analyser ${v.dossier || "Téléchargements"}`, bouton("Analyser", "", analyser)), resultat, liste,
+          ligne("Analyser un autre dossier, une clé USB", bouton("Ouvrir ClamTk", "", () => ouvrirProgramme("clamtk")))),
         carte(note("Les logiciels malveillants qui visent un bureau Linux sont rares. ClamAV sert surtout à ne pas faire suivre un fichier infecté à une machine Windows — une clé USB, une pièce jointe, un fichier partagé."),
+          note("La vraie protection : installer depuis GrenPlace plutôt que des fichiers trouvés en ligne, ne jamais coller une commande qu'on ne comprend pas, et laisser les mises à jour se faire."),
           note("Ni Malwarebytes ni Avast n'ont de produit Linux de bureau : Avast a retiré le sien en 2021, Malwarebytes n'en a jamais publié."))];
     },
 

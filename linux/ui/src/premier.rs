@@ -109,6 +109,20 @@ fn regler_sauvegardes(mode: &str) {
     dire(&format!("premier : sauvegardes quotidiennes vers disque externe{}", if ok { "" } else { " — minuteur REFUSE" }));
 }
 
+/// D1 — le pare-feu, POUR TOUS (audit de sécurité du 17 décembre). Il
+/// n'était allumé que dans le parcours Dev ; `grenos-parefeu defaut` l'allume
+/// une fois (le service du démarrage l'a souvent déjà fait : alors rien ne
+/// bouge). Seul le parcours Dev qui a choisi « désactivé » y échappe, et
+/// `regler_dev` le note.
+fn regler_pare_feu(reponses: &BTreeMap<String, String>) {
+    let dev = reponses.get("parcours").map(|s| s.as_str()) == Some("dev");
+    if dev && reponses.get("parefeu").map(|s| s.as_str()).unwrap_or("actif") != "actif" {
+        return;
+    }
+    let ok = reussit("/usr/lib/grenos/grenos-parefeu", &["defaut"]);
+    dire(&format!("premier : pare-feu {}", if ok { "actif, entrant refuse hors reseau local" } else { "PAS active (grenos-parefeu a refuse)" }));
+}
+
 /// I17 — ce que le parcours Dev choisit en plus, appliqué pour de vrai. Les
 /// écrans ne sont montrés qu'en Dev ; on n'applique rien hors de ce parcours,
 /// même si une valeur par défaut traîne dans les réponses.
@@ -118,12 +132,11 @@ fn regler_dev(reponses: &BTreeMap<String, String>) {
     }
     let v = |c: &str, d: &str| reponses.get(c).cloned().unwrap_or_else(|| d.to_string());
 
-    // Le pare-feu : ufw, entrant refusé, sortant permis.
-    if v("parefeu", "actif") == "actif" {
-        let ok = reussit("ufw", &["default", "deny", "incoming"])
-            && reussit("ufw", &["default", "allow", "outgoing"])
-            && reussit("ufw", &["--force", "enable"]);
-        dire(&format!("premier : pare-feu {}", if ok { "actif, entrant refuse" } else { "PAS active (ufw a refuse)" }));
+    // Le pare-feu : allumé par défaut pour tous depuis le 17 décembre
+    // (regler_pare_feu). Le parcours Dev peut encore dire non.
+    if v("parefeu", "actif") != "actif" {
+        let ok = reussit("/usr/lib/grenos/grenos-parefeu", &["desactiver"]);
+        dire(&format!("premier : pare-feu laisse eteint (choix Dev){}", if ok { "" } else { " — grenos-parefeu a refuse" }));
     }
 
     // Les journaux : une taille et une durée, dans un fichier qui passe après
@@ -429,6 +442,7 @@ pub async fn premier_terminer(
     etape(3);
     regler_majs(reponses.get("majs").map(|s| s.as_str()).unwrap_or("automatiques"));
     regler_sauvegardes(reponses.get("sauvegardes").map(|s| s.as_str()).unwrap_or("non"));
+    regler_pare_feu(&reponses);
     regler_dev(&reponses);
     garder_choix(&reponses);
     etape(4);
