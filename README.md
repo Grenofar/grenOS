@@ -167,3 +167,7 @@ Found a bug or have an idea? [Open an issue](https://github.com/Grenofar/grenOS/
 grenOS is built with AI agents as tools, supervised from a website, and judged by CI alone: [how the factory works](docs/FABRIQUE.md).
 
 </details>
+
+## License
+
+grenOS © 2026 Grenofar. Free software under the [GNU GPL v3 or later](LICENSE): you may use, study, share and modify it, as long as what you redistribute stays under the same license, with its source code, and keeps the copyright notice. The Xbox adapter driver ([`linux/adaptateur-xbox/`](linux/adaptateur-xbox/)) is GPL-2.0-or-later, like xow, which it rewrites. The programs and fonts grenOS ships keep their own licenses.

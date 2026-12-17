@@ -3,9 +3,9 @@ name = "grenos-adaptateur-xbox"
 version = "0.1.0"
 edition = "2021"
 description = "Le pilote de l'adaptateur sans fil Xbox (clé USB 045e:02fe), en programme ordinaire : rien à signer pour le Secure Boot"
-# GPL : c'est une réécriture de xow (Medusalix), qui l'est. Le reste de grenOS
-# est en MIT ; ce programme est à part, dans sa propre caisse, pour que la
-# frontière soit nette (LICENSE à côté).
+# GPL-2.0-or-later : c'est une réécriture de xow (Medusalix), qui l'est. Le
+# reste de grenOS est en GPL-3.0-or-later (LICENSE à la racine) ; ce programme
+# garde la licence de xow, dans sa propre caisse, avec son LICENSE à côté.
 license = "GPL-2.0-or-later"
 
 # AUCUNE DÉPENDANCE (25 novembre). L'USB passe par usbfs (/dev/bus/usb) et la
