@@ -2,6 +2,20 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-20-demarrage-logo-carte-mere",
+      "date": "2026-12-20",
+      "genre": "correctif",
+      "titre": "Démarrage : le logo de ta carte mère, et la roue grenOS dessous",
+      "texte": "Au démarrage, un cadre noir apparaissait par-dessus le logo de la carte mère. Il venait du chargeur de démarrage, qui écrivait du texte invisible : il n'écrit plus rien. Le logo de ta carte mère reste maintenant à l'écran pendant tout le chargement, avec la roue bleue de grenOS juste en dessous, comme pendant l'installation. Sur un PC sans logo de fabricant, c'est le logo de grenOS qui s'affiche."
+    },
+    {
+      "id": "2026-12-20-touches-repetees",
+      "date": "2026-12-20",
+      "genre": "correctif",
+      "titre": "Une touche tenue se répète, comme sous Windows",
+      "texte": "Garder une lettre ou la touche Effacer enfoncée la répète, comme si tu tapais plusieurs fois. La répétition commence plus vite (après 0,4 seconde au lieu de 0,66) et va à 30 caractères par seconde, aussi pour un clavier branché après l'allumage."
+    },
+    {
       "id": "2026-12-17-maj-flatpak-jeux-ouverts",
       "date": "2026-12-17",
       "genre": "correctif",

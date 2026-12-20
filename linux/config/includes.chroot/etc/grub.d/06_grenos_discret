@@ -1,17 +1,37 @@
 #!/bin/sh
-# GRUB n'écrit rien à l'écran (22 novembre, captures du run 45053914956 :
-# « Booting `grenOS GNU/Linux' », « Loading Linux 7.3.4… », « Loading initial
-# ramdisk… », en anglais, jusqu'à l'ouverture du bureau). Le GRUB signé ne
-# se recompile pas, et ses `echo` reviennent à chaque update-grub : son texte
-# ordinaire devient noir sur noir. Les choix du menu (Échap) ont leurs
-# propres couleurs et restent lisibles.
+# GRUB n'écrit RIEN à l'écran, pas même une espace (revu le 20 décembre).
 #
-# L'ESPACE D'ABORD (run 45067830100) : la console EFI de GRUB n'applique une
-# couleur qu'une fois ouverte, et celle retenue avant sa première lettre est
-# perdue (term/efi/console.c, grub_prepare_for_text_output pose la couleur
-# AVANT de se déclarer prête). Une espace l'ouvre sans rien montrer.
+# 22 novembre (captures du run 45053914956) : « Loading Linux 7.3.4… »,
+# « Loading initial ramdisk… », en anglais, sur l'écran de démarrage. La
+# première réponse rendait ce texte noir sur noir, après une espace qui
+# ouvrait la console EFI pour que la couleur tienne.
+#
+# C'ÉTAIT L'ESPACE LE PROBLÈME. Grenofar, le 20 décembre : « un carré noir qui
+# cache 90 % du logo Gigabyte ». Ouvrir la console texte de l'UEFI, c'est
+# demander au firmware sa zone de texte : il la peint en noir, au centre de
+# l'écran, par-dessus son propre logo. Du texte noir sur noir reste du texte,
+# et sa première lettre suffit à faire peindre le cadre.
+#
+# Depuis GRUB 2.06, la console EFI ne s'ouvre qu'à la première lettre écrite
+# (term/efi/console.c, grub_prepare_for_text_output). Donc la seule façon de
+# garder le logo, c'est de ne rien écrire du tout :
+#   - pas d'espace ici ;
+#   - les deux `echo` de 10_linux (« Chargement de Linux… ») sont retirés par
+#     `appliquer-systeme`, qui passe `quiet_boot` à 1 : c'est le réglage
+#     qu'Ubuntu livre, et 10_linux de Debian le porte déjà, à 0 ;
+#   - le GRUB signé de Debian n'écrit plus « Booting `…' » ni « Welcome »
+#     (vérifié dans grubx64.efi.signed 2.12-9+deb13u4 : ces chaînes n'y sont
+#     pas).
+#
+# La couleur reste posée : elle ne fait rien tant que personne n'écrit, et si
+# un jour quelque chose écrit quand même, le cadre se verra sur une photo au
+# lieu d'un texte, ce qui dit déjà où chercher. Le menu de secours (Échap)
+# garde ses propres couleurs.
+#
+# « grenos-discret 2 » est la marque que `appliquer-systeme` cherche dans
+# grub.cfg pour savoir s'il doit le refaire.
 set -e
 cat <<'GRUB'
-echo -n " "
+# grenos-discret 2
 set color_normal=black/black
 GRUB

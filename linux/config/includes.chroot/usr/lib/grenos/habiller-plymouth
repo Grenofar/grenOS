@@ -84,14 +84,53 @@ fi
 #
 # Le 256 reste en repli : si un jour le 128 disparaît, mieux vaut un logo trop
 # grand qu'aucun logo.
+#
+# LE 20 DÉCEMBRE, LE LOGO DE LA CARTE MÈRE PREND SA PLACE
+#
+# Grenofar : « quand on démarre on voit le logo de la carte mère, ensuite un
+# petit chargement doit apparaître en dessous ». C'est ce que fait Windows, et
+# c'est le mode `UseFirmwareBackground` de `two-step` : Plymouth relit le logo
+# dans la table ACPI BGRT (/sys/firmware/acpi/bgrt) et le redessine
+# exactement où le firmware l'avait mis, sur du noir. Notre roue tourne
+# dessous (VerticalAlignment=.7), la barre plus bas.
+#
+# Le filigrane, lui, tombait AU-DESSUS de ce logo (« un carré au-dessus du
+# logo ») : il devient un pixel transparent. Le fichier reste, parce que le
+# greffon le cherche et que la construction vérifie qu'il est là. Notre logo
+# sert désormais de `bgrt-fallback.png` : sur une machine sans logo de
+# firmware (une machine virtuelle, un vieux BIOS), c'est lui qui est centré à
+# la place de celui de la carte mère.
 for marque in /usr/share/icons/hicolor/128x128/apps/grenos.png \
               /usr/share/icons/hicolor/256x256/apps/grenos.png \
               /usr/share/grenos/logo.png; do
     if [ -f "$marque" ]; then
-        cp "$marque" "$IMAGES/watermark.png" 2>/dev/null || true
+        cp "$marque" "$IMAGES/bgrt-fallback.png" 2>/dev/null || true
         break
     fi
 done
+ROUE=/usr/share/grenos/plymouth
+if [ -f "$ROUE/filigrane-vide.png" ]; then
+    cp "$ROUE/filigrane-vide.png" "$IMAGES/watermark.png" 2>/dev/null || true
+fi
+
+# La roue de grenOS (linux/tools/roue-plymouth.py) à la place de celle de
+# Debian : un anneau discret et un arc bleu, comme pendant l'installation.
+# Les images de Debian portent les mêmes noms ; une mise à jour de
+# `plymouth-themes` les remettrait, et `appliquer-systeme` rejoue ce script.
+if [ -f "$ROUE/throbber-0001.png" ]; then
+    for image in "$ROUE"/throbber-*.png "$ROUE"/animation-*.png; do
+        [ -f "$image" ] && cp "$image" "$IMAGES/" 2>/dev/null || true
+    done
+fi
+
+# Le logo du firmware au démarrage seulement. La mise à jour, l'extinction et
+# le redémarrage gardent notre fond et leur titre : un titre écrit en travers
+# du logo d'un fabricant ne se lirait pas. Une fenêtre de mot de passe (disque
+# chiffré) efface le logo, sans quoi elle se poserait dessus.
+sed -i "/^\[boot-up\]/,/^\[/ { /^UseFirmwareBackground=/d; }" "$THEME" 2>/dev/null || true
+sed -i "/^\[boot-up\]/a UseFirmwareBackground=true" "$THEME" 2>/dev/null || true
+grep -q '^DialogClearsFirmwareBackground=' "$THEME" 2>/dev/null || \
+    sed -i "/^\[two-step\]/a DialogClearsFirmwareBackground=true" "$THEME" 2>/dev/null || true
 sed -i 's/^WatermarkVerticalAlignment=.*/WatermarkVerticalAlignment=.12/' \
     "$THEME" 2>/dev/null || true
 

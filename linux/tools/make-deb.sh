@@ -272,6 +272,12 @@ install -m 0644 "$DEDANS/usr/share/grenos/grensh/grensh.sh" "$BUILD/usr/share/gr
 # machine d'integration compte les trous. Sans cette ligne il n'arriverait que
 # par une ISO.
 install -m 0644 "$DEDANS/usr/share/grenos/essai-son.wav" "$BUILD/usr/share/grenos/" 2>/dev/null || true
+# La roue de l'écran de démarrage (20 décembre, tools/roue-plymouth.py) :
+# `habiller-plymouth` la pose dans le thème, et `appliquer-systeme` refait
+# l'initrd. Sans ces lignes, une machine mise à jour garderait la roue de
+# Debian — et le filigrane au-dessus du logo de la carte mère.
+install -d "$BUILD/usr/share/grenos/plymouth"
+install -m 0644 "$DEDANS"/usr/share/grenos/plymouth/*.png "$BUILD/usr/share/grenos/plymouth/"
 
 # Nos icônes, calculées comme les fonds d'écran.
 # Nos icones, dans TOUTES les tailles que le theme sait chercher.
@@ -365,7 +371,8 @@ install -m 0644 "$DEDANS/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal
 # une machine mise à jour garderait son menu, et son écran noir.
 for relatif in etc/default/grub.d/grenos.cfg \
                etc/systemd/system/lightdm.service.d/20-grenos-ecran-libre.conf \
-               etc/systemd/system/getty@tty1.service.d/20-grenos-apres-assistant.conf; do
+               etc/systemd/system/getty@tty1.service.d/20-grenos-apres-assistant.conf \
+               etc/lightdm/lightdm.conf.d/75-grenos-repetition.conf; do
     install -D -m 0644 "$DEDANS/$relatif" "$BUILD/$relatif"
 done
 install -D -m 0755 "$DEDANS/etc/grub.d/06_grenos_discret" "$BUILD/etc/grub.d/06_grenos_discret"

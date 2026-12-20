@@ -1908,6 +1908,31 @@ if [ -x /etc/grub.d/25_bli ]; then
     echo "grenos: 25_bli est actif : le disque installe afficherait « prohibited by secure boot policy »" >&2
     exit 1
 fi
+# Le cadre noir sur le logo de la carte mere (20 decembre) : la moindre lettre
+# ecrite par GRUB le fait peindre par le firmware. Ni notre script, ni les
+# « Chargement de Linux… » de 10_linux ne doivent ecrire.
+if grep -q '^echo' /etc/grub.d/06_grenos_discret || \
+   ! grep -q 'grenos-discret 2' /etc/grub.d/06_grenos_discret; then
+    echo "grenos: 06_grenos_discret ecrit a l ecran : cadre noir sur le logo de la carte mere" >&2
+    exit 1
+fi
+if [ -f /etc/grub.d/10_linux ] && ! grep -q '^quiet_boot="1"' /etc/grub.d/10_linux; then
+    echo "grenos: 10_linux ecrit « Chargement de Linux… » (quiet_boot, appliquer-systeme)" >&2
+    echo "grenos: cadre noir sur le logo de la carte mere au demarrage" >&2
+    exit 1
+fi
+if ! grep -q 'plymouth.use-simpledrm' /etc/default/grub.d/grenos.cfg; then
+    echo "grenos: Plymouth attendrait la carte graphique : rien a l ecran au debut du demarrage" >&2
+    exit 1
+fi
+bloc=$(sed -n '/^\[boot-up\]/,/^\[/p' /usr/share/plymouth/themes/spinner/spinner.plymouth 2>/dev/null)
+if ! printf '%s' "$bloc" | grep -q '^UseFirmwareBackground=true' || \
+   ! cmp -s /usr/share/grenos/plymouth/throbber-0001.png \
+            /usr/share/plymouth/themes/spinner/throbber-0001.png; then
+    echo "grenos: l ecran de chargement n a pas le logo de la carte mere et la roue grenOS" >&2
+    exit 1
+fi
+echo "grenos: demarrage : GRUB muet, logo de la carte mere, roue grenOS dessous"
 # Les signatures de l antivirus : a la demande seulement (Reglages > Securite).
 arme=$(find /etc/systemd/system -path '*.wants/clamav-freshclam*' 2>/dev/null | head -n 1)
 if [ -n "$arme" ]; then
