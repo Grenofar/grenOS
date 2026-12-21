@@ -273,7 +273,6 @@
             c.protege ? bouton("Retirer le mot de passe", "discret", () => faire("reglages_retirer_mot_de_passe")) : null),
           dire,
           note("Un mot de passe protège aussi l'installation de logiciels et les réglages du système.")),
-        await carteNavigateur(),
         await carteClesAcces(),
         await carteCle()];
     },
@@ -684,7 +683,11 @@
       }
     }
     const livrees = v.livrees || [];
-    return [titre("Applications", "Ce que tu as installé, et de quoi le désinstaller."),
+    // Le navigateur principal est un choix d'APPLICATION (21 décembre,
+    // Grenofar : « changé depuis Applications, pas depuis Compte »).
+    const navigateur = await carteNavigateur();
+    return [titre("Applications", "Ce que tu as installé, de quoi le désinstaller, et ton navigateur principal."),
+      navigateur,
       carte(el("div.rg-ligne", recherche, compte), dire, liste),
       livrees.length ? carte(el("details", el("summary", `Livrées avec grenOS (${livrees.length})`), el("p.rg-diag", livrees.join(" · "))),
         note("Elles font partie de grenOS : le bureau, la barre ou l'installation en dépendent. Elles se mettent à jour avec le système, mais ne se désinstallent pas.")) : null,

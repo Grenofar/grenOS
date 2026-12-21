@@ -177,6 +177,8 @@
       case "reglages": switch (a.fonction) {
         case "reglages_ecran_appliquer": return { souci: "", precedent: { taille: "1920x1080", brut: "60.00" }, mode: a.arguments && a.arguments.taille, taux: a.arguments && a.arguments.brut };
         case "reglages_ecran_garder": case "reglages_ecran_revenir": return { souci: "" };
+        case "reglages_navigateurs": return { navigateurs: [{ id: "firefox-esr.desktop", nom: "Firefox", actuel: false }, { id: "opera.desktop", nom: "Opera", actuel: true }, { id: "chromium.desktop", nom: "Chromium", actuel: false }] };
+        case "reglages_navigateur_choisir": return { souci: "" };
         case "reglages_affichage": return { mode: "firmware", rtx50: true, choix: "firmware", essai: false, peut_reessayer: true };
         case "reglages_affichage_reessayer": case "reglages_affichage_confirmer": return { souci: "" };
         case "reglages_ecran_proposition": return { proposition: { nom: "HDMI-1", taille: "1920x1080", brut: "144.00", arrondi: 144 } };
