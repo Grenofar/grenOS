@@ -43,12 +43,33 @@ fn deja_ouverte() -> bool {
     }
 }
 
+/// Faire revenir la Console (cachée pendant un jeu ou le bureau). Sous
+/// Openbox, une fenêtre plein écran cachée puis remontrée peut rester
+/// derrière ou hors écran : on la remet en plein écran et au premier plan,
+/// et on le redemande un instant plus tard.
 pub fn montrer(app: &tauri::AppHandle) {
-    if let Some(f) = app.get_webview_window("console") {
-        let _ = f.show();
-        let _ = f.set_fullscreen(true);
-        let _ = f.set_focus();
-    }
+    let Some(f) = app.get_webview_window("console") else {
+        systeme::dire("montrer : pas de fenêtre");
+        return;
+    };
+    systeme::dire("montrer");
+    let _ = f.unminimize();
+    let _ = f.show();
+    let _ = f.set_always_on_top(true);
+    let _ = f.set_fullscreen(true);
+    let _ = f.set_focus();
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        let app3 = app2.clone();
+        let _ = app2.run_on_main_thread(move || {
+            if let Some(f) = app3.get_webview_window("console") {
+                let _ = f.set_focus();
+                // Au premier plan le temps de revenir, pas au-dessus de tout ensuite.
+                let _ = f.set_always_on_top(false);
+            }
+        });
+    });
 }
 
 fn ecouter_prise(app: tauri::AppHandle) {
@@ -59,6 +80,7 @@ fn ecouter_prise(app: tauri::AppHandle) {
         for flux in ecoute.incoming().flatten() {
             let mut demande = String::new();
             let _ = (&flux).take(64).read_to_string(&mut demande);
+            systeme::dire(&format!("prise : {}", demande.trim()));
             if demande.trim() == "montrer" {
                 let app2 = app.clone();
                 let _ = app.run_on_main_thread(move || montrer(&app2));
