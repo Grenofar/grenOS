@@ -1927,12 +1927,13 @@ if ! grep -q 'plymouth.use-simpledrm' /etc/default/grub.d/grenos.cfg; then
 fi
 bloc=$(sed -n '/^\[boot-up\]/,/^\[/p' /usr/share/plymouth/themes/spinner/spinner.plymouth 2>/dev/null)
 if ! printf '%s' "$bloc" | grep -q '^UseFirmwareBackground=true' || \
+   ! printf '%s' "$bloc" | grep -q '^UseProgressBar=false' || \
    ! cmp -s /usr/share/grenos/plymouth/throbber-0001.png \
             /usr/share/plymouth/themes/spinner/throbber-0001.png; then
     echo "grenos: l ecran de chargement n a pas le logo de la carte mere et la roue grenOS" >&2
     exit 1
 fi
-echo "grenos: demarrage : GRUB muet, logo de la carte mere, roue grenOS dessous"
+echo "grenos: demarrage : GRUB muet, logo de la carte mere, roue grenOS dessous, sans barre"
 # Les signatures de l antivirus : a la demande seulement (Reglages > Securite).
 arme=$(find /etc/systemd/system -path '*.wants/clamav-freshclam*' 2>/dev/null | head -n 1)
 if [ -n "$arme" ]; then

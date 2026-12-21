@@ -2,6 +2,20 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-21-localsend-port",
+      "date": "2026-12-21",
+      "genre": "correctif",
+      "titre": "LocalSend reçoit de nouveau les fichiers du téléphone",
+      "texte": "Quand l'app LocalSend était ouverte, les envois du téléphone vers le PC échouaient : GrenLink, qui démarre avec grenOS, gardait pour lui le port de LocalSend. Il le laisse maintenant à LocalSend tant qu'elle est ouverte, et le reprend quand tu la fermes. L'app iPhone GrenLink marche toujours quand LocalSend est fermée."
+    },
+    {
+      "id": "2026-12-21-demarrage-sans-barre",
+      "date": "2026-12-21",
+      "genre": "correctif",
+      "titre": "Démarrage : plus de barre, seulement la roue",
+      "texte": "Au démarrage, la barre de chargement sous la roue est retirée : il reste le logo de ta carte mère et la roue bleue de grenOS, comme sous Windows. La barre reste sur l'écran de mise à jour au redémarrage, où elle montre le pourcentage."
+    },
+    {
       "id": "2026-12-20-demarrage-logo-carte-mere",
       "date": "2026-12-20",
       "genre": "correctif",
