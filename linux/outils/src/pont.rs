@@ -239,6 +239,8 @@ fn jeux_vue() -> Value {
         "rocket_prete": jeux::rocket_league_prete(),
         "roblox_pose": jeux::roblox_pose(),
         "fortnite_pose": jeux::fortnite_pose(),
+        "anti_triche": jeux::anti_triche(),
+        "epic_pose": jeux::epic_pose(),
     })
 }
 

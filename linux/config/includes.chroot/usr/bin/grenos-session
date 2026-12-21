@@ -17,7 +17,7 @@ export XDG_MENU_PREFIX=grenos-
 # Les applications GTK suivent le thème du système, pas leurs propres couleurs.
 export GTK_OVERLAY_SCROLLING=0
 # Les programmes qui lisent $BROWSER ouvrent le navigateur principal
-# (Réglages › Compte), comme xdg-open (23 novembre).
+# (Réglages › Applications depuis le 21 décembre), comme xdg-open (23 novembre).
 export BROWSER=grenos-navigateur
 
 # La langue du système. lightdm ne la transmet pas à la session : sans ces

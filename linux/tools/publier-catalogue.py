@@ -222,11 +222,42 @@ def paquet_chez_l_editeur(paquet):
     return None
 
 
+def deb_chez_l_editeur(paquet):
+    """L'adresse du .deb d'un éditeur SANS dépôt (Epic, 21 décembre) répond-elle
+    par un paquet Debian ? Les 64 premiers octets suffisent : l'archive « ar »
+    d'un .deb commence toujours par « !<arch> » puis « debian-binary ».
+    True, False, ou None (muet). Le nom du paquet, lui, est vérifié à
+    l'installation (grenos-depot-editeur)."""
+    with open(os.path.join(DEPOTS, paquet + ".deb"), encoding="utf-8") as f:
+        adresse = f.read().split()[0]
+    if not adresse.startswith("https://"):
+        return False
+    for essai in range(3):
+        try:
+            demande = urllib.request.Request(adresse, headers={"Range": "bytes=0-63"})
+            with urllib.request.urlopen(demande, timeout=60) as reponse:
+                debut = reponse.read(64)
+            return debut.startswith(b"!<arch>\n") and b"debian-binary" in debut
+        except (urllib.error.URLError, OSError, TimeoutError) as souci:
+            print(f"  {adresse} : {souci} (essai {essai + 1}/3)")
+    return None
+
+
 def verifier_aux_sources(applications):
     """Chaque fiche tient-elle devant la source qu'elle designe ?"""
-    editeurs = sorted({a["identifiant"] for a in applications if a["source"] == "apt"
-                       and os.path.isfile(os.path.join(DEPOTS, a["identifiant"] + ".list"))})
-    for paquet in editeurs:
+    def chez(ext):
+        return {a["identifiant"] for a in applications if a["source"] == "apt"
+                and os.path.isfile(os.path.join(DEPOTS, a["identifiant"] + ext))}
+    for paquet in sorted(chez(".deb")):
+        verdict = deb_chez_l_editeur(paquet)
+        if verdict is None:
+            print(f"paquet d'editeur de {paquet} : injoignable, controle saute")
+        elif not verdict:
+            sys.exit(f"L'adresse de l'editeur ne donne pas de paquet {paquet} : le bouton Installer echouerait")
+        else:
+            print(f"paquet d'editeur : {paquet} existe")
+    editeurs = sorted(chez(".list") | chez(".deb"))
+    for paquet in sorted(chez(".list")):
         verdict = paquet_chez_l_editeur(paquet)
         if verdict is None:
             print(f"depot d'editeur de {paquet} : injoignable, controle saute")

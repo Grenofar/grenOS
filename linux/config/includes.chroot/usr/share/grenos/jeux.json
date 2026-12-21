@@ -1,5 +1,5 @@
 {
- "_lisez_moi": "Le catalogue de GrenLaunch. etat : natif (tourne sous Linux tel quel), proton (jeu Windows, via Proton dans Steam ou Heroic), nuage (en streaming, rien ne tourne ici), indisponible (l'éditeur bloque Linux — aucun réglage n'y change rien). source : flatpak (installé depuis Flathub), steam (appid, installé par Steam), heroic (Epic/GOG par Heroic), nuage (une adresse), aucune. Les états anti-triche suivent areweanticheatyet.com ; un éditeur peut changer d'avis, et ce fichier doit alors changer avec lui.",
+ "_lisez_moi": "Le catalogue de GrenLaunch. etat : natif (tourne sous Linux tel quel), proton (jeu Windows, via Proton dans Steam ou Heroic), nuage (en streaming, rien ne tourne ici), indisponible (l'éditeur bloque Linux — aucun réglage n'y change rien). source : flatpak (installé depuis Flathub), steam (appid, installé par Steam), heroic (Epic/GOG par Heroic), epic (le lanceur officiel d'Epic ; identifiant « espace:article:application »), nuage (une adresse), aucune. Les états anti-triche suivent areweanticheatyet.com ; un éditeur peut changer d'avis, et ce fichier doit alors changer avec lui.",
  "plateformes": [
   {
    "cle": "steam",
@@ -9,6 +9,17 @@
    "couleurs": [
     "#1b2838",
     "#2a475e"
+   ]
+  },
+  {
+   "cle": "epic",
+   "nom": "Lanceur Epic Games",
+   "note": "Le lanceur officiel d'Epic, pour Linux depuis octobre 2026. Ta bibliothèque Epic, et le seul chemin vers Fortnite : son anti-triche n'accepte que ce lanceur.",
+   "identifiant": "epic-games-launcher",
+   "source": "apt",
+   "couleurs": [
+    "#121212",
+    "#2a2a2a"
    ]
   },
   {
@@ -89,7 +100,7 @@
     "#1e1b4b",
     "#a855f7"
    ],
-   "note": "Epic refuse d'activer son anti-triche sous Linux : aucune installation ne peut marcher. Il se joue en nuage, gratuit, avec Xbox Cloud Gaming et un compte Microsoft — de préférence dans Chromium."
+   "note": "Epic a ouvert une bêta de Fortnite pour Linux en décembre 2026, mais son anti-triche refuse encore grenOS, même sur une machine qui remplit toutes ses conditions (signalé à Epic). En attendant, il se joue en nuage, gratuit, avec Xbox Cloud Gaming et un compte Microsoft — de préférence dans Chromium."
   },
   {
    "cle": "roblox",

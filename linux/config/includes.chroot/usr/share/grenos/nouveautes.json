@@ -2,6 +2,20 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-21-navigateur-dans-applications",
+      "date": "2026-12-21",
+      "genre": "correctif",
+      "titre": "Le navigateur principal se choisit dans Réglages › Applications",
+      "texte": "Le choix du navigateur qui ouvre tous les liens et les pages de connexion (« Se connecter avec Google », Steam, Heroic…) a quitté la page Compte : il est maintenant en tête de Réglages › Applications, à côté de tes applications installées."
+    },
+    {
+      "id": "2026-12-21-lanceur-epic",
+      "date": "2026-12-21",
+      "genre": "nouveaute",
+      "titre": "Le lanceur Epic Games dans GrenPlace et GrenLaunch",
+      "texte": "Le lanceur officiel d'Epic pour Linux s'installe en un clic depuis GrenPlace (rayon Jeux) ou depuis l'onglet Plateformes de GrenLaunch. Il vient du site d'Epic, toujours dans sa dernière version. Les jeux que tu installes avec lui apparaissent tout seuls dans « Ma bibliothèque » de GrenLaunch et s'y lancent d'un clic."
+    },
+    {
       "id": "2026-12-21-localsend-port",
       "date": "2026-12-21",
       "genre": "correctif",
