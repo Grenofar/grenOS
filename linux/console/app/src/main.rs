@@ -99,6 +99,9 @@ fn main() {
                 .title("grenOS Console")
                 .fullscreen(true)
                 .decorations(false)
+                // Transparente : en jeu, le volet du bouton Xbox laisse voir le
+                // jeu à travers (picom compose). La page est opaque ailleurs.
+                .transparent(true)
                 .build()?;
             let _ = fenetre.set_focus();
             ecouter_prise(app.handle().clone());
@@ -127,6 +130,8 @@ fn main() {
             console::installer,
             amis::console_amis,
             amis::console_cle_steam,
+            amis::console_discord,
+            amis::console_discord_serveur,
         ])
         .run(tauri::generate_context!())
         .expect("grenOS Console n'a pas pu démarrer");

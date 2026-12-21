@@ -61,10 +61,13 @@ fn lire_manette(app: tauri::AppHandle, chemin: String, ouvertes: Arc<Mutex<HashS
             let focus = app.get_webview_window("console").and_then(|w| w.is_focused().ok()).unwrap_or(false);
             if genre == EV_KEY && valeur == 1 {
                 if code == BTN_MODE && !focus {
-                    // La Console était cachée (jeu, bureau) : elle revient.
+                    // La Console était cachée (jeu, bureau) : elle revient. La
+                    // page décide de la forme : le petit volet par-dessus le
+                    // jeu s'il y en a un, l'accueil sinon. (Ce n'est PAS un
+                    // « guide » de plus : la page le recacherait aussitôt.)
+                    let _ = app.emit("console-revenue", ());
                     let app2 = app.clone();
                     let _ = app.run_on_main_thread(move || crate::montrer(&app2));
-                    let _ = app.emit("console-guide", ());
                 } else if focus {
                     if let Some(g) = geste_bouton(code) { let _ = app.emit("console-geste", g); }
                 }

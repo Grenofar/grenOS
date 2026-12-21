@@ -127,3 +127,51 @@ pub fn console_cle_steam(cle: String) -> Result<(), String> {
     f.write_all(cle.as_bytes()).map_err(|e| e.to_string())?;
     Ok(())
 }
+
+// ------------------------------------------------------------- Discord
+//
+// Le « widget » d'un serveur Discord : qui est en ligne, à quoi on joue, qui
+// est dans quel salon vocal. Public, sans compte ni jeton : le serveur doit
+// seulement avoir activé son widget (Paramètres du serveur → Widget). Son
+// identifiant est gardé dans ~/.config/grenos-console/discord-serveur.
+
+fn chemin_discord() -> PathBuf {
+    maison().join(".config/grenos-console/discord-serveur")
+}
+
+#[derive(Serialize)]
+pub struct MembreDiscord { pseudo: String, statut: String, jeu: Option<String>, salon: Option<String> }
+
+#[derive(Serialize)]
+pub struct Discord { serveur: Option<String>, nom: Option<String>, en_ligne: u64, membres: Vec<MembreDiscord>, message: Option<String> }
+
+#[tauri::command]
+pub async fn console_discord() -> Discord {
+    let Some(id) = fs::read_to_string(chemin_discord()).ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) else {
+        return Discord { serveur: None, nom: None, en_ligne: 0, membres: vec![], message: Some("Choisis ton serveur Discord dans Réglages → Amis et comptes.".into()) };
+    };
+    let Some(v) = api(&format!("https://discord.com/api/guilds/{id}/widget.json")) else {
+        return Discord { serveur: Some(id), nom: None, en_ligne: 0, membres: vec![], message: Some("Discord ne répond pas, ou le widget de ce serveur est désactivé.".into()) };
+    };
+    let salons: std::collections::HashMap<String, String> = v["channels"].as_array().into_iter().flatten()
+        .filter_map(|c| Some((c["id"].as_str()?.to_string(), c["name"].as_str()?.to_string()))).collect();
+    let membres = v["members"].as_array().into_iter().flatten().map(|m| MembreDiscord {
+        pseudo: m["username"].as_str().unwrap_or("?").into(),
+        statut: m["status"].as_str().unwrap_or("online").into(),
+        jeu: m["game"]["name"].as_str().map(String::from),
+        salon: m["channel_id"].as_str().and_then(|c| salons.get(c).cloned()),
+    }).collect();
+    Discord { serveur: Some(id), nom: v["name"].as_str().map(String::from), en_ligne: v["presence_count"].as_u64().unwrap_or(0), membres, message: None }
+}
+
+/// Garder l'identifiant du serveur Discord (17 à 20 chiffres).
+#[tauri::command]
+pub fn console_discord_serveur(id: String) -> Result<(), String> {
+    let id = id.trim();
+    if !(17..=20).contains(&id.len()) || !id.chars().all(|c| c.is_ascii_digit()) {
+        return Err("Un identifiant de serveur Discord fait 17 à 20 chiffres (clic droit sur le serveur → Copier l'identifiant).".into());
+    }
+    let chemin = chemin_discord();
+    fs::create_dir_all(chemin.parent().unwrap()).map_err(|e| e.to_string())?;
+    fs::write(&chemin, id).map_err(|e| e.to_string())
+}

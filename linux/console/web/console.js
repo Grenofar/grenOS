@@ -37,6 +37,9 @@
   let amis = null; // { comptes, amis }
   let ouvert = null; // le jeu ouvert en arrière-plan : { origine, id, nom, appid }
   let demarrage = "grenos";
+  let discord = null; // le widget du serveur Discord choisi
+  let droite = "amis"; // ce que montre la droite du volet en jeu : amis | discord
+  let dernierRetour = 0; // quand Rust a fait revenir la Console (bouton Xbox)
   const enCours = new Map(); // identifiant (flatpak ou apt) → { part, texte }
   const infos = new WeakMap(); // tuile → ce que le fond en montre
   const couches = []; // fenêtres ouvertes par-dessus la page
@@ -245,7 +248,7 @@
     try {
       const r = await pont.appeler("lance_jouer", { origine, id });
       retenir(origine, id);
-      ouvert = { origine, id, nom, appid: appid || (origine === "steam" ? id : null) };
+      ouvert = { origine, id, nom, appid: appid || (origine === "steam" ? id : null), depuis: Date.now() };
       pont.appeler("console_suivre", { origine, id }).catch(() => {});
       majBarre();
       lancement(nom, r && r.geste, ouvert.appid);
@@ -282,6 +285,83 @@
     c.sansAide = true;
     c.enJeu = true;
     majAide();
+  }
+
+  // ------------------------------------------------- le volet en jeu
+  // Le bouton Xbox pendant un jeu : pas le menu entier, un volet à gauche
+  // (le jeu en cours, reprendre, le menu principal…) et, à droite, les amis
+  // ou le serveur Discord. Le milieu reste vide : on voit le jeu à travers
+  // (la fenêtre est transparente, picom compose). B ou Xbox : on rejoue.
+  function superposer() {
+    if (couches.some((c) => c.superpose)) return;
+    document.body.classList.add("superpose");
+    const minutes = ouvert && ouvert.depuis ? Math.max(1, Math.round((Date.now() - ouvert.depuis) / 60000)) : null;
+    const entreeVolet = (cle, ic, texte, faire, aide) => el("button.volet-entree", { type: "button", "data-f": "", "data-cle": cle, "data-aide": aide || texte, onclick: faire }, icone(ic), el("span", texte));
+    const droiteNoeud = el("aside.volet-droit.defile");
+    let n = null;
+    n = el("div.couche.volet-jeu", { role: "dialog", "aria-label": "En jeu" },
+      el("aside.volet-gauche",
+        el("div.volet-tete", el("div.marque", icone("manette"), el("b", "grenOS")), el("span.heure-volet", D.heure.textContent)),
+        ouvert ? el("div.volet-jeu-carte", { style: ouvert.appid ? `--art:url("${art.bandeau(ouvert.appid)}")` : "" },
+          el("small", "En cours"), el("b", ouvert.nom), minutes ? el("span", `depuis ${duree(minutes)}`) : null) : null,
+        el("nav.volet-menu", { "data-groupe": "volet-menu" },
+          entreeVolet("v-reprendre", "jouer", ouvert ? `Reprendre ${ouvert.nom}` : "Reprendre", () => fermerVolet(true), "Reprendre"),
+          entreeVolet("v-menu", "maison", "Menu principal", () => fermerVolet(false)),
+          entreeVolet("v-amis", "amis", "Tous mes amis", () => { fermerVolet(false); panneauAmis(); }),
+          ouvert ? entreeVolet("v-fermer", "croix", `Fermer ${ouvert.nom}`, async () => { fermerVolet(false); await fermerJeu(); }) : null,
+          entreeVolet("v-veille", "lune", "Mettre en veille", () => { fermerVolet(false); veille(); })),
+        el("div.volet-aide", el("span", picto("b"), "Rejouer"), el("span", picto("lb"), picto("rb"), "Amis · Discord"))),
+      droiteNoeud);
+    const remplirDroite = () => {
+      const onglets = el("div.volet-onglets",
+        el(`span${droite === "amis" ? ".actif" : ""}`, "Amis"), el(`span${droite === "discord" ? ".actif" : ""}`, "Discord"));
+      if (droite === "amis") {
+        const enLigne = (amis ? amis.amis : []).filter((a) => a.etat !== "hors-ligne").sort((a, b) => ORDRE_AMI[a.etat] - ORDRE_AMI[b.etat]);
+        droiteNoeud.replaceChildren(onglets,
+          ...(enLigne.length ? enLigne.map((a) => el("button.ligne-ami.compacte", { type: "button", "data-f": "", "data-cle": `va-${a.id}`, "data-aide": "Voir", onclick: () => { fermerVolet(false); ficheAmi(a); } },
+            avatar(a), el("div", el("b", a.pseudo), el("small", statutAmi(a)))))
+            : [el("p.indice", amis && amis.comptes.some((c) => c.connecte) ? "Personne en ligne pour l'instant." : "Connecte Steam ou Epic : tes amis apparaîtront ici.")]));
+      } else {
+        const d = discord;
+        if (!d || !d.nom) {
+          droiteNoeud.replaceChildren(onglets, el("p.indice", (d && d.message) || "Chargement de Discord…"));
+          return;
+        }
+        const vocal = {};
+        d.membres.filter((m) => m.salon).forEach((m) => { (vocal[m.salon] = vocal[m.salon] || []).push(m); });
+        droiteNoeud.replaceChildren(onglets,
+          el("div.discord-tete", el("span.discord-logo", "D"), el("div", el("b", d.nom), el("small", `${d.en_ligne} en ligne`))),
+          ...Object.entries(vocal).map(([salon, ms]) => el("div.discord-salon", el("small", `🔊 ${salon}`), ...ms.map((m) => el("span.discord-membre", { "data-statut": m.statut }, el("i"), m.pseudo)))),
+          el("div.discord-liste", ...d.membres.map((m) => el("div.discord-membre-ligne", { "data-statut": m.statut }, el("i"), el("b", m.pseudo), m.jeu ? el("small", `Joue à ${m.jeu}`) : null))));
+      }
+    };
+    remplirDroite();
+    const c = ouvrirCouche(n, { focus: false });
+    c.superpose = true;
+    c.sansAide = true;
+    c.basculer = () => { droite = droite === "amis" ? "discord" : "amis"; remplirDroite(); if (droite === "discord") chargerDiscord().then(remplirDroite); };
+    focus2.poser(n.querySelector('[data-cle="v-reprendre"]'), { defiler: false });
+    majAide();
+    if (droite === "discord" || !discord) chargerDiscord().then(() => { if (document.body.contains(n)) remplirDroite(); });
+  }
+
+  async function chargerDiscord() {
+    discord = await pont.appeler("console_discord", {}).catch(() => discord);
+  }
+
+  /** Fermer le volet : rejouer (la Console se recache), ou rester au menu. */
+  function fermerVolet(rejouer) {
+    const c = couches.find((x) => x.superpose);
+    if (c) fermerCouche(c.noeud);
+    document.body.classList.remove("superpose");
+    if (rejouer) {
+      if (!pont.SIMULE) pont.appeler("console_cacher", {}).catch(() => {});
+      return;
+    }
+    // Le menu principal : dans la maquette, on quitte aussi l'écran du jeu.
+    while (couches.length) fermerCouche(couches[couches.length - 1].noeud);
+    onglet = "accueil";
+    dessiner(ouvert ? "heros-reprendre" : null);
   }
 
   function reprendre() {
@@ -844,6 +924,7 @@
           droite: el(`span.badge${c.connecte ? ".ok" : ""}`, c.connecte ? "Connecté" : "À connecter"), aide: "Ouvrir",
           faire: () => ouvrirPlateforme(c.plateforme === "steam" ? "steam" : "epic", `${c.plateforme === "steam" ? "Steam" : "Le lanceur Epic"} s'ouvre.`) })),
         ligneReglage({ cle: "cle-steam", titre: "Ma clé Steam (Web API)", texte: "Pour voir tes amis Steam et leurs jeux. Elle se crée sur steamcommunity.com/dev/apikey, et reste sur ce PC.", droite: icone("cadenas"), aide: "Écrire", faire: saisirCleSteam }),
+        ligneReglage({ cle: "discord", titre: "Mon serveur Discord", texte: discord && discord.nom ? `${discord.nom} : ${discord.en_ligne} en ligne. Affiché dans le volet du bouton Xbox.` : "Son identifiant (clic droit sur le serveur → Copier l'identifiant). Le serveur doit avoir activé son widget.", droite: icone("amis"), aide: "Écrire", faire: saisirDiscord }),
         ligneReglage({ cle: "voir-amis", titre: "Voir mes amis", texte: "Aussi avec le bouton Vue (⧉) de la manette, partout.", droite: icone("amis"), aide: "Voir", faire: () => panneauAmis() }),
       ];
     }
@@ -859,6 +940,21 @@
       ligneReglage({ cle: "tuto", titre: "Revoir le guide de départ", texte: "Les boutons de la manette, en une minute.", droite: icone("info"), aide: "Ouvrir", faire: () => tutoriel(true) }),
       ligneReglage({ cle: "gestes", titre: "Tous les boutons", texte: "A choisir · B retour · X détails · Y rechercher · LB/RB onglets · ⧉ amis · ☰ menu · Xbox revenir à la Console", droite: icone("manette"), aide: "Voir", faire: () => tutoriel(true, 1) }),
     ];
+  }
+
+  function saisirDiscord() {
+    clavier.ouvrir({
+      titre: "Serveur Discord", indice: "17 à 20 chiffres", max: 20,
+      surValider: async (v) => {
+        try {
+          await pont.appeler("console_discord_serveur", { id: v });
+          await chargerDiscord();
+          toast(discord && discord.nom ? `Discord : ${discord.nom}.` : ((discord && discord.message) || "Serveur gardé."));
+        } catch (e) { toast(String(e.message || e)); }
+        dessinerReglages("discord");
+      },
+      surFermer: () => dessinerReglages("discord"),
+    });
   }
 
   function saisirCleSteam() {
@@ -1252,7 +1348,8 @@
         return true;
       case "b":
         if (haut) {
-          if (haut.tuto) haut.retourArriere();
+          if (haut.superpose) fermerVolet(true);
+          else if (haut.tuto) haut.retourArriere();
           else if (haut.annuler) haut.annuler();
           else if (haut.noeud.classList.contains("lancement") || haut.noeud.classList.contains("chargement-bureau")) { /* on attend */ }
           else if (haut.enJeu || haut.bureau) { /* B appartient au jeu ou au bureau : seul le bouton Xbox revient */ }
@@ -1267,6 +1364,7 @@
         if (!haut) recherche();
         return true;
       case "lb": case "rb": {
+        if (haut && haut.superpose) { haut.basculer(); return true; }
         if (haut) return true;
         const i = ONGLETS.findIndex(([c]) => c === onglet);
         const j = (i + (nom === "rb" ? 1 : -1) + ONGLETS.length) % ONGLETS.length;
@@ -1283,9 +1381,14 @@
         else if (!haut || !(haut.enJeu || haut.bureau || haut.sansAide)) menuRapide();
         return true;
       case "guide":
-        // Le bouton Xbox : depuis un jeu ou le bureau, revenir à la Console.
-        // Depuis la Console : revenir au jeu ouvert s'il y en a un, sinon à l'accueil.
-        if (haut && (haut.enJeu || haut.bureau)) {
+        // Le bouton Xbox. Juste après que Rust a fait revenir la Console, la
+        // manette voit encore le même appui : on l'ignore.
+        if (Date.now() - dernierRetour < 1200) return true;
+        if (haut && haut.superpose) { fermerVolet(true); return true; }
+        // En jeu (maquette) : le volet par-dessus le jeu.
+        if (haut && haut.enJeu) { superposer(); return true; }
+        // Depuis le bureau : revenir à la Console.
+        if (haut && haut.bureau) {
           const etaitJeu = haut.enJeu;
           fermerCouche(haut.noeud);
           if (etaitJeu && ouvert) toast(`${ouvert.nom} reste ouvert. Bouton Xbox ou « Reprendre » pour y retourner.`);
@@ -1333,7 +1436,13 @@
   });
   pont.ecouter("bibliotheque-changee", () => rafraichir());
   // Dans grenOS : le bouton Xbox, lu par Rust même quand un jeu a l'écran.
-  pont.ecouter("console-guide", () => geste("guide"));
+  // Rust a fait revenir la Console (bouton Xbox pendant un jeu ou sur le
+  // bureau) : le volet si un jeu est ouvert, l'accueil sinon.
+  pont.ecouter("console-revenue", () => {
+    dernierRetour = Date.now();
+    if (ouvert) superposer();
+    else { document.body.classList.remove("superpose"); allerA("accueil"); }
+  });
   // Les autres boutons, quand WebKit ne voit pas la manette lui-même.
   pont.ecouter("console-geste", (nom) => { if (!entree.manettes.length) entree.injecter(nom); });
   // Un jeu fermé de lui-même (on a quitté depuis son menu).
@@ -1355,6 +1464,7 @@
     }
     if (dem) demarrage = dem.choix;
     amis = lesAmis;
+    chargerDiscord();
     if (jeu && jeu.jeu) {
       const b = vue.bibliotheque.find((x) => x.origine === jeu.jeu.origine && x.id === jeu.jeu.id);
       ouvert = { ...jeu.jeu, nom: (b && b.nom) || jeu.jeu.nom || "Un jeu", appid: b ? appidDe(b) : null };

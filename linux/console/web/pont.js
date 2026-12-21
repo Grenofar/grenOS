@@ -254,6 +254,18 @@
       case "console_cle_steam":
         if (!/^[0-9a-fA-F]{32}$/.test(String(a.cle || "").trim())) throw new Error("Une clé Steam fait 32 caractères (chiffres et lettres A à F).");
         return null;
+      case "console_discord":
+        // En vrai : le widget public du serveur choisi (widget.json de Discord).
+        return { serveur: "1", nom: "Les copains (démo)", en_ligne: 5, message: null, membres: [
+          { pseudo: "NovaFox", statut: "online", jeu: "Rocket League", salon: "Vocal 1" },
+          { pseudo: "lea", statut: "online", jeu: null, salon: "Vocal 1" },
+          { pseudo: "Kiwi_Turbo", statut: "dnd", jeu: "Fortnite", salon: null },
+          { pseudo: "Orbite", statut: "idle", jeu: null, salon: null },
+          { pseudo: "Max_42", statut: "online", jeu: null, salon: null },
+        ] };
+      case "console_discord_serveur":
+        if (!/^\d{17,20}$/.test(String(a.id || "").trim())) throw new Error("Un identifiant de serveur Discord fait 17 à 20 chiffres (clic droit sur le serveur → Copier l'identifiant).");
+        return null;
       case "console_veille":
         return { geste: "systemctl suspend" };
       case "console_desinstaller":
