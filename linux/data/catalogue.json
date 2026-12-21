@@ -25,6 +25,17 @@
       "site": "https://lutris.net"
     },
     {
+      "slug": "epic-games",
+      "nom": "Lanceur Epic Games",
+      "rayon": "Jeux",
+      "editeur": "Epic Games",
+      "description": "Le lanceur officiel d'Epic, pour Linux (en préversion) : ta bibliothèque Epic et les jeux gratuits chaque semaine. Il s'installe depuis le site d'Epic, qui donne toujours la dernière version. Il faut un compte Epic.",
+      "logo": "",
+      "source": "apt",
+      "identifiant": "epic-games-launcher",
+      "site": "https://launcher.epicgames.com"
+    },
+    {
       "slug": "heroic",
       "nom": "Heroic Games Launcher",
       "rayon": "Jeux",

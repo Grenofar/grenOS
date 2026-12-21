@@ -38,8 +38,11 @@ pub fn jeux() -> Value {
         {"cle": "rocket-league", "nom": "Rocket League", "etat": "marche",
          "note": "Fonctionne sur Linux depuis avril 2026 : Psyonix a activé la version Linux d'Easy Anti-Cheat, parties classées comprises. Mais le jeu n'est plus vendu sur Steam depuis 2020 — il y est resté seulement pour ceux qui l'avaient déjà. Aujourd'hui il est gratuit sur Epic, et c'est par là qu'on l'obtient.",
          "action": "steam", "adresse": "steam://store/252950", "epic": EPIC_ROCKET},
+        // La carte « epic-eac » (grenos-anti-triche, « Préparer Fortnite ») est prête dans
+        // jeux.js ; elle reviendra quand l'anti-triche d'Epic acceptera grenOS
+        // (21 décembre : toutes ses conditions remplies, refus silencieux, signalé).
         {"cle": "fortnite", "nom": "Fortnite", "etat": "en nuage",
-         "note": "Ne tourne pas sur Linux, et ce n'est pas un défaut du système : Easy Anti-Cheat sait fonctionner sous Linux, mais Epic refuse de l'activer pour Fortnite. Le chemin qui marche est le jeu en nuage — gratuit, dans le navigateur, avec un compte Microsoft.",
+         "note": "Epic a ouvert une bêta de Fortnite pour Linux en décembre 2026, mais son anti-triche refuse encore grenOS, même sur une machine qui remplit toutes ses conditions (signalé à Epic). En attendant, il se joue en nuage, gratuit, avec Xbox Cloud Gaming et un compte Microsoft — de préférence dans Chromium.",
          "action": "nuage", "adresse": FORTNITE},
         {"cle": "roblox", "nom": "Roblox", "etat": "marche",
          "note": "Roblox n'a jamais fait de version Linux. Ce qui marche est Sober, du collectif VinegarHQ : ce n'est pas un émulateur ni une machine virtuelle, c'est Roblox porté sur Linux, et il se met à jour tout seul comme le reste. Deux choses à savoir avant de cliquer : il n'est pas édité par Roblox, et il veut une carte capable de Vulkan.",
@@ -123,6 +126,11 @@ pub fn poser_fortnite() -> String {
 /// Un Flatpak installé est un dossier : on lit, on ne lance pas.
 pub fn flatpak_pose(identifiant: &str) -> bool {
     [PathBuf::from("/var/lib/flatpak/app"), maison().join(".local/share/flatpak/app")].iter().any(|r| r.join(identifiant).is_dir())
+}
+
+/// Le lanceur Epic officiel (paquet .deb d'Epic, installé depuis GrenPlace).
+pub fn epic_pose() -> bool {
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("EpicGamesLauncher").is_file()))
 }
 
 pub fn heroic_pose() -> bool {
@@ -269,9 +277,43 @@ pub fn fortnite_pose() -> bool {
     nuage_desktop().exists()
 }
 
+/// Ce que l'anti-triche de Fortnite demande, et où en est la machine
+/// (`grenos-anti-triche etat` : des lignes clé=oui|non).
+pub fn anti_triche() -> Value {
+    let sortie = sortie_bornee("/usr/lib/grenos/grenos-anti-triche", &["etat"], Duration::from_secs(5))
+        .map(|(_, s)| s).unwrap_or_default();
+    lire_anti_triche(&sortie)
+}
+
+fn lire_anti_triche(sortie: &str) -> Value {
+    let mut etat = serde_json::Map::new();
+    for ligne in sortie.lines() {
+        if let Some((cle, valeur)) = ligne.split_once('=') {
+            let valeur = valeur.trim();
+            etat.insert(cle.trim().to_string(), match valeur {
+                "oui" => Value::Bool(true),
+                "non" => Value::Bool(false),
+                _ => Value::String(valeur.to_string()),
+            });
+        }
+    }
+    Value::Object(etat)
+}
+
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn anti_triche_se_lit() {
+        let v = lire_anti_triche("secure_boot=oui\niommu_bios=non\nservice=non\ncode=482913\nbruit\n");
+        assert_eq!(v["code"], "482913");
+        assert_eq!(v["secure_boot"], true);
+        assert_eq!(v["iommu_bios"], false);
+        assert_eq!(v["service"], false);
+        assert!(v.get("bruit").is_none());
+        assert_eq!(lire_anti_triche(""), json!({}));
+    }
 
     const CONFIG: &str = "\"InstallConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"AutoUpdateWindowEnabled\"\t\t\"0\"\n\t\t\t}\n\t\t}\n\t}\n}\n";
 

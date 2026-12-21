@@ -4,7 +4,7 @@
 // dix secondes tant qu'elle est vue.
 "use strict";
 (function () {
-  const { api, el, svg, habiller, aurore } = window.grenos;
+  const { api, el, svg, habiller, aurore, installer } = window.grenos;
   const D = {};
   let vue = null;
   let onglet = "bibliotheque";
@@ -94,6 +94,15 @@
     catch (e) { enCours.delete(identifiant); toast(String(e)); dessiner(); }
   }
 
+  // Un paquet Debian (le lanceur Epic) : la fenêtre d'installation de grenOS,
+  // celle de GrenPlace, avec sa barre et son mot de passe s'il le faut.
+  function boutonApt(nom, identifiant, libelle) {
+    return el("button.bouton.principal.petit", { onclick: async () => {
+      try { await installer({ nom, source: "apt", identifiant }); } catch (e) { toast(String(e)); }
+      rafraichir();
+    } }, svg("paquet"), libelle);
+  }
+
   function boutonFlatpak(identifiant, libelle) {
     const p = enCours.get(identifiant);
     if (p) return el("div.installation", el("div.progression", el("i", { style: `width:${Math.max(3, p.part)}%` })), el("small.note", p.texte));
@@ -106,9 +115,12 @@
     if (j.installe) {
       if (j.source === "steam") return el("button.bouton.principal.petit", { onclick: () => jouer("steam", String(j.steam)) }, svg("fleche"), "Jouer");
       if (j.source === "flatpak") return el("button.bouton.principal.petit", { onclick: () => jouer("flatpak", j.identifiant) }, svg("fleche"), "Jouer");
+      if (j.source === "epic") return el("button.bouton.principal.petit", { onclick: () => jouer("epic", j.identifiant) }, svg("fleche"), "Jouer");
       if (j.source === "heroic") {
         const parSteam = vue.bibliotheque.some((b) => b.origine === "steam" && b.id === String(j.steam));
-        return el("button.bouton.principal.petit", { onclick: () => parSteam ? jouer("steam", String(j.steam)) : jouer("heroic-legendary", j.identifiant) }, svg("fleche"), "Jouer");
+        // Installé par le lanceur d'Epic plutôt que par Heroic : c'est lui qui lance.
+        const parEpic = vue.bibliotheque.find((b) => b.origine === "epic" && b.id.endsWith(`:${j.identifiant}`));
+        return el("button.bouton.principal.petit", { onclick: () => parSteam ? jouer("steam", String(j.steam)) : parEpic ? jouer("epic", parEpic.id) : jouer("heroic-legendary", j.identifiant) }, svg("fleche"), "Jouer");
       }
     }
     if (j.source === "flatpak") return boutonFlatpak(j.identifiant, "Installer");
@@ -118,6 +130,13 @@
         try { await api.appeler("lance_steam_installer", { appid: j.steam }); toast("Steam s'ouvre sur l'installation. Le jeu apparaîtra ici dès qu'il sera prêt."); }
         catch (e) { toast(String(e)); }
       } }, svg("paquet"), "Installer avec Steam");
+    }
+    if (j.source === "epic") {
+      if (!vue.epic) return boutonApt("Lanceur Epic Games", "epic-games-launcher", "Installer le lanceur Epic d'abord");
+      return el("button.bouton.principal.petit", { onclick: async () => {
+        try { await api.appeler("lance_ouvrir", { plateforme: "epic" }); toast(`Dans le lanceur Epic : connecte-toi, puis installe ${j.nom} (Parcourir permet de choisir un autre disque). Il apparaîtra ici.`); }
+        catch (e) { toast(String(e)); }
+      } }, svg("paquet"), "Obtenir dans Epic");
     }
     if (j.source === "heroic") {
       if (!vue.heroic) return boutonFlatpak("com.heroicgameslauncher.hgl", "Installer Heroic d'abord");
@@ -148,7 +167,7 @@
   function carteBibliotheque(b) {
     const cat = vue.jeux.find((j) => (j.steam && String(j.steam) === b.id) || j.identifiant === b.id);
     const couleurs = cat ? cat.couleurs : couleursDe(b.nom);
-    const ORIGINES = { steam: "Steam", "heroic-legendary": "Epic · Heroic", "heroic-gog": "GOG · Heroic", flatpak: "Flathub" };
+    const ORIGINES = { steam: "Steam", "heroic-legendary": "Epic · Heroic", "heroic-gog": "GOG · Heroic", epic: "Epic", flatpak: "Flathub" };
     const art = cat ? artDuCatalogue(cat, "portrait") : {};
     if (b.origine === "steam") art.couverture = images.get(b.id) || b.image || couverture(b.id);
     if (b.origine === "flatpak") art.logo = art.logo || icone(b.id);
@@ -228,8 +247,8 @@
           p.installe ? el("div.badges", el("span.badge.ok", svg("coche"), "Installé")) : null,
           el("b", p.nom), el("p.note.resume-note", p.note),
           p.installe
-            ? el("button.bouton.principal.petit", { onclick: () => (p.cle === "steam" || p.cle === "heroic") ? api.appeler("lance_ouvrir", { plateforme: p.cle }).catch((e) => toast(String(e))) : jouer("flatpak", p.identifiant) }, svg("fleche"), "Ouvrir")
-            : boutonFlatpak(p.identifiant, "Installer")))))];
+            ? el("button.bouton.principal.petit", { onclick: () => ["steam", "heroic", "epic"].includes(p.cle) ? api.appeler("lance_ouvrir", { plateforme: p.cle }).catch((e) => toast(String(e))) : jouer("flatpak", p.identifiant) }, svg("fleche"), "Ouvrir")
+            : p.source === "apt" ? boutonApt(p.nom, p.identifiant, "Installer") : boutonFlatpak(p.identifiant, "Installer")))))];
   }
 
   function dessiner() {

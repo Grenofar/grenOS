@@ -36,7 +36,7 @@ struct Avance {
 
 /// Ce paquet vient-il du dépôt de son éditeur (usr/share/grenos/depots) ?
 pub fn depot_editeur(identifiant: &str) -> bool {
-    identifiant_sain(identifiant) && std::path::Path::new(&format!("/usr/share/grenos/depots/{identifiant}.list")).is_file()
+    identifiant_sain(identifiant) && ["list", "deb"].iter().any(|e| std::path::Path::new(&format!("/usr/share/grenos/depots/{identifiant}.{e}")).is_file())
 }
 
 /// Les paquets à installer avec celui-ci (usr/share/grenos/depots/<id>.avec),

@@ -82,12 +82,68 @@
         ? rangee(bouton("Jouer", "principal", () => ouvrir("roblox")), el("span.note", "Sober est installé."))
         : rangee(bouton("Installer et jouer", "principal", () => poser(j.nom, "flatpak", j.identifiant)),
           bouton("Ouvrir le site", "discret", () => ouvrir("roblox-site"))));
+    } else if (j.action === "epic-eac") {
+      carteFortnite(c, rangee);
     } else {
       c.append(v.fortnite_pose
         ? rangee(bouton("Ouvrir Fortnite", "principal", () => ouvrir("fortnite")))
         : rangee(bouton("Installer Fortnite en nuage", "principal", poserFortnite)));
     }
     return c;
+  }
+
+  // Fortnite par Heroic : ce que l'anti-triche exige, coché ligne à ligne,
+  // puis le seul geste qui manque. Le BIOS ne se règle pas d'ici : on le dit.
+  function carteFortnite(c, rangee) {
+    const a = v.anti_triche || {};
+    const coche = (ok, texte) => el("li", `${ok ? "✓" : "✗"} ${texte}`);
+    c.append(el("ul.jx-pas",
+      coche(a.secure_boot, "Secure Boot allumé (BIOS)"),
+      coche(a.tpm, "TPM 2.0 présent (BIOS)"),
+      coche(a.iommu_bios, "IOMMU allumé (BIOS : « VT-d » chez Intel, « AMD-Vi » ou « IOMMU » chez AMD)"),
+      coche(a.service, "Service d'Easy Anti-Cheat"),
+      coche(a.demarrage && !a.redemarrer, "Réglages de démarrage pris en compte"),
+      coche(!a.cle_grenos, "Pas de clé faite maison dans le Secure Boot")));
+    const bios = !a.secure_boot || !a.tpm || !a.iommu_bios;
+    // La clé « grenOS - signature des modules » (l'ancien pilote compilé ici) :
+    // Epic la refuse. On ne la retire que si aucun pilote chargé n'en dépend.
+    const cleARetirer = a.cle_grenos && !a.cle_utile && !a.cle_retrait;
+    if (a.cle_retrait) {
+      c.append(el("p.note", `Redémarre : un écran bleu apparaît. Choisis « Delete MOK », puis « Continue », « Yes », tape le code ${a.code || "affiché lors de la préparation"} et choisis « Reboot ».`));
+    } else if (a.cle_grenos && a.cle_utile) {
+      c.append(el("p.note", "Un pilote de ce PC dépend encore de la clé de grenOS : la retirer l'empêcherait de démarrer. Installe d'abord le pilote NVIDIA signé (carte graphique, ci-dessus)."));
+    }
+    if (!a.service || !a.demarrage || cleARetirer) {
+      c.append(rangee(bouton("Préparer Fortnite", "principal", preparerFortnite),
+        el("span.note", "Ton mot de passe sera demandé : ça touche au démarrage.")));
+    } else if (a.redemarrer || !a.iommu) {
+      c.append(el("p.note", bios
+        ? "Il reste le BIOS : au redémarrage, entre dans le BIOS (Suppr ou F2) et allume ce qui est coché ✗ ci-dessus, puis démarre grenOS."
+        : "Tout est posé : redémarre une fois, et Fortnite passera l'anti-triche."));
+    } else {
+      c.append(v.epic_pose
+        ? rangee(bouton("Jouer", "principal", () => ouvrir("fortnite-jouer")),
+          bouton("Ouvrir le lanceur Epic", "discret", () => ouvrir("epic-lanceur")),
+          el("span.note", "La première fois : connecte-toi dans le lanceur Epic et installe Fortnite (« Parcourir » pour choisir un autre disque)."))
+        : rangee(bouton("Installer le lanceur Epic", "principal", () => poser("Lanceur Epic Games", "apt", "epic-games-launcher")),
+          el("span.note", "Le lanceur officiel d'Epic : Fortnite ne passe l'anti-triche que par lui.")));
+    }
+    if (bios && a.service && a.demarrage) c.append(el("p.note", "Sans ce qui manque dans le BIOS, l'anti-triche refusera de démarrer : aucun réglage de grenOS ne peut le remplacer."));
+    c.append(el("p.note", "En attendant, ou si ta machine n'a pas tout cela"),
+      v.fortnite_pose
+        ? rangee(bouton("Jouer en nuage", "discret", () => ouvrir("fortnite")))
+        : rangee(bouton("Installer Fortnite en nuage", "discret", poserFortnite)));
+  }
+
+  async function preparerFortnite() {
+    dire("Préparation de l'anti-triche : téléchargement du service chez Epic, puis réglage du démarrage…");
+    try {
+      await api.appeler("jeux_preparer_fortnite");
+      dire("C'est posé. Redémarre une fois pour que les réglages de démarrage s'appliquent.");
+    } catch (e) {
+      dire(String(e) === "annule" ? "Rien n'a été changé : la demande de mot de passe a été fermée." : `La préparation a échoué : ${e}`);
+    }
+    charger();
   }
 
   // Chaque refus dit quoi faire ensuite : « ça n'a pas marché » n'est pas une réponse.
