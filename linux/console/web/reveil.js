@@ -88,7 +88,7 @@
     get actif() { return localStorage.getItem(CLE) !== "0"; },
     /** Dans la maquette : retenu dans le navigateur, rien n'est écrit. */
     async changer(actif, usb) {
-      const r = await window.pont.appeler("console_reveil_manette", { actif, vendeur: usb && usb.vendeur, produit: usb && usb.produit });
+      const r = await window.pont.appeler("console_reveil_manette", { actif });
       localStorage.setItem(CLE, actif ? "1" : "0");
       return r;
     },

@@ -76,7 +76,7 @@
     ArrowUp: "haut", ArrowDown: "bas", ArrowLeft: "gauche", ArrowRight: "droite",
     Enter: "a", Escape: "b", Backspace: "b", Tab: "x", " ": "y",
     PageUp: "lb", PageDown: "rb", q: "lb", e: "rb", Q: "lb", E: "rb",
-    Home: "guide", F1: "menu",
+    Home: "guide", F1: "menu", v: "vue", V: "vue", F2: "vue",
   };
   window.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -102,6 +102,8 @@
     ecouter(rappel) { abonnes.push(rappel); return () => abonnes.splice(abonnes.indexOf(rappel), 1); },
     surSource(r) { sourceChangee.push(r); },
     surConnexion(r) { connexions.push(r); },
+    /** Un geste venu d'ailleurs (Rust lit la manette quand WebKit ne la voit pas). */
+    injecter(nom) { changerSource("manette"); geste(nom); },
     get source() { return source; },
     get manettes() { return manettes; },
     /** Faire vibrer, si la manette le sait (Chromium : dual-rumble). */
@@ -147,7 +149,12 @@
     n.focus({ preventScroll: true });
     const g = n.closest("[data-groupe]");
     if (g) g._dernier = n;
-    if (defiler) n.scrollIntoView({ block: "nearest", inline: "nearest", behavior: document.documentElement.dataset.source === "souris" ? "auto" : "smooth" });
+    if (defiler) {
+      // La page peut défiler elle-même (rangées en carrousel, marges sous la
+      // barre du haut) : sinon, le navigateur s'en charge.
+      if (window.focus2 && window.focus2.defileur) window.focus2.defileur(n);
+      else n.scrollIntoView({ block: "nearest", inline: "nearest", behavior: document.documentElement.dataset.source === "souris" ? "auto" : "smooth" });
+    }
     changements.forEach((r) => r(n));
   }
 
@@ -195,6 +202,7 @@
   });
 
   window.focus2 = {
+    defileur: null,
     get actuel() { return actuel; },
     poser,
     deplacer,

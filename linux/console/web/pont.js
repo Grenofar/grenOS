@@ -74,6 +74,19 @@
     { id: "105600", nom: "Terraria", origine: "steam-compte", taille_go: 0 },
   ];
 
+  // Des amis de démonstration (pseudos inventés). En vrai : voir
+  // console_amis plus bas.
+  const DEMO_AMIS = [
+    { id: "s1", pseudo: "NovaFox", plateforme: "steam", etat: "jeu", jeu: "Rocket League", appid: 252950, depuis: 25 },
+    { id: "e1", pseudo: "Kiwi_Turbo", plateforme: "epic", etat: "jeu", jeu: "Fortnite", depuis: 50 },
+    { id: "s2", pseudo: "PixelMoon", plateforme: "steam", etat: "jeu", jeu: "Counter-Strike 2", appid: 730, depuis: 8 },
+    { id: "s3", pseudo: "lea", plateforme: "steam", etat: "en-ligne" },
+    { id: "e2", pseudo: "Max_42", plateforme: "epic", etat: "en-ligne" },
+    { id: "s4", pseudo: "Orbite", plateforme: "steam", etat: "absent", depuis: 40 },
+    { id: "e3", pseudo: "Sam.R", plateforme: "epic", etat: "hors-ligne", depuis: 180 },
+    { id: "s5", pseudo: "Grisou", plateforme: "steam", etat: "hors-ligne", depuis: 1440 },
+  ];
+
   const ecoutes = {};
   function emettre(evenement, charge) {
     (ecoutes[evenement] || []).forEach((r) => r(charge));
@@ -161,7 +174,34 @@
     await new Promise((r) => setTimeout(r, 120));
     switch (commande) {
       case "lance_vue": return vueSimulee();
-      case "lance_jouer": return { geste: gesteJouer(a.origine, a.id) };
+      case "lance_jouer": {
+        const geste = gesteJouer(a.origine, a.id);
+        sim.ouvert = { origine: a.origine, id: a.id };
+        return { geste };
+      }
+      case "console_jeu_ouvert":
+        // En vrai : /proc (« SteamLaunch AppId=… » de Steam, `flatpak ps`,
+        // les processus lancés par Heroic ou le lanceur Epic).
+        return { jeu: sim.ouvert || null };
+      case "console_fermer_jeu": {
+        const o = sim.ouvert;
+        sim.ouvert = null;
+        const g = !o ? "" : o.origine === "flatpak" ? `flatpak kill ${o.id}` : o.origine === "steam" ? `kill -TERM (groupe du reaper « SteamLaunch AppId=${o.id} »)` : "kill -TERM (le processus du jeu)";
+        return { geste: g };
+      }
+      case "console_bureau":
+        return { geste: "la fenêtre de la Console se cache : le bureau grenOS, ouvert dessous, reprend" };
+      case "console_demarrage":
+        if (a.choix) localStorage.setItem("console.demarrage", a.choix);
+        return { choix: localStorage.getItem("console.demarrage") || "grenos",
+          geste: a.choix === "console" ? "~/.config/grenos/demarrage = console" : a.choix ? "~/.config/grenos/demarrage retiré" : undefined };
+      case "console_amis":
+        // En vrai, les comptes que la personne a déjà sur ce PC : Steam (son
+        // identifiant SteamID64 lu dans loginusers.vdf, la liste d'amis et
+        // leur présence par l'API Web de Steam) et Epic (le jeton que Heroic
+        // ou le lanceur Epic garde, l'API d'amis d'Epic). Rien n'est envoyé
+        // ailleurs qu'à Steam et Epic, et seulement quand la Console est ouverte.
+        return { comptes: [{ plateforme: "steam", connecte: true }, { plateforme: "epic", connecte: true }], amis: DEMO_AMIS };
       case "lance_installer":
         if (!flatpakPermis(a.identifiant)) throw new Error("identifiant refusé");
         installationFlatpakSimulee(a.identifiant);
@@ -207,8 +247,13 @@
           emettre("installation", { cle: a.cle, part, texte: part < 100 ? `Téléchargement depuis GitHub ${part} %` : "Installé." });
           if (part >= 100) { clearInterval(m); sim.console.version = v; emettre("installation", { cle: a.cle, fin: true, bien: true }); }
         }, 260);
-        return { geste: `github.com/Grenofar/grenOS/releases/download/console-v${v}/grenos-console_${v}_all.deb → SHA256SUMS → apt-get install` };
+        return { geste: `github.com/Grenofar/grenOS/releases/download/console-v${v}/grenos-console_${v}_amd64.deb → SHA256SUMS → apt-get install` };
       }
+      case "console_suivre":
+        return null;
+      case "console_cle_steam":
+        if (!/^[0-9a-fA-F]{32}$/.test(String(a.cle || "").trim())) throw new Error("Une clé Steam fait 32 caractères (chiffres et lettres A à F).");
+        return null;
       case "console_veille":
         return { geste: "systemctl suspend" };
       case "console_desinstaller":

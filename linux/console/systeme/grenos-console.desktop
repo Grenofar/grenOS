@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=grenOS Console
+GenericName=Mode jeu
+Comment=Tes jeux en grand, à la manette, comme sur une console
+Exec=grenos-console
+Icon=grenos-console
+Terminal=false
+Categories=Game;
+Keywords=jeux;manette;console;steam;epic;
+StartupNotify=false

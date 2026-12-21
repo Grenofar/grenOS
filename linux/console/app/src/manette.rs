@@ -1,0 +1,105 @@
+//! Le bouton Xbox, même quand un jeu a l'écran.
+//!
+//! La page lit la manette par l'API Gamepad, mais seulement quand la fenêtre
+//! de la Console a le focus. Pendant un jeu, ou sur le bureau, c'est ici
+//! qu'on l'entend : on lit les manettes dans /dev/input (systemd les donne au
+//! compte de la session : règle « uaccess » des manettes), et un appui sur le
+//! bouton Xbox (BTN_MODE) fait revenir la Console.
+//!
+//! Et si la page ne voit aucune manette par l'API Gamepad (WebKitGTK sans
+//! libmanette), les autres boutons passent aussi par ici : « console-geste ».
+
+use std::collections::HashSet;
+use std::fs::{self, File};
+use std::io::Read;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::{Emitter, Manager};
+
+const EV_KEY: u16 = 1;
+const EV_ABS: u16 = 3;
+const BTN_MODE: u16 = 0x13c;
+
+/// Une manette : le périphérique annonce BTN_MODE ou BTN_SOUTH.
+fn est_manette(evenement: &str) -> bool {
+    let bits = fs::read_to_string(format!("/sys/class/input/{evenement}/device/capabilities/key")).unwrap_or_default();
+    // Le masque est écrit en mots hexadécimaux, le plus fort d'abord.
+    let mots: Vec<u64> = bits.split_whitespace().rev().filter_map(|m| u64::from_str_radix(m, 16).ok()).collect();
+    let a = |bit: usize| mots.get(bit / 64).map(|m| m >> (bit % 64) & 1 == 1).unwrap_or(false);
+    a(BTN_MODE as usize) || a(0x130)
+}
+
+fn geste_bouton(code: u16) -> Option<&'static str> {
+    Some(match code {
+        0x130 => "a",
+        0x131 => "b",
+        0x133 => "x",
+        0x134 => "y",
+        0x136 => "lb",
+        0x137 => "rb",
+        0x13a => "vue",
+        0x13b => "menu",
+        BTN_MODE => "guide",
+        _ => return None,
+    })
+}
+
+fn lire_manette(app: tauri::AppHandle, chemin: String, ouvertes: Arc<Mutex<HashSet<String>>>) {
+    std::thread::spawn(move || {
+        let Ok(mut f) = File::open(&chemin) else {
+            ouvertes.lock().unwrap().remove(&chemin);
+            return;
+        };
+        crate::systeme::dire(&format!("manette lue : {chemin}"));
+        // struct input_event (64 bits) : timeval (16 octets), type u16, code u16, value i32.
+        let mut tampon = [0u8; 24];
+        let mut croix = (0i32, 0i32);
+        while f.read_exact(&mut tampon).is_ok() {
+            let genre = u16::from_ne_bytes([tampon[16], tampon[17]]);
+            let code = u16::from_ne_bytes([tampon[18], tampon[19]]);
+            let valeur = i32::from_ne_bytes([tampon[20], tampon[21], tampon[22], tampon[23]]);
+            let focus = app.get_webview_window("console").and_then(|w| w.is_focused().ok()).unwrap_or(false);
+            if genre == EV_KEY && valeur == 1 {
+                if code == BTN_MODE && !focus {
+                    // La Console était cachée (jeu, bureau) : elle revient.
+                    let app2 = app.clone();
+                    let _ = app.run_on_main_thread(move || crate::montrer(&app2));
+                    let _ = app.emit("console-guide", ());
+                } else if focus {
+                    if let Some(g) = geste_bouton(code) { let _ = app.emit("console-geste", g); }
+                }
+            } else if genre == EV_ABS && focus && (code == 0x10 || code == 0x11) {
+                // La croix (ABS_HAT0X / ABS_HAT0Y) : -1, 0, 1.
+                let avant = croix;
+                if code == 0x10 { croix.0 = valeur } else { croix.1 = valeur }
+                let g = match (code, valeur) {
+                    (0x10, -1) if avant.0 != -1 => Some("gauche"),
+                    (0x10, 1) if avant.0 != 1 => Some("droite"),
+                    (0x11, -1) if avant.1 != -1 => Some("haut"),
+                    (0x11, 1) if avant.1 != 1 => Some("bas"),
+                    _ => None,
+                };
+                if let Some(g) = g { let _ = app.emit("console-geste", g); }
+            }
+        }
+        ouvertes.lock().unwrap().remove(&chemin);
+    });
+}
+
+/// Toutes les cinq secondes, les manettes nouvellement branchées.
+pub fn ecouter(app: tauri::AppHandle) {
+    let ouvertes = Arc::new(Mutex::new(HashSet::new()));
+    std::thread::spawn(move || loop {
+        if let Ok(entrees) = fs::read_dir("/dev/input") {
+            for e in entrees.flatten() {
+                let nom = e.file_name().to_string_lossy().into_owned();
+                if !nom.starts_with("event") || !est_manette(&nom) { continue; }
+                let chemin = format!("/dev/input/{nom}");
+                if ouvertes.lock().unwrap().insert(chemin.clone()) {
+                    lire_manette(app.clone(), chemin, ouvertes.clone());
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_secs(5));
+    });
+}

@@ -17,6 +17,9 @@ on:
     branches: [main, "claude/**"]
     paths:
       - "linux/console/**"
+      - "linux/ui/src/lance.rs"
+      - "linux/ui/src/steam_compte.rs"
+      - "linux/config/includes.chroot/usr/share/grenos/jeux.json"
       - ".github/workflows/console.yml"
   workflow_dispatch:
 
@@ -50,6 +53,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           for f in linux/console/web/*.js linux/console/parametres/*.js; do node --check "$f"; done
+          grep -q "^version = \"$VERSION\"" linux/console/app/Cargo.toml || { echo "::error::app/Cargo.toml n'a pas la version $VERSION"; exit 1; }
           for f in linux/console/systeme/reveil-parents linux/console/systeme/grenos-console-reveil \
                    linux/console/paquet/postinst linux/console/paquet/prerm linux/console/paquet/postrm \
                    linux/console/paquet/construire.sh; do sh -n "$f"; done
@@ -59,15 +63,27 @@ jobs:
           v = os.environ["VERSION"]
           assert d["nouveautes"][0]["version"] == v, f"nouveautes.json : la première entrée doit être la version {v}"
           PY
-          # Zéro impact : rien de la Console dans grenOS de base.
-          # (grenos-console-propre.service est autre chose : la console texte.)
-          if grep -rlE 'grenos-console([^-a-z]|$)' linux/config/includes.chroot; then
-            echo "::error::grenOS Console ne doit rien avoir dans includes.chroot"; exit 1
+          # Zéro impact : aucun fichier de la Console dans grenOS de base, et
+          # le paquet n'est dans aucune liste de l'image. (grenos-session a
+          # seulement la ligne qui la lance au démarrage SI elle est installée
+          # et choisie.)
+          if find linux/config/includes.chroot -path '*grenos-console*' ! -name 'grenos-console-propre*' | grep .; then
+            echo "::error::grenOS Console ne doit poser aucun fichier dans includes.chroot"; exit 1
+          fi
+          if grep -rqxE 'grenos-console' linux/config/package-lists; then
+            echo "::error::grenOS Console ne doit pas entrer dans l'image"; exit 1
           fi
 
-      - name: Construire
+      - name: Construire (Rust, dans Debian trixie comme grenOS)
         run: |
-          sh linux/console/paquet/construire.sh "${{ steps.version.outputs.version }}" dist
+          docker run --rm -v "$PWD:/work" -w /work -e CARGO_TERM_COLOR=never rust:1-trixie sh -ec '
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev build-essential pkg-config >/dev/null
+            cd linux/console/app && cargo test --release && cargo build --release
+          '
+          sudo chown -R "$(id -u):$(id -g)" linux/console/app/target
+          GRENOS_CONSOLE_BINAIRE=linux/console/app/target/release/grenos-console \
+            sh linux/console/paquet/construire.sh "${{ steps.version.outputs.version }}" dist
           dpkg-deb --contents dist/*.deb
           if dpkg-deb --contents dist/*.deb | grep -E 'etc/|systemd|autostart'; then
             echo "::error::le paquet ne doit rien poser dans /etc, ni service, ni démarrage automatique"; exit 1
@@ -115,4 +131,4 @@ jobs:
                 "grenOS lui-même ne change pas.")
           PY
           gh release create "$TAG" --latest=false --title "grenOS Console $VERSION" \
-            --notes-file notes.md dist/grenos-console_"$VERSION"_all.deb dist/SHA256SUMS
+            --notes-file notes.md dist/grenos-console_"$VERSION"_amd64.deb dist/SHA256SUMS

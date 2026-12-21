@@ -8,12 +8,12 @@
 //
 // Les commandes Rust à écrire (rien d'autre ne touche au système) :
 //
-//  console_etat() -> { installe, version, disponible }
+//  console_etat() -> { installe, version, disponible, demarrage }
 //    `dpkg-query -W -f='${Status} ${Version}' grenos-console` pour l'état ;
 //    la dernière version publiée par l'API des versions de GitHub :
 //    https://api.github.com/repos/Grenofar/grenOS/releases — la plus récente
 //    dont l'étiquette commence par « console-v » et qui porte
-//    grenos-console_<v>_all.deb et SHA256SUMS. Rien n'est téléchargé ici.
+//    grenos-console_<v>_amd64.deb et SHA256SUMS. Rien n'est téléchargé ici.
 //
 //  console_installer()  (événements « installation », comme installer.rs)
 //    1. télécharger le .deb et SHA256SUMS de cette version, UNIQUEMENT depuis
@@ -21,7 +21,7 @@
 //       de GitHub vers objects.githubusercontent.com est acceptée, rien
 //       d'autre), dans ~/.cache/grenos/console/ ;
 //    2. vérifier la somme SHA-256 ; refuser si elle ne correspond pas ;
-//    3. `apt-get install -y ./grenos-console_<v>_all.deb` par la voie
+//    3. `apt-get install -y ./grenos-console_<v>_amd64.deb` par la voie
 //       privilégiée de grenOS (privilegie(), action polkit installation) ;
 //    4. effacer le .deb téléchargé : il ne reste que le paquet installé.
 //
@@ -29,9 +29,10 @@
 //    1. `apt-get purge -y grenos-console` (privilégié) : dpkg retire les
 //       fichiers, le prerm rend aux ports USB leur réglage de réveil d'avant,
 //       le postrm efface /run/grenos-console et /etc/grenos-console ;
-//    2. côté utilisateur, effacer ce que la fenêtre de la Console a pu laisser :
-//       ~/.local/share/grenos-console et ~/.cache/grenos-console, et
-//       ~/.cache/grenos/console ;
+//    2. côté utilisateur, effacer ce que la Console a pu laisser :
+//       ~/.local/share/fr.grenos.console, ~/.cache/fr.grenos.console,
+//       ~/.cache/grenos/console, ~/.config/grenos-console (la clé Steam) et
+//       ~/.config/grenos/demarrage (le PC redémarre sur le bureau) ;
 //    3. contrôle : `dpkg-query -W grenos-console` ne trouve plus rien, et aucun
 //       de ces chemins n'existe. Sinon, le dire à la personne.
 //
@@ -53,12 +54,19 @@ async function carteModeJeu() {
     if (!e.installe) {
       corps.replaceChildren(
         el("p", "Pas installé. Rien du mode jeu n'est sur ce PC : il ne prend ni place, ni mémoire, et rien ne démarre."),
-        el("p.note", "« Installer » le télécharge depuis la page GitHub de grenOS (moins de 100 Ko), puis l'installe. Une manette branchée en USB pourra alors réveiller le PC en veille."),
+        el("p.note", "« Installer » le télécharge depuis la page GitHub de grenOS (environ 2 Mo), puis l'installe. Une manette branchée en USB pourra alors réveiller le PC en veille."),
         el("div.actions", el("button.bouton.principal", { onclick: installerConsole }, svg("paquet"), "Installer grenOS Console")));
       return;
     }
     corps.replaceChildren(
       el("p", `Installé — version ${e.version}.`),
+      // Le même choix que dans les Réglages de la Console (console_demarrage) :
+      // ~/.config/grenos/demarrage, lu par grenos-session.
+      el("div.choix-demarrage",
+        el("span.note", "Au démarrage du PC, ouvrir :"),
+        ...[["grenos", "Le bureau grenOS"], ["console", "grenOS Console"]].map(([cle, texte]) =>
+          el("label", el("input", { type: "radio", name: "demarrage", checked: e.demarrage === cle,
+            onchange: () => api.appeler("console_demarrage", { choix: cle }).catch((x) => toast(String(x))) }), texte))),
       el("div.actions",
         el("button.bouton", { onclick: async () => dessiner(await api.appeler("console_etat", { enLigne: true })) }, "Voir s'il y a une mise à jour"),
         e.disponible && e.disponible !== e.version ? el("button.bouton.principal", { onclick: installerConsole }, `Mettre à jour (${e.disponible})`) : null,
