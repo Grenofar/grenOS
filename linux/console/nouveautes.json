@@ -1,0 +1,11 @@
+{
+  "lisez-moi": "Les nouveautés de grenOS Console, la plus récente en premier. À part de celles de grenOS : une mise à jour de la Console est un paquet à elle (grenos-console), publié seul. Ajouter une entrée EN TÊTE avec la nouvelle version de VERSION. Écrit pour la personne.",
+  "nouveautes": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-21",
+      "titre": "Première version de grenOS Console",
+      "texte": "Le mode jeu de grenOS : tes jeux en grandes tuiles, tout à la manette, un clavier virtuel en français, la mise en veille, et le réveil du PC par la manette."
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+# grenOS Console : ses propres paquets de mise à jour, à part de grenOS.
+#
+# La Console n'est jamais dans l'image ni dans le dépôt APT de grenOS
+# (linux.yml ignore linux/console/**). Elle a son paquet, grenos-console,
+# publié seul dans une version GitHub « console-v<version> » avec son
+# SHA256SUMS : c'est là que Paramètres et la Console vont le chercher, et
+# seulement quand la personne l'a installée.
+#
+# Sur une branche : vérifier et construire, rien de plus.
+# Sur main : publier, mais seulement si linux/console/VERSION a changé
+# (une version déjà publiée n'est jamais remplacée). Jamais « Latest » : la
+# dernière version de grenOS reste celle que montre la page des versions.
+name: console
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "linux/console/**"
+      - ".github/workflows/console.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: console-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  paquet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Version
+        id: version
+        run: |
+          v=$(tr -d '[:space:]' < linux/console/VERSION)
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::VERSION doit ressembler à 0.1.0 (lu : $v)"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Vérifier
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for f in linux/console/web/*.js linux/console/parametres/*.js; do node --check "$f"; done
+          for f in linux/console/systeme/reveil-parents linux/console/systeme/grenos-console-reveil \
+                   linux/console/paquet/postinst linux/console/paquet/prerm linux/console/paquet/postrm \
+                   linux/console/paquet/construire.sh; do sh -n "$f"; done
+          python3 - <<'PY'
+          import json, os
+          d = json.load(open("linux/console/nouveautes.json"))
+          v = os.environ["VERSION"]
+          assert d["nouveautes"][0]["version"] == v, f"nouveautes.json : la première entrée doit être la version {v}"
+          PY
+          # Zéro impact : rien de la Console dans grenOS de base.
+          # (grenos-console-propre.service est autre chose : la console texte.)
+          if grep -rlE 'grenos-console([^-a-z]|$)' linux/config/includes.chroot; then
+            echo "::error::grenOS Console ne doit rien avoir dans includes.chroot"; exit 1
+          fi
+
+      - name: Construire
+        run: |
+          sh linux/console/paquet/construire.sh "${{ steps.version.outputs.version }}" dist
+          dpkg-deb --contents dist/*.deb
+          if dpkg-deb --contents dist/*.deb | grep -E 'etc/|systemd|autostart'; then
+            echo "::error::le paquet ne doit rien poser dans /etc, ni service, ni démarrage automatique"; exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grenos-console
+          path: dist/
+
+  publier:
+    needs: paquet
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: grenos-console
+          path: dist
+
+      - name: Publier la mise à jour de la Console
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.paquet.outputs.version }}
+        run: |
+          TAG="console-v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG est déjà publiée : rien à faire (changer VERSION pour une mise à jour)."
+            exit 0
+          fi
+          python3 - <<'PY' > notes.md
+          import json
+          n = json.load(open("linux/console/nouveautes.json"))["nouveautes"][0]
+          print(f"## {n['titre']}\n\n{n['texte']}\n")
+          print("Mise à jour de **grenOS Console** seulement (paquet `grenos-console`). "
+                "Elle s'installe depuis Paramètres ou les Réglages de la Console ; "
+                "grenOS lui-même ne change pas.")
+          PY
+          gh release create "$TAG" --latest=false --title "grenOS Console $VERSION" \
+            --notes-file notes.md dist/grenos-console_"$VERSION"_all.deb dist/SHA256SUMS

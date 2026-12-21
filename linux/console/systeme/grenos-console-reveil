@@ -1,0 +1,60 @@
+#!/bin/sh
+# grenOS Console — le réglage « Réveil par la manette », côté système.
+#
+#   pkexec /usr/lib/grenos-console/grenos-console-reveil activer
+#   pkexec /usr/lib/grenos-console/grenos-console-reveil desactiver
+#   /usr/lib/grenos-console/grenos-console-reveil etat      (sans droits)
+#   /usr/lib/grenos-console/grenos-console-reveil restaurer (postrm)
+#
+# Activé à l'installation du mode jeu (la règle udev arrive avec le paquet).
+# « desactiver » pose /etc/grenos-console/reveil-coupe et rend aux ports USB
+# leur valeur d'avant ; « activer » l'enlève et rejoue la règle pour les
+# manettes déjà branchées. L'action polkit est fr.grenos.console.reveil.
+set -eu
+
+coupe=/etc/grenos-console/reveil-coupe
+memoire=/run/grenos-console/reveil-avant
+
+restaurer() {
+  [ -f "$memoire" ] || return 0
+  while read -r f v; do
+    case "$f" in
+      /sys/devices/*/power/wakeup) ;;
+      *) continue ;;
+    esac
+    case "$v" in
+      enabled|disabled) [ -w "$f" ] && echo "$v" > "$f" || true ;;
+    esac
+  done < "$memoire"
+  rm -f "$memoire"
+}
+
+rejouer() {
+  udevadm control --reload-rules 2>/dev/null || true
+  for vendeur in 045e 054c; do
+    udevadm trigger --action=change --subsystem-match=usb --attr-match=idVendor="$vendeur" 2>/dev/null || true
+  done
+}
+
+case "${1:-}" in
+  activer)
+    rm -f "$coupe"
+    rmdir /etc/grenos-console 2>/dev/null || true
+    rejouer
+    ;;
+  desactiver)
+    mkdir -p /etc/grenos-console
+    : > "$coupe"
+    restaurer
+    ;;
+  restaurer)
+    restaurer
+    ;;
+  etat)
+    if [ -e "$coupe" ]; then echo desactive; else echo active; fi
+    ;;
+  *)
+    echo "usage : $0 activer|desactiver|etat|restaurer" >&2
+    exit 2
+    ;;
+esac

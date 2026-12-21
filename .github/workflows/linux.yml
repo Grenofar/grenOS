@@ -10,6 +10,10 @@ on:
     branches: [main, "agent/**", "claude/**"]
     paths:
       - "linux/**"
+      # grenOS Console a ses propres paquets de mise à jour (console.yml) :
+      # la changer ne reconstruit pas grenOS et ne publie pas de mise à jour
+      # de grenOS.
+      - "!linux/console/**"
       - ".github/workflows/linux.yml"
       - "scripts/ci-screen.py"
       # Le script de demarrage vit ici depuis qu'il a depasse les 21 000

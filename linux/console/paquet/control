@@ -1,0 +1,17 @@
+Package: grenos-console
+Version: @VERSION@
+Architecture: all
+Maintainer: grenOS <grenos@grenos-dev.vercel.app>
+Depends: grenos-desktop, udev, policykit-1 | polkitd
+Section: games
+Priority: optional
+Homepage: https://github.com/Grenofar/grenOS
+Description: grenOS Console, le mode jeu de grenOS
+ Une deuxième interface de grenOS, façon console de salon : la bibliothèque
+ de jeux de GrenLaunch en grandes tuiles, tout à la manette (et au clavier,
+ et à la souris), un clavier virtuel AZERTY, la veille et le réveil par la
+ manette.
+ .
+ Jamais installé avec grenOS : seulement quand on le demande dans
+ Paramètres, qui le télécharge depuis les versions publiées de GitHub.
+ Rien ne démarre tout seul. « Désinstaller » remet le PC comme avant.
