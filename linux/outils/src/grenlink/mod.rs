@@ -129,22 +129,97 @@ impl Etat {
     }
 }
 
-/// Écoute pour toujours.
+/// Le nom du processus de l'app LocalSend : « localsend » dans le Flatpak,
+/// « localsend_app » dans le paquet .deb qu'elle publie aussi.
+pub fn est_localsend(comm: &str) -> bool {
+    matches!(comm.trim(), "localsend" | "localsend_app")
+}
+
+/// L'app LocalSend est-elle ouverte sur ce PC ?
+pub fn localsend_ouvert() -> bool {
+    let Ok(dossier) = fs::read_dir("/proc") else { return false };
+    dossier.flatten().any(|e| {
+        e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())
+            && fs::read_to_string(e.path().join("comm")).map(|c| est_localsend(&c)).unwrap_or(false)
+    })
+}
+
+/// Écoute pour toujours, sauf pendant que l'app LocalSend est ouverte.
+///
+/// LE PORT 53317 EST AUSSI CELUI DE L'APP LOCALSEND (21 décembre). Grenofar :
+/// « y a un problème avec LocalSend ». Ce service démarre avec la session et
+/// prenait le port avant elle ; l'app ouverte ensuite n'avait plus que l'UDP :
+/// « Failed to start server : Adresse déjà utilisée », dans son journal. Son
+/// annonce partait quand même, avec SON empreinte ; l'iPhone se connectait au
+/// port 53317, tombait sur nous et notre certificat, et refusait (« tls alert
+/// certificate unknown », en boucle dans .xsession-errors). Rien n'arrivait.
+///
+/// On ne peut pas changer de port : l'app iPhone GrenLink cherche le PC sur
+/// 53317. On cède donc la place : tant que l'app LocalSend est ouverte, le
+/// port est à elle ; dès qu'elle se ferme, on le reprend. L'app met environ
+/// 1,2 s entre son lancement et l'ouverture de son serveur (mesuré dans son
+/// journal) ; on regarde toutes les 0,4 s. Un envoi déjà commencé continue :
+/// seules les NOUVELLES connexions vont à LocalSend.
 pub fn servir(etat: Arc<Etat>) -> io::Result<()> {
-    let ecoute = TcpListener::bind(("0.0.0.0", PORT))?;
-    dire(&format!("pret sur le port {PORT}"));
-    for c in ecoute.incoming() {
-        let Ok(c) = c else { continue };
-        let etat = etat.clone();
-        std::thread::spawn(move || {
-            if let Err(e) = connexion(c, &etat) {
-                if e.kind() != io::ErrorKind::UnexpectedEof && e.kind() != io::ErrorKind::BrokenPipe {
-                    dire(&format!("connexion : {e}"));
-                }
+    let mut deja_dit = false;
+    loop {
+        if localsend_ouvert() {
+            if !deja_dit {
+                dire(&format!("l'app LocalSend est ouverte : le port {PORT} est à elle"));
+                deja_dit = true;
             }
-        });
+            std::thread::sleep(Duration::from_millis(400));
+            continue;
+        }
+        let ecoute = match TcpListener::bind(("0.0.0.0", PORT)) {
+            Ok(e) => e,
+            // Pris par quelqu'un d'autre, ou par LocalSend qui se ferme à
+            // peine : on réessaie, au lieu de quitter et d'être relancé en
+            // boucle par grenos-veilleur.
+            Err(e) if e.kind() == io::ErrorKind::AddrInUse => {
+                if !deja_dit {
+                    dire(&format!("le port {PORT} est pris, j'attends qu'il se libère"));
+                    deja_dit = true;
+                }
+                std::thread::sleep(Duration::from_secs(2));
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        ecoute.set_nonblocking(true)?;
+        dire(&format!("pret sur le port {PORT}"));
+        deja_dit = false;
+        let mut regarde = Instant::now();
+        loop {
+            match ecoute.accept() {
+                Ok((c, _)) => {
+                    // Une connexion acceptée par une écoute non bloquante doit
+                    // redevenir bloquante : tout le reste lit et écrit en
+                    // attendant, avec ses propres délais.
+                    c.set_nonblocking(false)?;
+                    let etat = etat.clone();
+                    std::thread::spawn(move || {
+                        if let Err(e) = connexion(c, &etat) {
+                            if e.kind() != io::ErrorKind::UnexpectedEof && e.kind() != io::ErrorKind::BrokenPipe {
+                                dire(&format!("connexion : {e}"));
+                            }
+                        }
+                    });
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    if regarde.elapsed() >= Duration::from_millis(400) {
+                        regarde = Instant::now();
+                        if localsend_ouvert() {
+                            break;
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(40));
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(40)),
+            }
+        }
+        // L'écoute est fermée ici, en sortant de la boucle : le port est libre.
     }
-    Ok(())
 }
 
 fn connexion(tcp: TcpStream, etat: &Etat) -> io::Result<()> {
@@ -538,6 +613,8 @@ pub fn etat_fenetre() -> Value {
         .map(|c| json!({"code": c.code, "reste": c.expire.saturating_sub(reglages::maintenant())}));
     json!({
         "service": service_actif(),
+        // Le port est alors à l'app LocalSend : le service attend qu'elle se ferme.
+        "localsend": localsend_ouvert(),
         "nom": reseau::nom_machine(),
         "adresse": reseau::adresse(),
         "interface": i.as_ref().map(|i| i.nom.clone()),
@@ -584,6 +661,14 @@ pub fn regler(cle: &str, valeur: &str) -> Result<(), String> {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn reconnait_l_app_localsend() {
+        assert!(est_localsend("localsend\n"));
+        assert!(est_localsend("localsend_app"));
+        assert!(!est_localsend("grenos-grenlink"));
+        assert!(!est_localsend("localsend-cli"));
+    }
 
     #[test]
     fn noms_reserves() {

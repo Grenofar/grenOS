@@ -147,10 +147,17 @@ sed -i 's/^ProgressBarBackgroundColor=.*/ProgressBarBackgroundColor=0x2a3450/' \
 # le texte « 42% complete » de plymouth : il est en anglais, et dans l'initrd
 # aucune traduction ne le rattrape. La barre se remplit sur la durée du
 # démarrage précédent, que plymouth garde lui-même d'une fois sur l'autre.
+#
+# RETIRÉE LE 21 DÉCEMBRE. Grenofar, devant le logo de sa carte mère :
+# « enlève la barre de chargement ». Le démarrage ressemble à celui de
+# Windows : le logo du fabricant et la roue, rien d'autre. La barre reste
+# celle de la mise à jour au redémarrage (`[updates]`), où le pourcentage dit
+# vraiment quelque chose. `UseProgressBar=false` est écrit, pas seulement
+# retiré : c'est ce qui défait la ligne ajoutée sur une machine déjà habillée.
 sed -i "/^\[boot-up\]/,/^\[/ { /^UseProgressBar=/d; /^UseAnimation=/d; }" \
     "$THEME" 2>/dev/null || true
 sed -i "/^\[boot-up\]/a UseAnimation=true" "$THEME" 2>/dev/null || true
-sed -i "/^\[boot-up\]/a UseProgressBar=true" "$THEME" 2>/dev/null || true
+sed -i "/^\[boot-up\]/a UseProgressBar=false" "$THEME" 2>/dev/null || true
 grep -q '^ProgressBarVerticalAlignment=' "$THEME" 2>/dev/null || \
     sed -i "/^\[two-step\]/a ProgressBarVerticalAlignment=.82" "$THEME" 2>/dev/null || true
 grep -q '^ProgressBarWidth=' "$THEME" 2>/dev/null || \
