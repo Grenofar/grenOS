@@ -232,6 +232,10 @@ fi
 
 # L'écran reste allumé, et le pointeur est une flèche dès la première seconde.
 xset s off -dpms s noblank 2>/dev/null || true
+# Une touche tenue se répète : 400 ms, puis 30 par seconde (20 décembre). Le
+# serveur part déjà avec ces valeurs (75-grenos-repetition.conf) ; on les
+# redit ici pour une machine dont LightDM n'a pas encore relu sa configuration.
+xset r on r rate 400 30 2>/dev/null || true
 xsetroot -cursor_name left_ptr 2>/dev/null || true
 
 # La définition choisie dans les Réglages est réappliquée.

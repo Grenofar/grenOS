@@ -303,12 +303,22 @@ for mot in loglevel=3 systemd.show_status=false rd.systemd.show_status=false ude
     case "$REGLAGES" in *"$mot"*) ok "ligne du noyau : $mot, comme sur la cle" ;; *) faux "ligne du noyau : $mot, comme sur la cle" ;; esac
 done
 
-if [ "$(sh "$I/etc/grub.d/06_grenos_discret" 2>/dev/null)" = 'echo -n " "
-set color_normal=black/black' ]; then
-    ok "menu : GRUB n ecrit plus a l ecran (console ouverte AVANT la couleur)"
+# 20 decembre : plus AUCUNE lettre. L espace qui ouvrait la console EFI
+# faisait peindre au firmware un cadre noir sur le logo de la carte mere.
+DISCRET=$(sh "$I/etc/grub.d/06_grenos_discret" 2>/dev/null)
+if printf '%s\n' "$DISCRET" | grep -q 'set color_normal=black/black' && \
+   ! printf '%s\n' "$DISCRET" | grep -qE '^[[:space:]]*echo'; then
+    ok "menu : GRUB n ecrit rien a l ecran (pas de cadre noir sur le logo)"
 else
-    faux "menu : GRUB n ecrit plus a l ecran (console ouverte AVANT la couleur)"
+    faux "menu : GRUB n ecrit rien a l ecran (pas de cadre noir sur le logo)"
 fi
+if grep -q "sed -i 's/^quiet_boot=\"0\"/quiet_boot=\"1\"/' /etc/grub.d/10_linux" \
+        "$I/usr/lib/grenos/appliquer-systeme"; then
+    ok "menu : 10_linux n ecrit plus « Chargement de Linux… »"
+else
+    faux "menu : 10_linux n ecrit plus « Chargement de Linux… »"
+fi
+case "$REGLAGES" in *plymouth.use-simpledrm*) ok "ligne du noyau : Plymouth dessine des l initrd" ;; *) faux "ligne du noyau : Plymouth dessine des l initrd" ;; esac
 if grep -q 'chmod -x /etc/grub.d/25_bli' "$I/usr/lib/grenos/appliquer-systeme"; then
     ok "menu : plus de « prohibited by secure boot policy » (insmod bli)"
 else

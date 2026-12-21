@@ -511,7 +511,26 @@ done
 # livre pas. Une remise à jour de ce paquet remettrait donc l'anglais et
 # reprendrait la barre de progression de la mise à jour au redémarrage — celle
 # que Grenofar voit. On rejoue l'habillage à chaque passage ici.
+#
+# ET L'INITRD (20 décembre) : le démarrage se dessine depuis l'initrd, qui porte
+# SA copie du thème. Habiller le disque sans refaire l'initrd ne change donc
+# rien à ce que l'on voit — l'écran de chargement n'aurait changé qu'au
+# prochain noyau. On compare le thème avant et après : l'initrd n'est refait
+# que si quelque chose a vraiment changé, pas à chaque mise à jour.
+empreinte_theme () {
+    find /usr/share/plymouth/themes/spinner -type f -exec md5sum {} + 2>/dev/null | sort | md5sum
+}
+avant_theme=$(empreinte_theme)
 [ -x /usr/lib/grenos/habiller-plymouth ] && /usr/lib/grenos/habiller-plymouth
+if [ "$avant_theme" != "$(empreinte_theme)" ] && \
+   ! grep -qw 'boot=live' /proc/cmdline 2>/dev/null && \
+   ls /boot/initrd.img-* >/dev/null 2>&1 && command -v update-initramfs >/dev/null 2>&1; then
+    if update-initramfs -u >/dev/null 2>&1; then
+        echo "grenos: ecran de chargement refait dans l initrd"
+    else
+        echo "grenos: attention : l initrd n a pas pu etre refait"
+    fi
+fi
 
 # ---- Le démarrage du disque installé -----------------------------------------
 #
@@ -527,9 +546,22 @@ done
 if [ -x /etc/grub.d/25_bli ]; then
     chmod -x /etc/grub.d/25_bli || true
 fi
+# LE CADRE NOIR SUR LE LOGO DE LA CARTE MÈRE (20 décembre). Toute lettre écrite
+# par GRUB ouvre la console texte de l'UEFI, que le firmware peint en noir au
+# milieu de l'écran (06_grenos_discret dit tout). 10_linux de Debian écrit
+# « Chargement de Linux… » et « Chargement du disque mémoire initial… » tant
+# que `quiet_boot` vaut 0 ; Ubuntu le livre à 1. On fait comme Ubuntu.
+#
+# 10_linux est un fichier de configuration de dpkg : une mise à jour de GRUB
+# garde notre version (nos mises à jour passent --force-confold), et si une
+# installation à la main la remettait, ce passage la corrige à nouveau.
+if [ -f /etc/grub.d/10_linux ] && grep -q '^quiet_boot="0"' /etc/grub.d/10_linux; then
+    sed -i 's/^quiet_boot="0"/quiet_boot="1"/' /etc/grub.d/10_linux || true
+fi
 if [ -f /boot/grub/grub.cfg ] && command -v update-grub >/dev/null 2>&1 && \
    ! grep -qw 'boot=live' /proc/cmdline 2>/dev/null && \
-   { ! grep -q 'color_normal=black/black' /boot/grub/grub.cfg || \
+   { ! grep -q 'grenos-discret 2' /boot/grub/grub.cfg || \
+     ! grep -q 'plymouth.use-simpledrm' /boot/grub/grub.cfg || \
      grep -q 'insmod bli' /boot/grub/grub.cfg; }; then
     if update-grub >/dev/null 2>&1; then
         echo "grenos: demarrage sans menu"
