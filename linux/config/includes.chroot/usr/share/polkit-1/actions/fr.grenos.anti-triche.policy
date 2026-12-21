@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<!--
+  Préparer Fortnite (21 décembre) : le service d'Easy Anti-Cheat et les
+  réglages de démarrage qu'il exige. Ça touche au démarrage : mot de passe
+  demandé une fois (auth_admin_keep), pas de passe-droit.
+-->
+<policyconfig>
+  <vendor>grenOS</vendor>
+  <action id="fr.grenos.anti-triche">
+    <description>Prepare Easy Anti-Cheat for Fortnite</description>
+    <description xml:lang="fr">Préparer l'anti-triche de Fortnite</description>
+    <message>Your password is required to prepare Easy Anti-Cheat</message>
+    <message xml:lang="fr">Ton mot de passe est demandé pour préparer l'anti-triche de Fortnite</message>
+    <icon_name>applications-games</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/grenos/grenos-anti-triche</annotate>
+  </action>
+</policyconfig>

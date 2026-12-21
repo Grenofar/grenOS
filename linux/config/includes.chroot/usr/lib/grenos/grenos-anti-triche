@@ -1,0 +1,156 @@
+#!/bin/sh
+# grenos-anti-triche : ce qu'Easy Anti-Cheat Linux v2 demande pour Fortnite
+# (21 décembre 2026).
+#
+# Epic a ouvert Fortnite à Linux le 2 décembre 2026, en bêta, par Proton.
+# Son anti-triche n'installe pas de module dans le noyau : il s'appuie sur
+# ce que le noyau sait déjà verrouiller, et refuse une machine qui ne l'est
+# pas assez (« Install Error — Easy Anti-Cheat service required »).
+#
+# Ce qu'il faut, d'après le guide d'Epic lui-même
+# (https://www.easy.ac/support/articles#linux-setup, lu le 21 décembre) :
+#
+#   - dans le BIOS : Secure Boot, TPM 2.0 et l'IOMMU (VT-d chez Intel,
+#     AMD-Vi chez AMD) — personne ne peut le faire à la place de la
+#     personne, on le DIT ;
+#   - le service d'EAC, que Heroic (un Flatpak) ne peut pas poser lui-même :
+#     « easyanticheat_eos_setup install standalone », téléchargé chez Epic ;
+#   - quatre réglages du noyau, au démarrage : lockdown=integrity,
+#     iommu.passthrough=0, intel_iommu=on, kexec désactivé — plus le module
+#     de sécurité BPF quand le noyau ne l'a pas déjà dans sa liste ;
+#   - AUCUNE clé faite maison dans le Secure Boot (une « MOK ») : Epic
+#     refuse « grenOS - signature des modules », que grenOS inscrivait quand
+#     il compilait lui-même le pilote NVIDIA (« Action Required — This game
+#     does not recognize a Machine Owner Key »). Le pilote signé de Canonical
+#     n'en a plus besoin : on la retire, mais seulement si aucun module
+#     chargé n'est signé par elle. Le retrait se confirme sur l'écran bleu
+#     de MokManager au redémarrage, avec un code que la page affiche.
+#
+#     grenos-anti-triche etat      où en est la machine (clé=valeur), sans root
+#     grenos-anti-triche preparer  le service et le démarrage (root)
+#     grenos-anti-triche retirer   tout enlever (root)
+#
+# Rien ne sert à contourner quoi que ce soit : c'est exactement ce que
+# l'éditeur demande, et ce qu'il dit de retirer pour revenir en arrière.
+
+set -eu
+
+SERVICE_URL="https://modules-cdn.eac-prod.on.epicgames.com/service/linux_x64/easyanticheat_eos_setup"
+SERVICE=/usr/local/bin/easyanticheat_eos
+DEMARRAGE=/etc/default/grub.d/eac.cfg
+
+oui_non() { if "$@"; then echo oui; else echo non; fi; }
+
+secure_boot() {
+    # La variable EFI SecureBoot : 4 octets d'attributs, puis 1 si actif.
+    f=$(ls /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null | head -n1)
+    [ -n "$f" ] && [ "$(od -An -t u1 -j4 -N1 "$f" 2>/dev/null | tr -d ' ')" = 1 ]
+}
+tpm() { [ -e /sys/class/tpm/tpm0 ]; }
+# La table ACPI de l'IOMMU n'existe que si le BIOS l'a allumé (DMAR chez
+# Intel, IVRS chez AMD).
+iommu_bios() { [ -e /sys/firmware/acpi/tables/DMAR ] || [ -e /sys/firmware/acpi/tables/IVRS ]; }
+iommu_actif() { [ -n "$(ls /sys/kernel/iommu_groups 2>/dev/null)" ]; }
+verrou() { grep -qE '\[(integrity|confidentiality)\]' /sys/kernel/security/lockdown 2>/dev/null; }
+kexec() { [ "$(cat /proc/sys/kernel/kexec_load_disabled 2>/dev/null)" = 1 ]; }
+bpf() { grep -qw bpf /sys/kernel/security/lsm 2>/dev/null; }
+service() { [ -x "$SERVICE" ]; }
+CLE="grenOS - signature des modules"
+cle_grenos() { mokutil --list-enrolled 2>/dev/null | grep -q "CN=$CLE"; }
+# Un retrait en attente : MokDel existe jusqu'au passage par MokManager.
+# (mokutil --list-delete ne lit cette variable qu'en root : on regarde
+# seulement si elle existe, ce que tout le monde peut voir.)
+cle_retrait() { ls /sys/firmware/efi/efivars/MokDel-* >/dev/null 2>&1; }
+# Un module chargé signé par cette clé : la retirer l'empêcherait de charger.
+cle_utile() {
+    for m in $(awk '{print $1}' /proc/modules 2>/dev/null); do
+        /usr/sbin/modinfo -F signer "$m" 2>/dev/null | grep -q '^grenOS' && return 0
+    done
+    return 1
+}
+demarrage() { [ -f "$DEMARRAGE" ]; }
+
+etat() {
+    echo "secure_boot=$(oui_non secure_boot)"
+    echo "tpm=$(oui_non tpm)"
+    echo "iommu_bios=$(oui_non iommu_bios)"
+    echo "iommu=$(oui_non iommu_actif)"
+    echo "verrou=$(oui_non verrou)"
+    echo "kexec=$(oui_non kexec)"
+    echo "bpf=$(oui_non bpf)"
+    echo "service=$(oui_non service)"
+    echo "demarrage=$(oui_non demarrage)"
+    echo "cle_grenos=$(oui_non cle_grenos)"
+    echo "cle_utile=$(oui_non cle_utile)"
+    echo "cle_retrait=$(oui_non cle_retrait)"
+    [ -r /run/grenos-anti-triche-code ] && echo "code=$(cat /run/grenos-anti-triche-code)"
+    # Le démarrage est écrit mais la machine n'a pas encore redémarré dessus.
+    if cle_retrait || { demarrage && ! { verrou && kexec && bpf && { iommu_actif || ! iommu_bios; }; }; }; then
+        echo "redemarrer=oui"
+    else
+        echo "redemarrer=non"
+    fi
+}
+
+preparer() {
+    [ "$(id -u)" = 0 ] || { echo "grenos-anti-triche : à lancer en root" >&2; exit 1; }
+
+    # 1. Le service d'EAC, depuis Epic, dans un dossier vide à lui.
+    if ! service; then
+        dossier=$(mktemp -d)
+        trap 'rm -rf "$dossier"' EXIT
+        curl -fsSL --proto '=https' -o "$dossier/easyanticheat_eos_setup" "$SERVICE_URL"
+        head -c4 "$dossier/easyanticheat_eos_setup" | grep -q 'ELF' \
+            || { echo "grenos-anti-triche : le fichier d'Epic n'est pas un programme" >&2; exit 1; }
+        chmod 0755 "$dossier/easyanticheat_eos_setup"
+        "$dossier/easyanticheat_eos_setup" install standalone
+    fi
+
+    # 2. Le démarrage. Le module BPF n'est ajouté que s'il manque : la liste
+    #    lsm= remplace celle du noyau, on la reprend donc telle quelle.
+    lsm=""
+    if ! bpf; then
+        lsm="lsm=$(cat /sys/kernel/security/lsm 2>/dev/null || echo landlock,lockdown,yama,integrity,apparmor),bpf "
+    fi
+    mkdir -p /etc/default/grub.d
+    cat > "$DEMARRAGE.tmp" <<EOF
+# Écrit par grenos-anti-triche : ce qu'Easy Anti-Cheat Linux v2 demande
+# (https://www.easy.ac/support/articles#linux-setup). Pour l'enlever :
+# grenos-anti-triche retirer.
+GRUB_CMDLINE_LINUX_DEFAULT="\$GRUB_CMDLINE_LINUX_DEFAULT ${lsm}lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1"
+EOF
+    mv "$DEMARRAGE.tmp" "$DEMARRAGE"
+    update-grub
+
+    # 3. La clé maison, si rien ne s'en sert. Le code à taper sur l'écran
+    #    bleu n'est pas un secret : il prouve seulement que quelqu'un est
+    #    devant le PC. Il reste dans /run jusqu'au redémarrage.
+    if cle_grenos && ! cle_utile && ! cle_retrait; then
+        cles=$(mktemp -d)
+        ( cd "$cles" && mokutil --export )
+        for der in "$cles"/MOK-*.der; do
+            if openssl x509 -inform der -in "$der" -noout -subject 2>/dev/null | grep -q "$CLE"; then
+                code=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ' | cut -c1-6)
+                mokutil --generate-hash="$code" > "$cles/hash"
+                mokutil --delete "$der" --hash-file "$cles/hash"
+                echo "$code" > /run/grenos-anti-triche-code
+                chmod 0644 /run/grenos-anti-triche-code
+            fi
+        done
+        rm -rf "$cles"
+    fi
+    etat
+}
+
+retirer() {
+    [ "$(id -u)" = 0 ] || { echo "grenos-anti-triche : à lancer en root" >&2; exit 1; }
+    if [ -x "$SERVICE" ]; then "$SERVICE" uninstall standalone || true; fi
+    if [ -f "$DEMARRAGE" ]; then rm -f "$DEMARRAGE"; update-grub; fi
+}
+
+case "${1:-etat}" in
+    etat) etat ;;
+    preparer) preparer ;;
+    retirer) retirer ;;
+    *) echo "usage : grenos-anti-triche etat|preparer|retirer" >&2; exit 2 ;;
+esac

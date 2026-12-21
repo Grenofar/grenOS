@@ -198,7 +198,7 @@ fn installer(g: &G, args: &[String]) -> i32 {
             lancer(&["flatpak", "install", "-y", "--noninteractive", "flathub", id].map(String::from))
         } else {
             // Le dépôt de l'éditeur (Claude Desktop…), branché seulement ici.
-            let editeur = std::path::Path::new(&format!("/usr/share/grenos/depots/{id}.list")).is_file();
+            let editeur = ["list", "deb"].iter().any(|e| std::path::Path::new(&format!("/usr/share/grenos/depots/{id}.{e}")).is_file());
             let mut code = 0;
             if editeur {
                 let mut c = lanceur();

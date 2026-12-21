@@ -47,6 +47,24 @@ pub async fn jeux_poser_fortnite() -> Result<String, String> {
     Ok(pont::appeler("jeux_poser_fortnite", json!({}))?["manque"].as_str().unwrap_or("").to_string())
 }
 
+/// Le service d'Easy Anti-Cheat et les réglages de démarrage que Fortnite
+/// exige, posés en root par `grenos-anti-triche` (mot de passe demandé par
+/// polkit). Rendu : le nouvel état, ou l'erreur telle quelle.
+#[tauri::command]
+pub async fn jeux_preparer_fortnite() -> Result<Value, String> {
+    let sortie = tauri::async_runtime::spawn_blocking(|| {
+        std::process::Command::new("pkexec").args(["/usr/lib/grenos/grenos-anti-triche", "preparer"]).output()
+    }).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    if !sortie.status.success() {
+        let erreur = String::from_utf8_lossy(&sortie.stderr).trim().to_string();
+        dire(&format!("fortnite : preparation refusee ({})", sortie.status.code().unwrap_or(-1)));
+        // 126 et 127 : la personne a fermé la demande de mot de passe.
+        return Err(if matches!(sortie.status.code(), Some(126 | 127)) { "annule".into() } else { erreur });
+    }
+    dire("fortnite : anti-triche prepare");
+    pont::appeler("jeux_vue", json!({})).map(|v| v["anti_triche"].clone())
+}
+
 /// Les gestes « ouvrir » de la page, par clé : jamais une commande libre.
 fn geste(cle: &str) -> Option<(&'static str, &'static [&'static str])> {
     Some(match cle {
@@ -56,6 +74,10 @@ fn geste(cle: &str) -> Option<(&'static str, &'static [&'static str])> {
         "roblox" => ("flatpak", &["run", "org.vinegarhq.Sober"]),
         "roblox-site" => ("xdg-open", &["https://sober.vinegarhq.org"]),
         "fortnite" => ("gtk-launch", &["grenos-fortnite"]),
+        // Fortnite par le lanceur Epic officiel (son anti-triche ne connaît que lui).
+        "fortnite-jouer" => ("EpicGamesLauncher", &["com.epicgames.launcher://apps/fn%3A4fe75bbc5a674f4f9b356b5c90567da5%3AFortnite?action=launch&silent=true"]),
+        "epic-lanceur" => ("EpicGamesLauncher", &[]),
+        "fortnite-epic" => ("xdg-open", &["https://store.epicgames.com/p/fortnite"]),
         _ => return None,
     })
 }
@@ -72,7 +94,7 @@ mod essais {
 
     #[test]
     fn gestes_connus_seulement() {
-        for c in ["heroic", "epic", "rocket", "roblox", "roblox-site", "fortnite"] {
+        for c in ["heroic", "epic", "rocket", "roblox", "roblox-site", "fortnite", "fortnite-jouer", "epic-lanceur", "fortnite-epic"] {
             assert!(geste(c).is_some(), "{c}");
         }
         assert!(geste("sh").is_none());

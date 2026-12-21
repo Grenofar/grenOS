@@ -537,6 +537,7 @@ fn main() {
             jeux::jeux_paquet_nvidia,
             jeux::jeux_preparer_rocket,
             jeux::jeux_poser_fortnite,
+            jeux::jeux_preparer_fortnite,
             jeux::jeux_ouvrir,
             grenplace::grenplace_catalogue,
             grenplace::grenplace_retards,

@@ -5,6 +5,9 @@
 //!   (`libraryfolders.vdf`). Un jeu installé depuis Steam apparaît donc ici
 //!   sans rien faire : on ne tient pas de liste à côté, on lit la sienne ;
 //! * Heroic — les jeux Epic (legendary) et GOG qu'il a installés ;
+//! * le lanceur Epic officiel (Linux, depuis octobre 2026) — ses
+//!   installations terminées (`installations.jsonl`). C'est par lui que passe
+//!   Fortnite : Epic n'ouvre son anti-triche qu'à son propre lanceur ;
 //! * Flathub — les jeux et lanceurs du catalogue `jeux.json`.
 //!
 //! Les images : d'abord le cache local de Steam, sinon les serveurs
@@ -25,6 +28,10 @@ static CATALOGUE: &str = include_str!("../../config/includes.chroot/usr/share/gr
 
 const STEAM_FLATPAK: &str = "com.valvesoftware.Steam";
 const HEROIC_FLATPAK: &str = "com.heroicgameslauncher.hgl";
+/// Le paquet .deb d'Epic (GrenPlace l'installe) ; son programme s'appelle
+/// `EpicGamesLauncher`. L'AppImage du même lanceur, si la personne l'a posée
+/// elle-même dans ~/Applications, compte aussi.
+const EPIC_PAQUET: &str = "epic-games-launcher";
 
 #[derive(Deserialize, Serialize, Clone)]
 pub struct Plateforme {
@@ -50,7 +57,7 @@ struct Catalogue { plateformes: Vec<Plateforme>, jeux: Vec<Jeu> }
 pub struct JeuLocal {
     id: String,
     nom: String,
-    /// steam | heroic-legendary | heroic-gog | flatpak
+    /// steam | heroic-legendary | heroic-gog | epic | flatpak
     origine: String,
     taille_go: f64,
     image: Option<String>,
@@ -65,6 +72,7 @@ pub struct Vue {
     compte: Vec<JeuLocal>,
     steam: bool,
     heroic: bool,
+    epic: bool,
 }
 
 fn maison() -> PathBuf {
@@ -225,6 +233,56 @@ fn jeux_heroic() -> Vec<JeuLocal> {
     jeux
 }
 
+/// Le lanceur Epic : le paquet, ou une AppImage d'Epic dans ~/Applications.
+fn epic_programme() -> Option<String> {
+    if dans_le_path("EpicGamesLauncher") {
+        return Some("EpicGamesLauncher".into());
+    }
+    let dossier = maison().join("Applications");
+    let mut appimages: Vec<PathBuf> = fs::read_dir(dossier).into_iter().flatten().flatten().map(|e| e.path())
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("EpicGamesLauncher") && n.ends_with(".AppImage")))
+        .collect();
+    appimages.sort();
+    appimages.pop().map(|p| p.to_string_lossy().into_owned())
+}
+
+/// Les installations terminées du lanceur Epic. Le fichier est un journal :
+/// une ligne d'en-tête, puis une ligne par écriture, la plus récente l'emporte
+/// pour une même installation. L'identifiant est celui des liens d'Epic :
+/// « espace:article:application ».
+fn lire_installations_epic(texte: &str) -> Vec<(String, String)> {
+    let mut vues: Vec<(String, serde_json::Value)> = vec![];
+    for ligne in texte.lines() {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(ligne) else { continue };
+        let Some(id) = v.get("installationId").and_then(|i| i.as_str()).map(String::from) else { continue };
+        vues.retain(|(i, _)| *i != id);
+        vues.push((id, v));
+    }
+    vues.into_iter().filter_map(|(_, v)| {
+        if v.get("complete").and_then(|c| c.as_bool()) != Some(true) || v.get("removed").and_then(|r| r.as_bool()) == Some(true) {
+            return None;
+        }
+        let champ = |c: &str| v.get(c).and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let (espace, article, appli) = (champ("namespace"), champ("itemId"), champ("artifactId"));
+        if espace.is_empty() || article.is_empty() || appli.is_empty() {
+            return None;
+        }
+        Some((format!("{espace}:{article}:{appli}"), appli))
+    }).collect()
+}
+
+fn jeux_epic(catalogue: &[Jeu]) -> Vec<JeuLocal> {
+    let chemin = maison().join(".local/share/com.epicgames.eglv2/installations.jsonl");
+    let texte = fs::read_to_string(chemin).unwrap_or_default();
+    lire_installations_epic(&texte).into_iter().map(|(id, appli)| {
+        // Le journal ne dit pas le titre : celui du catalogue quand on le connaît.
+        let nom = catalogue.iter().find(|j| j.identifiant.as_deref() == Some(id.as_str()))
+            .map(|j| j.nom.clone())
+            .unwrap_or_else(|| if appli == "Sugar" { "Rocket League".into() } else { appli });
+        JeuLocal { id, nom, origine: "epic".into(), taille_go: 0.0, image: None }
+    }).collect()
+}
+
 // --------------------------------------------------------------- commandes
 
 #[tauri::command]
@@ -233,23 +291,29 @@ pub async fn lance_vue(images: bool) -> Vue {
     let flatpaks = flatpaks_installes();
     let steam_ok = flatpaks.contains(STEAM_FLATPAK) || dans_le_path("steam");
     let heroic_ok = flatpaks.contains(HEROIC_FLATPAK) || dans_le_path("heroic");
+    let epic_ok = epic_programme().is_some();
     let steam = jeux_steam(images);
     let heroic = jeux_heroic();
+    let epic = jeux_epic(&catalogue.jeux);
+    let epic_ids: HashSet<String> = epic.iter().map(|j| j.id.clone()).collect();
     let steam_ids: HashSet<String> = steam.iter().map(|j| j.id.clone()).collect();
     let heroic_ids: HashSet<String> = heroic.iter().map(|j| j.id.clone()).collect();
 
     let plateformes = catalogue.plateformes.into_iter().map(|mut p| {
-        p.installe = flatpaks.contains(&p.identifiant) || (p.cle == "steam" && steam_ok) || (p.cle == "heroic" && heroic_ok);
+        p.installe = flatpaks.contains(&p.identifiant) || (p.cle == "steam" && steam_ok) || (p.cle == "heroic" && heroic_ok) || (p.cle == "epic" && epic_ok);
         p
     }).collect();
 
     let mut bibliotheque = steam;
     bibliotheque.extend(heroic);
+    bibliotheque.extend(epic);
     let jeux: Vec<Jeu> = catalogue.jeux.into_iter().map(|mut j| {
         j.installe = match j.source.as_str() {
             "flatpak" => j.identifiant.as_ref().map(|i| flatpaks.contains(i)).unwrap_or(false),
             "steam" => j.steam.map(|s| steam_ids.contains(&s.to_string())).unwrap_or(false),
-            "heroic" => j.identifiant.as_ref().map(|i| heroic_ids.contains(i)).unwrap_or(false)
+            "epic" => j.identifiant.as_ref().map(|i| epic_ids.contains(i)).unwrap_or(false),
+            // Un jeu Epic de Heroic installé par le lanceur d'Epic compte aussi.
+            "heroic" => j.identifiant.as_ref().map(|i| heroic_ids.contains(i) || epic_ids.iter().any(|e| e.ends_with(&format!(":{i}")))).unwrap_or(false)
                 || j.steam.map(|s| steam_ids.contains(&s.to_string())).unwrap_or(false),
             _ => false,
         };
@@ -267,7 +331,7 @@ pub async fn lance_vue(images: bool) -> Vue {
         .into_iter()
         .map(|(id, nom)| JeuLocal { id: id.to_string(), nom, origine: "steam-compte".into(), taille_go: 0.0, image: None })
         .collect();
-    Vue { plateformes, jeux, bibliotheque, compte, steam: steam_ok, heroic: heroic_ok }
+    Vue { plateformes, jeux, bibliotheque, compte, steam: steam_ok, heroic: heroic_ok, epic: epic_ok }
 }
 
 fn detacher(programme: &str, arguments: &[&str]) -> Result<(), String> {
@@ -297,6 +361,22 @@ fn heroic(url: &str) -> Result<(), String> {
     }
 }
 
+fn epic(url: &str) -> Result<(), String> {
+    let Some(programme) = epic_programme() else {
+        return Err("Le lanceur Epic n'est pas installé : installe-le depuis l'onglet Plateformes.".into());
+    };
+    let url: &[&str] = if url.is_empty() { &[] } else { std::slice::from_ref(&url) };
+    detacher(&programme, url)
+}
+
+/// Le lien d'Epic qui lance un jeu : « espace:article:application », les
+/// deux-points encodés. Rien d'autre que des lettres, chiffres, _ et - entre.
+fn lien_epic(id: &str) -> Option<String> {
+    let morceaux: Vec<&str> = id.split(':').collect();
+    let sain = morceaux.len() == 3 && morceaux.iter().all(|m| !m.is_empty() && m.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'));
+    sain.then(|| format!("com.epicgames.launcher://apps/{}?action=launch&silent=true", morceaux.join("%3A")))
+}
+
 /// Jouer. `origine` vient de la bibliothèque ou du catalogue.
 #[tauri::command]
 pub fn lance_jouer(origine: String, id: String) -> Result<(), String> {
@@ -308,6 +388,7 @@ pub fn lance_jouer(origine: String, id: String) -> Result<(), String> {
         "steam" => steam(&format!("steam://rungameid/{}", id.parse::<u32>().map_err(|_| "appid refusé")?)),
         "heroic-legendary" => heroic(&format!("heroic://launch?appName={id}&runner=legendary")),
         "heroic-gog" => heroic(&format!("heroic://launch?appName={id}&runner=gog")),
+        "epic" => epic(&lien_epic(&id).ok_or("identifiant Epic refusé")?),
         "flatpak" => detacher("flatpak", &["run", &id]),
         "nuage" => {
             if !id.starts_with("https://") {
@@ -339,6 +420,7 @@ pub fn lance_ouvrir(plateforme: String) -> Result<(), String> {
     match plateforme.as_str() {
         "steam" => steam("steam://open/games"),
         "heroic" => heroic(""),
+        "epic" => epic(""),
         _ => Err("plateforme inconnue".into()),
     }
 }
@@ -413,12 +495,29 @@ mod essais {
     use super::*;
 
     #[test]
+    fn installations_epic() {
+        let journal = concat!(
+            "{\"version\":1,\"entries\":0}\n",
+            "{\"installationId\":\"A\",\"complete\":false,\"namespace\":\"fn\",\"itemId\":\"4fe7\",\"artifactId\":\"Fortnite\"}\n",
+            "{\"installationId\":\"B\",\"complete\":true,\"namespace\":\"9773\",\"itemId\":\"5301\",\"artifactId\":\"Sugar\"}\n",
+            "{\"installationId\":\"A\",\"complete\":true,\"namespace\":\"fn\",\"itemId\":\"4fe7\",\"artifactId\":\"Fortnite\"}\n",
+            "pas du json\n",
+            "{\"installationId\":\"B\",\"complete\":true,\"removed\":true,\"namespace\":\"9773\",\"itemId\":\"5301\",\"artifactId\":\"Sugar\"}\n");
+        assert_eq!(lire_installations_epic(journal), vec![("fn:4fe7:Fortnite".to_string(), "Fortnite".to_string())]);
+        assert_eq!(lien_epic("fn:4fe7:Fortnite").unwrap(), "com.epicgames.launcher://apps/fn%3A4fe7%3AFortnite?action=launch&silent=true");
+        for refuse in ["fn:4fe7", "fn:4fe7:For tnite", "fn:4fe7:a&b", "::", "fn:4fe7:x:y"] {
+            assert!(lien_epic(refuse).is_none(), "{refuse}");
+        }
+    }
+
+    #[test]
     fn catalogue_tient() {
         let c: Catalogue = serde_json::from_str(CATALOGUE).unwrap();
         assert!(c.jeux.len() >= 20);
         for j in &c.jeux {
             match j.source.as_str() {
                 "flatpak" | "heroic" => assert!(j.identifiant.is_some(), "{} sans identifiant", j.cle),
+                "epic" => assert!(lien_epic(j.identifiant.as_deref().unwrap_or("")).is_some(), "{} : identifiant Epic", j.cle),
                 "steam" => assert!(j.steam.is_some(), "{} sans appid", j.cle),
                 "nuage" => assert!(j.adresse.as_deref().unwrap_or("").starts_with("https://")),
                 "aucune" => assert_eq!(j.etat, "indisponible"),

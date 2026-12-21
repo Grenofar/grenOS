@@ -22,6 +22,7 @@
 #   <paquet>.asc / .gpg   sa clé, texte ou binaire
 #   <paquet>.avec         des paquets à installer avec (lus par GrenPlace)
 #   <paquet>.pref         sa règle de priorité apt (preferences.d)
+#   <paquet>.deb          l'adresse du .deb, pour un éditeur SANS dépôt (Epic)
 #   <paquet>.dkms         un MODULE DU NOYAU (pilote) : installable seulement
 #                         sur un système installé, signé si le Secure Boot
 #                         est actif, et vérifié après coup (--apres)
@@ -43,6 +44,34 @@ case "$paquet" in
 esac
 
 DEPOTS=/usr/share/grenos/depots
+
+# UN ÉDITEUR SANS DÉPÔT (21 décembre, « ajoute Epic Games à GrenPlace ») :
+# Epic publie son lanceur pour Linux en un seul .deb, à une adresse fixe qui
+# donne toujours la dernière version, sans dépôt apt. <paquet>.deb contient
+# cette adresse. On télécharge (https seulement), on vérifie que c'est bien
+# ce paquet-là, et apt l'installe avec ses dépendances. Une mise à jour
+# depuis GrenPlace repasse ici : c'est elle qui apporte la version neuve.
+if [ -f "$DEPOTS/$paquet.deb" ]; then
+    [ -n "$apres" ] && exit 0
+    url=$(head -n1 "$DEPOTS/$paquet.deb")
+    case "$url" in
+        https://*) ;;
+        *) echo "grenos-depot-editeur : adresse refusee pour $paquet" >&2; exit 2 ;;
+    esac
+    dossier=$(mktemp -d)
+    trap 'rm -rf "$dossier"' EXIT
+    chmod 0755 "$dossier"    # apt lit le fichier sous son propre compte (_apt)
+    curl -fsSL --proto '=https' -o "$dossier/$paquet.deb" "$url"
+    if [ "$(dpkg-deb -f "$dossier/$paquet.deb" Package 2>/dev/null)" != "$paquet" ]; then
+        echo "grenos-depot-editeur : le fichier telecharge n'est pas $paquet" >&2
+        exit 1
+    fi
+    chmod 0644 "$dossier/$paquet.deb"
+    apt-get install -y "$dossier/$paquet.deb"
+    echo "grenos: $paquet $(dpkg-deb -f "$dossier/$paquet.deb" Version) installe depuis l'editeur"
+    exit 0
+fi
+
 [ -f "$DEPOTS/$paquet.list" ] || exit 0
 # La clé qui signe les modules DKMS : les chemins par défaut de DKMS.
 MOK_CLE=/var/lib/dkms/mok.key
