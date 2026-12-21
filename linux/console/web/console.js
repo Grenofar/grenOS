@@ -113,7 +113,7 @@
     D.enCours.hidden = !ouvert;
     if (ouvert) D.enCours.replaceChildren(el("i.point-vert"), el("span", ouvert.nom));
     const enLigne = amis ? amis.amis.filter((a) => a.etat !== "hors-ligne").length : 0;
-    D.amis.replaceChildren(icone("amis"), enLigne ? el("span", String(enLigne)) : null);
+    D.amis.replaceChildren(...[icone("amis"), enLigne ? el("span", String(enLigne)) : null].filter(Boolean));
     D.amis.title = enLigne ? `${enLigne} amis en ligne` : "Amis";
   }
 
@@ -1465,10 +1465,10 @@
     if (dem) demarrage = dem.choix;
     amis = lesAmis;
     chargerDiscord();
-    if (jeu && jeu.jeu) {
-      const b = vue.bibliotheque.find((x) => x.origine === jeu.jeu.origine && x.id === jeu.jeu.id);
-      ouvert = { ...jeu.jeu, nom: (b && b.nom) || jeu.jeu.nom || "Un jeu", appid: b ? appidDe(b) : null };
-    }
+    // Un jeu déjà ouvert : seulement s'il est dans la bibliothèque (une
+    // application Flatpak comme Discord n'est pas un jeu).
+    const b = jeu && jeu.jeu && vue.bibliotheque.find((x) => x.origine === jeu.jeu.origine && x.id === jeu.jeu.id);
+    if (b) ouvert = { origine: b.origine, id: b.id, nom: b.nom, appid: appidDe(b) };
     dessiner();
     focus2.premier(D.page);
     tutoriel();

@@ -218,12 +218,26 @@ fn jeux_qui_tournent() -> Vec<(JeuOuvert, Option<u32>)> {
             }
         }
     }
+    // Flatpak : seulement les jeux du catalogue de GrenLaunch (Discord, le
+    // navigateur… sont des Flatpak aussi, et ne sont pas des jeux).
+    let jeux_flatpak = jeux_flatpak();
     for app in sortie("flatpak", &["ps", "--columns=application"]).lines().map(str::trim) {
-        if app.is_empty() || app == "com.valvesoftware.Steam" || app == "com.heroicgameslauncher.hgl" { continue; }
+        if !jeux_flatpak.iter().any(|j| j == app) { continue; }
         let j = JeuOuvert { origine: "flatpak".into(), id: app.into() };
         if !vus.iter().any(|(v, _)| v == &j) { vus.push((j, None)); }
     }
     vus
+}
+
+static CATALOGUE: &str = include_str!("../../../config/includes.chroot/usr/share/grenos/jeux.json");
+
+/// Les identifiants Flatpak des jeux du catalogue (pas ceux des plateformes).
+fn jeux_flatpak() -> Vec<String> {
+    let v: serde_json::Value = serde_json::from_str(CATALOGUE).unwrap_or_default();
+    v["jeux"].as_array().into_iter().flatten()
+        .filter(|j| j["source"] == "flatpak")
+        .filter_map(|j| j["identifiant"].as_str().map(String::from))
+        .collect()
 }
 
 #[tauri::command]
@@ -294,6 +308,13 @@ pub fn installer() -> Result<(), String> {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn flatpak_seulement_les_jeux() {
+        let j = jeux_flatpak();
+        assert!(j.iter().any(|x| x == "net.supertuxkart.SuperTuxKart"));
+        assert!(!j.iter().any(|x| x == "com.valvesoftware.Steam" || x == "com.discordapp.Discord"));
+    }
 
     #[test]
     fn versions() {
