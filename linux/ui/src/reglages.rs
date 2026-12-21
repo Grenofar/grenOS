@@ -1,4 +1,4 @@
-//! Les Réglages : tout ce qui se règle, au même endroit — douze pages.
+//! Les Réglages : tout ce qui se règle, au même endroit — treize pages.
 //!
 //! Repris de `grenos-parametres` (Python) le 18 novembre. Ce que la fenêtre
 //! change, elle le change pour de vrai : la définition par RandR (ecran.py),

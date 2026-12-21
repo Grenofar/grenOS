@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-21-mode-jeu",
+      "date": "2026-12-21",
+      "genre": "nouveaute",
+      "titre": "Mode jeu : grenOS Console, tes jeux à la manette",
+      "texte": "Nouveau dans Paramètres : la page « Mode jeu ». Un bouton installe grenOS Console, une deuxième interface façon console de salon : tes jeux en grandes tuiles, tout à la manette, un clavier virtuel en français, tes amis, un navigateur, et le bouton Xbox pour revenir à la Console pendant un jeu sans le fermer. Elle n'est pas installée d'office : elle se télécharge depuis la page GitHub de grenOS seulement si tu cliques, et « Désinstaller » remet le PC comme avant. Tu peux aussi choisir de démarrer directement sur la Console."
+    },
+    {
       "id": "2026-12-21-navigateur-dans-applications",
       "date": "2026-12-21",
       "genre": "correctif",

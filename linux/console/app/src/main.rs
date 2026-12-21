@@ -12,6 +12,9 @@
 //! Une seule Console à la fois : la relancer (menu, bouton Xbox, dock) ne fait
 //! que montrer celle qui tourne, par une prise Unix dans $XDG_RUNTIME_DIR.
 
+// lance.rs sert aussi à GrenLaunch : ce que la Console n'emploie pas (le
+// paquet du lanceur Epic) ne compte pas comme une faute.
+#[allow(dead_code)]
 #[path = "../../../ui/src/lance.rs"]
 mod lance;
 #[path = "../../../ui/src/steam_compte.rs"]
