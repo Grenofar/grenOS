@@ -20,6 +20,7 @@ mod steam_compte;
 mod amis;
 mod console;
 mod manette;
+mod navigateur;
 mod systeme;
 
 use std::io::{Read, Write};
@@ -132,6 +133,9 @@ fn main() {
             amis::console_cle_steam,
             amis::console_discord,
             amis::console_discord_serveur,
+            navigateur::console_navigateur,
+            navigateur::console_navigateur_action,
+            console::console_journal,
         ])
         .run(tauri::generate_context!())
         .expect("grenOS Console n'a pas pu démarrer");

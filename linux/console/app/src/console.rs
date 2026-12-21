@@ -298,6 +298,12 @@ pub fn console_fermer_jeu(origine: String, id: String) -> Result<Geste, String> 
     }
 }
 
+/// Une ligne de la page dans le journal de l'application.
+#[tauri::command]
+pub fn console_journal(texte: String) {
+    dire(&format!("page : {}", texte.chars().take(200).collect::<String>()));
+}
+
 /// Le lanceur Epic (paquet Debian) : la Console renvoie à GrenPlace, qui a la
 /// fenêtre d'installation de grenOS.
 #[tauri::command]

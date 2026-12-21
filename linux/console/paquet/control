@@ -2,7 +2,7 @@ Package: grenos-console
 Version: @VERSION@
 Architecture: amd64
 Maintainer: grenOS <grenos@grenos-dev.vercel.app>
-Depends: grenos-desktop, libwebkit2gtk-4.1-0, curl, udev, policykit-1 | polkitd
+Depends: grenos-desktop, libwebkit2gtk-4.1-0, curl, xdotool, udev, policykit-1 | polkitd
 Section: games
 Priority: optional
 Homepage: https://github.com/Grenofar/grenOS

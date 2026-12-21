@@ -1,7 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "La fenêtre de grenOS Console : les événements de Tauri, et ses propres commandes (déclarées en Rust).",
-  "windows": ["*"],
-  "permissions": ["core:default"]
+  "description": "La fenêtre de grenOS Console : les événements de Tauri, et ses propres commandes (déclarées en Rust). Le navigateur (fenêtre « navigateur », pages du web) n'a AUCUN accès à Tauri.",
+  "windows": [
+    "console"
+  ],
+  "permissions": [
+    "core:default"
+  ]
 }

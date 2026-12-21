@@ -308,6 +308,7 @@
           entreeVolet("v-reprendre", "jouer", ouvert ? `Reprendre ${ouvert.nom}` : "Reprendre", () => fermerVolet(true), "Reprendre"),
           entreeVolet("v-menu", "maison", "Menu principal", () => fermerVolet(false)),
           entreeVolet("v-amis", "amis", "Tous mes amis", () => { fermerVolet(false); panneauAmis(); }),
+          entreeVolet("v-web", "globe", "Navigateur", () => { fermerVolet(false); navigateur(); }),
           ouvert ? entreeVolet("v-fermer", "croix", `Fermer ${ouvert.nom}`, async () => { fermerVolet(false); await fermerJeu(); }) : null,
           entreeVolet("v-veille", "lune", "Mettre en veille", () => { fermerVolet(false); veille(); })),
         el("div.volet-aide", el("span", picto("b"), "Rejouer"), el("span", picto("lb"), picto("rb"), "Amis · Discord"))),
@@ -539,6 +540,13 @@
       face: el("div.jaquette.face-bureau", el("div.mini-bureau", el("i"), el("i"), el("i"), el("i")), icone("bureau"), el("span.titre-jaquette", "Bureau grenOS")) });
   }
 
+  /** Le navigateur : le web à la manette. */
+  function tuileNavigateur() {
+    return tuile({ cle: "navigateur", nom: "Navigateur", sous: "Le web à la manette", couleurs: ["#0b1220", "#0e7490"], forme: "portrait", aide: "Ouvrir",
+      classe: "speciale", faire: navigateur,
+      face: el("div.jaquette.face-navigateur", icone("globe"), el("span.titre-jaquette", "Navigateur")) });
+  }
+
   function tuileLien(cle, nom, sous, ic, faire, forme = "portrait") {
     return tuile({ cle, nom, sous, couleurs: ["#11141d", "#1b2030"], forme, aide: "Ouvrir", classe: "lien", faire,
       face: el("div.jaquette.face-lien", icone(ic), el("span", nom)) });
@@ -564,7 +572,7 @@
       etiquette = "En cours";
       actions = [
         el("button.bouton.principal", { type: "button", "data-f": "", "data-cle": "heros-reprendre", "data-aide": "Reprendre", onclick: reprendre }, icone("jouer"), "Reprendre"),
-        el("button.bouton", { type: "button", "data-f": "", "data-cle": "heros-fermer", "data-aide": "Fermer le jeu", onclick: () => fermerJeu() }, icone("croix"), "Fermer le jeu"),
+        el("button.bouton", { type: "button", "data-f": "", "data-cle": "heros-fermer", "data-aide": `Fermer ${ouvert.nom}`, onclick: () => fermerJeu() }, icone("croix"), `Fermer ${ouvert.nom}`),
       ];
     } else if (biblio.length && derniers.length) {
       const b = biblio[0];
@@ -591,7 +599,7 @@
     const suggestions = vue.jeux.filter((j) => !j.installe && j.etat !== "indisponible" && j.steam).filter((_, i) => i % 9 === 3).slice(0, 5);
     return [
       carteReprendre(),
-      rangee("Mes jeux", [tuileBureau(), ...recents, tuileLien("tout-biblio", "Toute la bibliothèque", `${vue.bibliotheque.length} jeux`, "grille", () => allerA("bibliotheque"))], "mes-jeux"),
+      rangee("Mes jeux", [tuileBureau(), tuileNavigateur(), ...recents, tuileLien("tout-biblio", "Toute la bibliothèque", `${vue.bibliotheque.length} jeux`, "grille", () => allerA("bibliotheque"))], "mes-jeux"),
       rangeeAmis(),
       rangee("Pour toi", [...suggestions.map((j) => tuileCatalogue(j)), tuileLien("vers-boutique", "Ouvrir la Boutique", `${vue.jeux.filter((j) => j.etat !== "indisponible").length} jeux`, "sac", () => allerA("boutique"), "paysage")], "pour-toi", "dans la Boutique"),
     ];
@@ -1151,7 +1159,7 @@
           : enCompte ? { texte: "Installer avec Steam", icone: "paquet", faire: () => steamInstaller(b.id, b.nom) }
             : { texte: "Jouer", icone: "jouer", faire: () => jouer(b.origine, b.id, b.nom, appidDe(b)) };
       const actions = [boutonAction(act)];
-      if (estOuvert) actions.push(boutonAction({ texte: "Fermer le jeu", icone: "croix", faire: () => fermerJeu() }, "fermer-jeu"));
+      if (estOuvert) actions.push(boutonAction({ texte: `Fermer ${b.nom}`, icone: "croix", faire: () => fermerJeu() }, "fermer-jeu"));
       if (!enCompte) {
         const fav = favoris.has(`${b.origine}|${b.id}`);
         actions.push(boutonAction({ texte: fav ? "Retirer des favoris" : "Ajouter aux favoris", icone: "etoile", faire: () => {
@@ -1259,6 +1267,90 @@
     saisir();
   }
 
+  // ------------------------------------------------------------ navigateur
+  // Des favoris, une adresse (ou une recherche) au clavier virtuel, les
+  // derniers sites. La page s'ouvre en plein écran ; la manette y devient une
+  // souris (Rust : stick gauche = souris, A = clic, stick droit = défiler,
+  // B = page précédente, Y = écrire, Xbox = revenir ici).
+  const FAVORIS = [
+    ["YouTube", "https://www.youtube.com", "#ff0033"],
+    ["Twitch", "https://www.twitch.tv", "#9146ff"],
+    ["Xbox Cloud Gaming", "https://www.xbox.com/fr-FR/play", "#107c10"],
+    ["GeForce NOW", "https://play.geforcenow.com", "#76b900"],
+    ["Discord", "https://discord.com/app", "#5865f2"],
+    ["Google", "https://www.google.com", "#4285f4"],
+    ["Wikipédia", "https://fr.wikipedia.org", "#636466"],
+    ["Reddit", "https://www.reddit.com", "#ff4500"],
+  ];
+
+  function adresseDe(texte) {
+    const t = texte.trim();
+    if (!t) return null;
+    if (/^https?:\/\//i.test(t)) return t;
+    if (/^[^\s]+\.[a-z]{2,}(\/.*)?$/i.test(t)) return `https://${t}`;
+    return `https://duckduckgo.com/?q=${encodeURIComponent(t)}`;
+  }
+
+  async function ouvrirSite(url, nom) {
+    const hist = lire("console.web", []).filter((h) => h.url !== url);
+    hist.unshift({ url, nom: nom || url.replace(/^https?:\/\//, "").replace(/\/$/, "") });
+    localStorage.setItem("console.web", JSON.stringify(hist.slice(0, 8)));
+    try {
+      await pont.appeler("console_navigateur", { url });
+      if (pont.SIMULE) navigateurSimule(url);
+    } catch (e) { toast(String(e.message || e)); }
+  }
+
+  function navigateur() {
+    if (couches.some((c) => c.noeud.classList.contains("ecran-web"))) return;
+    const n = el("div.couche.ecran-web.defile", { role: "dialog", "aria-label": "Navigateur" });
+    const remplir = () => {
+      const hist = lire("console.web", []);
+      const site = (cle, nom, url, couleur, sous) => {
+        const b = el("button.site", { type: "button", "data-f": "", "data-cle": cle, "data-aide": "Ouvrir", style: `--c:${couleur}`, onclick: () => ouvrirSite(url, nom) },
+          el("span.site-lettre", nom.slice(0, 1).toUpperCase()), el("b", nom), sous ? el("small", sous) : null);
+        return b;
+      };
+      n.replaceChildren(...[
+        el("div.entete-page.haut-de-page", icone("globe"), el("h1", "Navigateur")),
+        el("button.champ-recherche.adresse", { type: "button", "data-f": "", "data-cle": "adresse", "data-aide": "Écrire", onclick: () => clavier.ouvrir({
+          titre: "Adresse ou recherche", indice: "youtube.com, ou ce que tu cherches", max: 120,
+          surValider: (v) => { const u = adresseDe(v); if (u) ouvrirSite(u); },
+        }) }, icone("loupe"), el("span.indice", "Une adresse, ou ce que tu cherches…"), picto("y")),
+        el("h2.titre-section", "Favoris"),
+        el("div.sites", { "data-groupe": "favoris" }, ...FAVORIS.map(([nom, url, c], i) => site(`fav-${i}`, nom, url, c))),
+        hist.length ? el("h2.titre-section", "Derniers sites") : null,
+        hist.length ? el("div.sites", { "data-groupe": "historique" }, ...hist.map((h, i) => site(`hist-${i}`, h.nom, h.url, couleursDe(h.nom)[1], h.url.replace(/^https?:\/\//, "").slice(0, 40)))) : null,
+        el("div.aide-web",
+          el("b", "Dans une page"),
+          el("span", picto("stick"), "Stick gauche : la souris"), el("span", picto("a"), "Cliquer"), el("span", picto("droite"), "Stick droit : défiler"),
+          el("span", picto("b"), "Page précédente"), el("span", picto("y"), "Écrire"), el("span", picto("x"), "Recharger"), el("span", picto("guide"), "Revenir ici")),
+      ].filter(Boolean));
+    };
+    remplir();
+    const c = ouvrirCouche(n);
+    c.redessiner = remplir;
+    c.chercher = () => n.querySelector('[data-cle="adresse"]').click();
+  }
+
+  /** Dans la maquette : la page ne s'ouvre pas, on montre ce qui se passerait. */
+  function navigateurSimule(url) {
+    const n = el("div.couche.web-simule", { role: "dialog", "aria-label": url },
+      el("div.web-barre", icone("globe"), el("span", url)),
+      el("div.web-centre", el("span.etiquette", "Maquette"), el("h2", "La page s'ouvrirait ici, en plein écran"),
+        el("p", "Dans grenOS : stick gauche = la souris, A = cliquer, stick droit = défiler, B = page précédente, Y = écrire, Xbox = revenir à la Console."),
+        el("button.bouton", { type: "button", "data-f": "", "data-cle": "web-retour", "data-aide": "Revenir", onclick: () => fermerCouche(n) }, picto("guide"), "Revenir à la Console")));
+    ouvrirCouche(n);
+  }
+
+  pont.ecouter("console-navigateur-ecrire", () => {
+    clavier.ouvrir({
+      titre: "Écrire dans la page", indice: "Le texte ira dans le champ choisi", max: 200,
+      surValider: (v) => pont.appeler("console_navigateur_action", { action: "texte", texte: v }).catch((e) => toast(String(e.message || e))),
+      surFermer: () => pont.appeler("console_navigateur_action", { action: "texte", texte: "" }).catch(() => {}),
+    });
+  });
+
   // ----------------------------------------------------------- menu rapide
   async function veille() {
     const r = await pont.appeler("console_veille", {}).catch((e) => { toast(String(e.message || e)); return null; });
@@ -1279,6 +1371,7 @@
         entreeMenu("m-amis", "amis", "Amis", () => { fermerCouche(n); panneauAmis(); }),
         entreeMenu("m-chercher", "loupe", "Rechercher", () => { fermerCouche(n); recherche(); }),
         entreeMenu("m-bureau", "bureau", "Bureau grenOS", () => { fermerCouche(n); bureau(); }),
+        entreeMenu("m-web", "globe", "Navigateur", () => { fermerCouche(n); navigateur(); }),
         entreeMenu("m-veille", "lune", "Mettre en veille", () => { fermerCouche(n); veille(); }),
         entreeMenu("m-eteindre", "eteindre", "Éteindre", () => { fermerCouche(n); toast(pont.SIMULE ? "Simulé : le PC s'éteindrait." : "Arrêt…"); })));
     n.addEventListener("click", (e) => { if (e.target === n) fermerCouche(n); });
@@ -1334,6 +1427,18 @@
   }
 
   // --------------------------------------------------------------- gestes
+  // L'appui se voit : l'élément s'enfonce, une onde lumineuse en part.
+  function appuyer(n) {
+    n.classList.remove("appui");
+    void n.offsetWidth;
+    n.classList.add("appui");
+    setTimeout(() => n.classList.remove("appui"), 450);
+  }
+  document.addEventListener("pointerdown", (e) => {
+    const n = e.target.closest && e.target.closest("[data-f]");
+    if (n) appuyer(n);
+  });
+
   function geste(nom) {
     const haut = couches[couches.length - 1];
     switch (nom) {
@@ -1343,9 +1448,15 @@
         if (!focus2.deplacer(nom)) entree.vibrer(30, 0.15);
         return true;
       }
-      case "a":
-        if (focus2.actuel) { focus2.actuel.click(); entree.vibrer(25, 0.2); }
+      case "a": {
+        const n = focus2.actuel;
+        if (!n) return true;
+        appuyer(n);
+        entree.vibrer(25, 0.2);
+        // Le temps de voir l'appui avant que l'écran change.
+        setTimeout(() => n.click(), 110);
         return true;
+      }
       case "b":
         if (haut) {
           if (haut.superpose) fermerVolet(true);
@@ -1362,6 +1473,7 @@
         return true;
       case "y":
         if (!haut) recherche();
+        else if (haut.chercher) haut.chercher();
         return true;
       case "lb": case "rb": {
         if (haut && haut.superpose) { haut.basculer(); return true; }
@@ -1404,6 +1516,11 @@
   }
   entree.ecouter(geste);
 
+  /** Une ligne dans le journal de l'application (stderr), pour comprendre un souci. */
+  function journal(texte) {
+    if (!pont.SIMULE) pont.appeler("console_journal", { texte }).catch(() => {});
+  }
+
   // ------------------------------------------------------- rafraîchir
   async function rafraichir() {
     const avant = vue ? new Set(vue.bibliotheque.map((b) => `${b.origine}|${b.id}`)) : null;
@@ -1438,8 +1555,16 @@
   // Dans grenOS : le bouton Xbox, lu par Rust même quand un jeu a l'écran.
   // Rust a fait revenir la Console (bouton Xbox pendant un jeu ou sur le
   // bureau) : le volet si un jeu est ouvert, l'accueil sinon.
-  pont.ecouter("console-revenue", () => {
+  pont.ecouter("console-revenue", async () => {
     dernierRetour = Date.now();
+    // Le jeu lancé ailleurs (Steam, GrenLaunch), ou oublié par la page : on
+    // demande à Rust ce qui tourne, et on le retrouve dans la bibliothèque.
+    if (!ouvert) {
+      const r = await pont.appeler("console_jeu_ouvert", {}).catch(() => null);
+      const b = r && r.jeu && vue.bibliotheque.find((x) => x.origine === r.jeu.origine && x.id === r.jeu.id);
+      if (b) { ouvert = { origine: b.origine, id: b.id, nom: b.nom, appid: appidDe(b) }; majBarre(); }
+    }
+    journal(`revenue : ${ouvert ? "volet sur " + ouvert.nom : "accueil (aucun jeu ouvert)"}`);
     if (ouvert) superposer();
     else { document.body.classList.remove("superpose"); allerA("accueil"); }
   });
