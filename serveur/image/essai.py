@@ -2,13 +2,16 @@
 """L'ISO de grenOS Serveur, pour de vrai : installée dans une machine
 virtuelle, démarrée, reliée par son code, commandée, éteinte par son bouton.
 
-    python3 serveur/image/essai.py <image.iso> <grenserveur> [--uefi] [--rapide] [--application <grenserveurs.deb>]
+    python3 serveur/image/essai.py <image.iso> <grenserveur> [--uefi] [--cle] [--rapide] [--application <grenserveurs.deb>]
 
+--cle : démarrer (en UEFI) sur une clé USB FAT32 où les fichiers de l'ISO ont été
+copiés, ce que fait le créateur de clé (createur/), au lieu de l'ISO elle-même.
 --rapide : installer, démarrer, relier ; sans l'installation d'une application.
 --application : la machine devient ensuite un PC ordinaire (pare-feu fermé,
 compte root verrouillé, comme sur grenOS) qui installe le .deb de GrenPlace et
 choisit d'être un serveur.
-Demande qemu-system-x86 (et ovmf pour --uefi), le client OpenSSH, et KVM.
+Demande qemu-system-x86 (et ovmf pour --uefi ; xorriso, mtools, dosfstools et
+fdisk pour --cle), le client OpenSSH, et KVM.
 """
 import codecs
 import json
@@ -22,7 +25,8 @@ import tempfile
 import time
 
 iso, prog = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
-UEFI, RAPIDE = "--uefi" in sys.argv, "--rapide" in sys.argv
+CLE, RAPIDE = "--cle" in sys.argv, "--rapide" in sys.argv
+UEFI = CLE or "--uefi" in sys.argv
 APPLICATION = os.path.abspath(sys.argv[sys.argv.index("--application") + 1]) if "--application" in sys.argv else None
 D = tempfile.mkdtemp(prefix="essai-serveur-")
 MDP = "essai-grenos"
@@ -52,7 +56,9 @@ class Machine:
             a += ["-accel", "kvm", "-cpu", "host"]
         if UEFI:
             a += ["-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd", "-drive", f"if=pflash,format=raw,file={D}/vars.fd"]
-        if cd:
+        if cd and CLE:
+            a += ["-drive", f"if=none,id=cle,format=raw,file={D}/cle.img", "-device", "qemu-xhci", "-device", "usb-storage,drive=cle,removable=on,bootindex=0"]
+        elif cd:
             a += ["-cdrom", iso, "-boot", "d"]
         self.p = subprocess.Popen(a)
         for _ in range(100):
@@ -119,6 +125,21 @@ class Machine:
         dit(f"ok : éteinte en {time.time() - t:.0f} s")
 
 
+def faire_la_cle():
+    """La clé du créateur : MBR, une partition FAT32 active, les fichiers de
+    l'ISO copiés, chacun relu contre sha256sum.txt."""
+    img, d = f"{D}/cle.img", f"{D}/iso"
+    subprocess.run(["xorriso", "-osirrox", "on", "-indev", iso, "-extract", "/", d], check=True, capture_output=True)
+    # xorriso rend les fichiers en lecture seule, comme sur l'ISO.
+    subprocess.run(["chmod", "-R", "u+w", d], check=True)
+    subprocess.run(["sha256sum", "--quiet", "-c", "sha256sum.txt"], cwd=d, check=True)
+    subprocess.run(["truncate", "-s", "1G", img], check=True)
+    subprocess.run(["sfdisk", "-q", img], input=b"label: dos\nstart=2048, type=c, bootable\n", check=True)
+    subprocess.run(["mkfs.vfat", "-F", "32", "-n", "GRENOS", "--offset", "2048", img, str((1024 - 1) * 1024)], check=True, capture_output=True)
+    subprocess.run(["mcopy", "-s", "-i", img + "@@1M", *(os.path.join(d, x) for x in os.listdir(d)), "::"], check=True)
+    shutil.rmtree(d)
+
+
 def dit(texte):
     print(f"[{time.time() - debut:4.0f} s] {texte}", flush=True)
 
@@ -169,11 +190,13 @@ try:
     if UEFI:
         shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.fd", f"{D}/vars.fd")
 
+    if CLE:
+        faire_la_cle()
     m = Machine(1024, cd=True)
     m.attendre("serial port", 60)
     m.taper("s")
     m.attendre(r"Langue / Language", 90)
-    dit("l'installateur est là" + (" (UEFI)" if UEFI else " (BIOS)"))
+    dit("l'installateur est là" + (" (clé USB)" if CLE else " (UEFI)" if UEFI else " (BIOS)"))
     m.attendre(r"\[1\] "); m.taper("1\n")
     m.attendre(r"\[serveur\] "); m.taper("Mauvais Nom\n")
     m.attendre(r"\[serveur\] "); m.taper("essai\n")
@@ -183,6 +206,7 @@ try:
     m.attendre("EFFACER : "); m.taper("EFFACER\n")
     m.attendre("est installé", 180)
     dit("installé")
+    exige("/dev/sda" not in m.tout, "la clé d'installation n'est pas proposée comme disque à effacer")
     m.p.terminate(); m.p.wait()
     if os.environ.get("ESSAI_DISQUE"):
         shutil.copy(f"{D}/disque.qcow2", os.environ["ESSAI_DISQUE"])

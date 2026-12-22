@@ -83,6 +83,14 @@ G
   mcopy -i "$T/efi.img" "$T/shimx64.efi.signed" ::/EFI/BOOT/BOOTX64.EFI
   mcopy -i "$T/efi.img" "$T/gcdx64.efi.signed" ::/EFI/BOOT/grubx64.efi
   mcopy -i "$T/efi.img" "$T/mmx64.efi.signed" ::/EFI/BOOT/mmx64.efi
+  # Les mêmes en fichiers ordinaires, et l'empreinte de chacun : le créateur de
+  # clé (createur/) COPIE l'ISO sur une clé FAT32 puis relit tout. Sans EFI/ ici,
+  # la clé ne démarrerait pas. Pas bios.img : xorriso y écrit en l'ajoutant.
+  mkdir -p "$I/EFI/boot"
+  cp "$T/shimx64.efi.signed" "$I/EFI/boot/bootx64.efi"
+  cp "$T/gcdx64.efi.signed" "$I/EFI/boot/grubx64.efi"
+  cp "$T/mmx64.efi.signed" "$I/EFI/boot/mmx64.efi"
+  (cd "$I" && find . -type f ! -name bios.img ! -name sha256sum.txt -exec sha256sum {} + > sha256sum.txt)
   ISO=$sortie/grenos-serveur-$version-amd64.iso
   xorriso -as mkisofs -quiet -r -J -V GRENOS_SERVEUR -o "$ISO" \
     --grub2-mbr /usr/lib/grub/i386-pc/boot_hybrid.img -partition_offset 16 --mbr-force-bootable \

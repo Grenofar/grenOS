@@ -106,16 +106,17 @@ jobs:
           ls -l images
       - name: Un vrai Docker
         run: sh serveur/image/essai-docker.sh "images/grenos-serveur-$VERSION-docker.tar.gz" "$PWD/dist/grenserveur"
-      - name: De vraies installations (BIOS et UEFI)
+      - name: De vraies installations (BIOS, UEFI, clé du créateur)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf >/dev/null
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso mtools dosfstools fdisk >/dev/null
           sudo chmod 666 /dev/kvm
           iso="images/grenos-serveur-$VERSION-amd64.iso"
           python3 serveur/image/essai.py "$iso" dist/grenserveur --application "dist/grenserveurs_${VERSION}_amd64.deb" > bios.txt 2>&1 & a=$!
           python3 serveur/image/essai.py "$iso" dist/grenserveur --uefi --rapide > uefi.txt 2>&1 & b=$!
-          bien=0; wait $a || bien=1; wait $b || bien=1
-          cat bios.txt; echo "=== UEFI"; cat uefi.txt
+          python3 serveur/image/essai.py "$iso" dist/grenserveur --cle --rapide > cle.txt 2>&1 & c=$!
+          bien=0; wait $a || bien=1; wait $b || bien=1; wait $c || bien=1
+          cat bios.txt; echo "=== UEFI"; cat uefi.txt; echo "=== CLÉ"; cat cle.txt
           exit $bien
       - uses: actions/upload-artifact@v4
         with:
