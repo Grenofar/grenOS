@@ -15,27 +15,31 @@
     </div>
     <div>
       <h1>Créateur de clé grenOS</h1>
-      <p class="sous">Une clé USB qui démarre grenOS — prête en quelques minutes.</p>
+      <p class="sous">Une clé USB qui installe grenOS ou grenOS Serveur, prête en quelques minutes.</p>
     </div>
   </header>
 
   <main id="choix">
     <section class="carte">
+      <span class="etiquette">1 · Le système</span>
+      <div class="systemes" role="radiogroup" aria-label="Le système">
+        <button class="cle" type="button" role="radio" data-systeme="grenos" aria-checked="true"><span class="icone"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><span><b>grenOS</b><small>pour ton PC, avec son bureau</small></span><span class="coche"></span></button>
+        <button class="cle" type="button" role="radio" data-systeme="serveur" aria-checked="false"><span class="icone"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg></span><span><b>grenOS Serveur</b><small>pour un serveur, sans bureau</small></span><span class="coche"></span></button>
+      </div>
+      <div id="version" class="version"><p class="note">Recherche de la dernière version…</p></div>
+    </section>
+
+    <section class="carte">
       <div class="entete-carte">
-        <span class="etiquette">1 · La clé USB</span>
+        <span class="etiquette">2 · La clé USB</span>
         <button class="bouton discret" id="actualiser" type="button">Actualiser</button>
       </div>
       <div id="cles" class="cles"><p class="note">Recherche des clés USB…</p></div>
       <p class="note avertissement">Tout ce qui est sur la clé choisie sera effacé. Seules les clés USB sont proposées : jamais le disque de Windows.</p>
     </section>
 
-    <section class="carte">
-      <span class="etiquette">2 · La version</span>
-      <div id="version" class="version"><p class="note">Recherche de la dernière version…</p></div>
-    </section>
-
     <div class="actions">
-      <button class="bouton principal" id="creer" type="button" disabled>Créer la clé grenOS</button>
+      <button class="bouton principal" id="creer" type="button" disabled>Créer la clé</button>
     </div>
   </main>
 
@@ -43,10 +47,10 @@
     <section class="carte">
       <span class="etiquette" id="travail-titre">Création de la clé</span>
       <ol class="etapes" id="etapes">
-        <li data-etape="telecharger"><span class="puce"></span><div><b>Télécharger grenOS</b><small></small><div class="barre"><i></i></div></div></li>
+        <li data-etape="telecharger"><span class="puce"></span><div><b>Télécharger <span class="nom-systeme">grenOS</span></b><small></small><div class="barre"><i></i></div></div></li>
         <li data-etape="verifier-iso"><span class="puce"></span><div><b>Vérifier le téléchargement</b><small>l'empreinte SHA-256 publiée par grenOS</small><div class="barre"><i></i></div></div></li>
         <li data-etape="preparer"><span class="puce"></span><div><b>Préparer la clé</b><small>effacement, puis FAT32</small></div></li>
-        <li data-etape="copier"><span class="puce"></span><div><b>Copier grenOS</b><small></small><div class="barre"><i></i></div></div></li>
+        <li data-etape="copier"><span class="puce"></span><div><b>Copier <span class="nom-systeme">grenOS</span></b><small></small><div class="barre"><i></i></div></div></li>
         <li data-etape="verifier"><span class="puce"></span><div><b>Vérifier la clé</b><small>chaque fichier relu</small><div class="barre"><i></i></div></div></li>
       </ol>
       <div id="fin" hidden></div>

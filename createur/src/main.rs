@@ -12,12 +12,17 @@
 //!   3. l'ISO ouverte par Windows (Mount-DiskImage), ses fichiers COPIÉS ;
 //!   4. chaque fichier de la clé revérifié contre sha256sum.txt.
 //!
+//! Depuis le 22 décembre, au choix : grenOS, ou grenOS Serveur (« ajoute un
+//! stick maker »). Un seul programme ; seule l'image change.
+//!
 //! Garde-fous : seuls les disques USB sont proposés, jamais un disque
 //! interne ni celui de Windows ; Windows vérifie encore avant d'effacer.
 //!
 //! `grenos-createur --essai <disque> <iso> <journal> [--virtuel]` fait le
 //! même travail sans fenêtre : c'est ainsi que la CI le prouve, sur un disque
-//! virtuel (createur.yml).
+//! virtuel (createur.yml). À la place de <iso>, « grenos » ou « serveur » :
+//! la dernière version est alors trouvée, téléchargée et vérifiée comme par la
+//! fenêtre.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde::{Deserialize, Serialize};
@@ -151,22 +156,33 @@ fn lister_cles(virtuel: bool) -> Result<Vec<Cle>, String> {
 
 // ------------------------------------------------------------------ GitHub
 
+/// « grenos » : la dernière version de linux.yml. « serveur » : la version
+/// « serveur » de serveur.yml, dont les fichiers ne changent jamais de nom et
+/// dont le titre porte le numéro (« grenOS Serveur 0.1.1 »).
 #[tauri::command]
-fn derniere_version() -> Result<Version, String> {
-    let reponse: serde_json::Value = ureq::get(&format!("https://api.github.com/repos/{DEPOT}/releases/latest"))
+fn derniere_version(systeme: String) -> Result<Version, String> {
+    let (ou, voulu) = match systeme.as_str() {
+        "grenos" => ("latest", None),
+        "serveur" => ("tags/serveur", Some("grenos-serveur.iso")),
+        _ => return Err("système inconnu".into()),
+    };
+    let reponse: serde_json::Value = ureq::get(&format!("https://api.github.com/repos/{DEPOT}/releases/{ou}"))
         .set("User-Agent", "grenos-createur")
         .set("Accept", "application/vnd.github+json")
         .call()
         .map_err(|e| format!("GitHub ne répond pas : {e}"))?
         .into_json()
         .map_err(|e| format!("réponse de GitHub illisible : {e}"))?;
-    let tag = reponse["tag_name"].as_str().unwrap_or("").to_string();
+    let nom = match voulu {
+        None => reponse["tag_name"].as_str().unwrap_or("").trim_start_matches("linux-").to_string(),
+        Some(_) => reponse["name"].as_str().unwrap_or("").rsplit(' ').next().unwrap_or("").to_string(),
+    };
     let iso = reponse["assets"]
         .as_array()
-        .and_then(|a| a.iter().find(|x| x["name"].as_str().is_some_and(|n| n.ends_with(".iso"))))
+        .and_then(|a| a.iter().find(|x| x["name"].as_str().is_some_and(|n| voulu.map_or(n.ends_with(".iso"), |v| n == v))))
         .ok_or("aucune ISO dans la dernière version")?;
     Ok(Version {
-        nom: tag.trim_start_matches("linux-").to_string(),
+        nom,
         fichier: iso["name"].as_str().unwrap_or("grenos.iso").to_string(),
         adresse: iso["browser_download_url"].as_str().unwrap_or("").to_string(),
         taille: iso["size"].as_u64().unwrap_or(0),
@@ -444,7 +460,7 @@ fn creer(app: tauri::AppHandle, numero: u32, version: Version) -> Result<(), Str
 }
 
 fn essai(arguments: &[String]) -> i32 {
-    // --essai <disque> <iso> <journal> [--virtuel]
+    // --essai <disque> <iso|grenos|serveur> <journal> [--virtuel]
     let (Some(disque), Some(iso), Some(journal)) = (arguments.get(2), arguments.get(3), arguments.get(4)) else {
         return 2;
     };
@@ -455,7 +471,15 @@ fn essai(arguments: &[String]) -> i32 {
     if let Ok(liste) = lister_cles(virtuel) {
         dire.dire(avancee("cles", liste.len() as u64, 0, format!("{liste:?}")));
     }
-    match creer_cle(numero, Some(PathBuf::from(iso)), None, virtuel, &dire) {
+    let resultat = if ["grenos", "serveur"].contains(&iso.as_str()) {
+        derniere_version(iso.clone()).and_then(|v| {
+            dire.dire(avancee("version", 0, v.taille, format!("{} {}", v.fichier, v.nom)));
+            creer_cle(numero, None, Some(v), virtuel, &dire)
+        })
+    } else {
+        creer_cle(numero, Some(PathBuf::from(iso)), None, virtuel, &dire)
+    };
+    match resultat {
         Ok(()) => 0,
         Err(e) => {
             dire.dire(avancee("erreur", 0, 0, e));
