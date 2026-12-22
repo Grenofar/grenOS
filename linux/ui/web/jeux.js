@@ -92,10 +92,16 @@
     return c;
   }
 
-  // Fortnite par Heroic : ce que l'anti-triche exige, coché ligne à ligne,
+  // Fortnite par le lanceur Epic : ce que l'anti-triche exige, coché ligne à ligne,
   // puis le seul geste qui manque. Le BIOS ne se règle pas d'ici : on le dit.
   function carteFortnite(c, rangee) {
     const a = v.anti_triche || {};
+    const nuage = (texte) => c.append(el("p.note", texte),
+      v.fortnite_pose
+        ? rangee(bouton("Jouer en nuage", "discret", () => ouvrir("fortnite")))
+        : rangee(bouton("Installer Fortnite en nuage", "discret", poserFortnite)));
+    // Sans 3D, le jeu ne démarrerait pas : on ne propose que le nuage.
+    if (!v.vulkan) { nuage("Cette carte graphique n'a pas de 3D (Vulkan) : Fortnite ne peut pas tourner sur ce PC. Il se joue en nuage, gratuitement."); return; }
     const coche = (ok, texte) => el("li", `${ok ? "✓" : "✗"} ${texte}`);
     c.append(el("ul.jx-pas",
       coche(a.secure_boot, "Secure Boot allumé (BIOS)"),
@@ -129,10 +135,19 @@
           el("span.note", "Le lanceur officiel d'Epic : Fortnite ne passe l'anti-triche que par lui.")));
     }
     if (bios && a.service && a.demarrage) c.append(el("p.note", "Sans ce qui manque dans le BIOS, l'anti-triche refusera de démarrer : aucun réglage de grenOS ne peut le remplacer."));
-    c.append(el("p.note", "En attendant, ou si ta machine n'a pas tout cela"),
-      v.fortnite_pose
-        ? rangee(bouton("Jouer en nuage", "discret", () => ouvrir("fortnite")))
-        : rangee(bouton("Installer Fortnite en nuage", "discret", poserFortnite)));
+    // Le remède quand il se ferme au chargement, sans devoir l'ouvrir.
+    if (v.fortnite_mode === "dx12" || v.fortnite_mode === "performance") {
+      const perf = v.fortnite_mode === "performance";
+      c.append(el("p.note", perf ? "Fortnite est en mode Performance, le plus sûr." : "Fortnite se ferme au chargement, ou en pleine partie ? Passe-le en mode Performance."),
+        rangee(bouton(perf ? "Remettre DirectX 12" : "Mode Performance", "discret", () => modeFortnite(perf ? "dx12" : "performance")),
+          bouton("Aide Fortnite", "discret", () => ouvrir("fortnite-aide"))));
+    }
+    nuage("En attendant, ou si ta machine n'a pas tout cela");
+  }
+
+  async function modeFortnite(mode) {
+    try { dire(await api.appeler("jeux_fortnite_mode", { mode })); } catch (e) { dire(String(e)); }
+    charger();
   }
 
   async function preparerFortnite() {

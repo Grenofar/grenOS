@@ -13,7 +13,8 @@ on:
       - "linux/config/includes.chroot/usr/lib/grenos/grenos-pilote-signe"
       - "linux/config/includes.chroot/usr/lib/grenos/grenos-depot-editeur"
       - "linux/config/includes.chroot/usr/lib/grenos/grenos-nvidia-variante"
-      - "linux/config/includes.chroot/usr/share/grenos/depots/nvidia-driver-580*"
+      - "linux/config/includes.chroot/usr/share/grenos/depots/nvidia-driver-*"
+      - "linux/tools/essai-cartes-graphiques.sh"
       - ".github/workflows/pilote-signe.yml"
   workflow_dispatch:
 
@@ -37,6 +38,8 @@ jobs:
   # Le bouton de bout en bout : la version publiée installée sur un disque
   # virtuel, les fichiers du dépôt par-dessus, le bouton joué, puis deux
   # démarrages en Secure Boot (linux/tools/essai-pilote-signe-installe.sh).
+  # « passage » (22 décembre) : une machine en 580 qui passe au 620, revient,
+  # et dont la garde de démarrage remet le 580 toute seule.
   # Les deux variantes (26 novembre) : « open » pour Turing et après, la
   # fermée pour Maxwell, Pascal et Volta (la GT 1030 de Grenofar).
   installe:
@@ -45,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variante: ["580-open", "580"]
+        variante: ["620-open", "580", "passage"]
     name: installe (${{ matrix.variante }})
     steps:
       - uses: actions/checkout@v4

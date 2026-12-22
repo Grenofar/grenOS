@@ -47,11 +47,32 @@
         el("p.sous", `${e.carte || "Ta carte NVIDIA"} est trop ancienne pour le pilote de NVIDIA : plus aucune de ses versions ne suit les noyaux d'aujourd'hui. C'est le pilote libre, déjà dans grenOS, qui la fait marcher : rien à installer.`),
         el("div.pr-boutons", el("button.bouton.principal", { onclick: finir }, svg("coche"), "Terminer")));
     }
+    if (e.pilote === "nvidia" && e.redemarrer) {
+      return el("div.carte.verre.pr-etat", el("h2", "Plus qu'un redémarrage"),
+        el("p.sous", "Le nouveau pilote NVIDIA est installé. Il se charge au prochain démarrage : d'ici là, ne lance pas de jeu. Rien à taper, pas d'écran bleu. S'il ne se charge pas, grenOS remet l'ancien tout seul."),
+        el("div.pr-boutons", el("button.bouton.principal", { onclick: redemarrer }, svg("redemarrer"), "Redémarrer maintenant")));
+    }
+    // LE 620 EST PRÊT (22 décembre) : seulement pour une carte qui le prend.
+    if (e.maj_pilote) {
+      return el("div.carte.verre.pr-etat",
+        el("h2", "Une mise à jour du pilote est prête"),
+        el("p.sous", `Le pilote NVIDIA 620 est disponible pour ${e.carte || "ta carte"}. Il remplace le 580, avec lequel des jeux DirectX 12 comme Fortnite pouvaient se fermer au chargement.`),
+        el("ol.pr-etapes",
+          el("li", "grenOS garde ton pilote actuel de côté, télécharge le nouveau, puis remplace l'un par l'autre (environ 800 Mo)."),
+          el("li", "Tu redémarres. Rien à taper : il est déjà signé, le Secure Boot peut rester allumé."),
+          el("li", "S'il ne se charge pas, grenOS remet l'ancien tout seul.")),
+        el("div.pr-boutons",
+          D.bouton = el("button.bouton.principal.grand", { onclick: preparer }, svg("eclair"), "Installer le pilote 620"),
+          el("button.bouton.discret", { onclick: plusTard }, "Plus tard")),
+        el("p.note", "Ferme tes jeux avant. Si tu choisis « Plus tard », grenOS ne te le redemandera pas : cette fenêtre reste dans le menu, à « Préparer le matériel »."));
+    }
     if (e.pilote === "nvidia") {
       noterCode("");
       return el("div.carte.verre.pr-etat.pr-bien", el("h2", "Le pilote NVIDIA tourne"),
         el("p.sous", "Ta carte est gérée entièrement : tous tes écrans, leur fréquence, la 3D et les jeux exigeants."),
-        el("div.pr-boutons", el("button.bouton.principal", { onclick: finir }, svg("coche"), "Terminer")));
+        el("div.pr-boutons", el("button.bouton.principal", { onclick: finir }, svg("coche"), "Terminer"),
+          e.retour_possible ? el("button.bouton.discret", { onclick: revenir }, "Remettre l'ancien pilote") : ""),
+        e.retour_possible ? el("p.note", "Des soucis d'affichage ou de jeu depuis la mise à jour ? L'ancien pilote est gardé quinze jours.") : "");
     }
     if (e.redemarrer) {
       return el("div.pr-pile",
@@ -75,20 +96,26 @@
   async function preparer() {
     D.bouton.disabled = true;
     // Le paquet que la carte demande (26 novembre) : nvidia-driver-580 pour
-    // une Maxwell, Pascal ou Volta (GT 1030…), nvidia-driver-580-open après.
-    const paquet = (await api.appeler("preparer_etat")).paquet || "nvidia-driver-580-open";
+    // une Maxwell, Pascal ou Volta (GT 1030…), nvidia-driver-620-open après.
+    const paquet = (await api.appeler("preparer_etat")).paquet || "nvidia-driver-620-open";
     let fin = "";
     api.ecouter("installation", (a) => { if (a.fin && a.texte) fin = a.texte; });
     const bien = await installer({ nom: "Pilote NVIDIA", source: "apt", identifiant: paquet, depuis: "les paquets signés d'Ubuntu" });
     const code = (fin.match(/\b(\d{8})\b/) || [])[1] || "";
     if (code) noterCode(code);
     api.appeler("premier_dire", { texte: `preparer : pilote nvidia ${bien ? "installe" : "echec"}${code ? ", code MOK donne" : ""}` }).catch(() => {});
-    if (!bien) toast("L'installation n'a pas abouti : le pilote libre reste en place. Le détail était dans la fenêtre d'installation.");
+    if (!bien) toast("L'installation n'a pas abouti : ton écran garde le pilote d'avant. Le détail était dans la fenêtre d'installation.");
     await dessiner();
   }
 
   async function redemarrer() {
     try { await api.appeler("preparer_redemarrer"); } catch (e) { toast(String(e)); }
+  }
+
+  async function revenir() {
+    try { await api.appeler("preparer_revenir"); toast("L'ancien pilote est remis. Redémarre pour le charger."); }
+    catch (e) { toast(String(e)); }
+    await dessiner();
   }
 
   async function finir() {

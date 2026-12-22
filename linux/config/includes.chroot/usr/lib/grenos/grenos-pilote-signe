@@ -32,6 +32,7 @@
 #   grenos-pilote-signe au-demarrage à chaque démarrage (grenos-pilote-refuse.service)
 #   grenos-pilote-signe suivre       après une mise à jour : le noyau neuf ET son pilote
 #   grenos-pilote-signe lier         après chaque dpkg : relier le module fermé effacé
+#   grenos-pilote-signe revenir      remettre le pilote d'avant (620 → 580)
 #   grenos-pilote-signe annuler      tout remettre comme avant
 #
 # DEUX VARIANTES (26 novembre, la GT 1030 de Grenofar) : le module « open »
@@ -50,6 +51,12 @@ ICI=/usr/lib/grenos/chaine-ubuntu
 MARQUE=/etc/grenos/pilote-signe
 NOTE_VARIANTE=/etc/grenos/pilote-signe-variante
 GRUB_D=/etc/default/grub.d/90-grenos-noyau-signe.cfg
+DEPOTS=/usr/share/grenos/depots
+# LE PASSAGE DU 580 AU 620 (22 décembre) : l'ancien pilote est gardé en
+# entier ici (ses .deb), le temps de voir si le neuf va. `revenir` le remet
+# sans Internet ; `au-demarrage` le fait tout seul si le neuf ne se charge pas.
+PRECEDENT=${GRENOS_PRECEDENT:-/var/lib/grenos/pilote-precedent}
+JOURS_GARDES=14
 # Les fichiers signés que grub-install recopie sur la partition EFI.
 DETOURNES="/usr/lib/shim/shimx64.efi.signed /usr/lib/shim/mmx64.efi.signed /usr/lib/shim/fbx64.efi.signed /usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed"
 
@@ -58,17 +65,26 @@ rate() { echo "grenos: pilote signe : $*" >&2; exit 1; }
 
 sur_la_cle() { grep -qw 'boot=live' /proc/cmdline 2>/dev/null; }
 
+paquet_pose() { dpkg-query -W -f '${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }
+
 # La variante : celle du paquet demandé (preparer), sinon celle notée.
 case "${1:-}:${2:-}" in
-    preparer:nvidia-driver-580|preparer:nvidia-driver-580-open) VARIANTE=${2#nvidia-driver-} ;;
+    preparer:nvidia-driver-580|preparer:nvidia-driver-580-open|preparer:nvidia-driver-620-open) VARIANTE=${2#nvidia-driver-} ;;
     preparer:)
         VARIANTE=$(/usr/lib/grenos/grenos-nvidia-variante 2>/dev/null || true)
-        case "$VARIANTE" in 580|580-open) ;; *) VARIANTE=580-open ;; esac ;;
+        case "$VARIANTE" in 580|620-open) ;; *) VARIANTE=620-open ;; esac ;;
     preparer:*) rate "paquet inconnu : $2" ;;
     *)
         VARIANTE=$(tr -dc 'a-z0-9-' 2>/dev/null < "$NOTE_VARIANTE" || true)
-        case "$VARIANTE" in 580|580-open) ;; *) VARIANTE=580-open ;; esac ;;
+        # Sans note (posé avant le 26 novembre) : la variante INSTALLÉE, sans
+        # quoi `suivre` remettrait des morceaux du 580 par-dessus le 620.
+        case "$VARIANTE" in
+            580|580-open|620-open) ;;
+            *) VARIANTE=580-open
+               paquet_pose nvidia-driver-620-open && VARIANTE=620-open ;;
+        esac ;;
 esac
+VERSION=${VARIANTE%-open}
 # Le paquet qui suit le noyau le plus récent, et le dossier du module :
 #   open    linux-modules-nvidia-580-open-generic  kernel/nvidia-580-open/nvidia.ko
 #   fermée  linux-modules-nvidia-580-generic       kernel/nvidia-580/nvidia.ko
@@ -93,7 +109,7 @@ abi_installe() {
 # L'autre variante, si elle est là : ses modules et les nôtres se
 # disputeraient le nom « nvidia » pour le même noyau.
 retirer_autre_variante() {
-    if [ "$VARIANTE" = 580 ]; then autre=580-open; else autre=580; fi
+    case "$VARIANTE" in 580) autre='(580-open|620-open)' ;; 580-open) autre='(580|620-open)' ;; *) autre='(580|580-open)' ;; esac
     motif="^linux-(modules|objects)-nvidia-$autre-(generic|[0-9])|^nvidia-(driver|dkms|kernel-source)-$autre\$"
     paquets=$(dpkg-query -W -f '${Package} ${Status}\n' 2>/dev/null \
         | awk -v m="$motif" '$NF == "installed" && $1 ~ m {print $1}' | tr '\n' ' ')
@@ -187,6 +203,54 @@ lier_manquants() {
     done
 }
 
+# LE 580-OPEN CÈDE LA PLACE AU 620-OPEN (22 décembre), sur une machine qui
+# MARCHE : rien n'est retiré avant que tout le neuf soit là.
+#   1. les .deb exacts du pilote en place sont mis de côté — s'il en manque
+#      un, on ne change rien ;
+#   2. le neuf est téléchargé en entier ;
+#   3. apt remplace l'un par l'autre en UNE opération.
+paquets_du_pilote() { # version (580, 620) : « nom version » de ce qui est installé
+    dpkg-query -W -f '${db:Status-Abbrev} ${Package} ${Version}\n' 2>/dev/null \
+        | awk -v v="$1" '$1 == "ii" && $2 ~ ("^(linux-modules-nvidia|libnvidia|nvidia|xserver-xorg-video-nvidia)-.*" v) {print $2 "=" $3}'
+}
+brancher_depot() { # variante : son dépôt, sa règle, et eux seuls
+    for v in 580 580-open 620-open; do
+        [ "$v" = "$1" ] || rm -f "/etc/apt/sources.list.d/nvidia-driver-$v.list" "/etc/apt/preferences.d/nvidia-driver-$v.pref"
+    done
+    install -D -m 0644 "$DEPOTS/nvidia-driver-$1.gpg" "/usr/share/keyrings/nvidia-driver-$1-archive-keyring.gpg"
+    install -D -m 0644 "$DEPOTS/nvidia-driver-$1.list" "/etc/apt/sources.list.d/nvidia-driver-$1.list"
+    install -D -m 0644 "$DEPOTS/nvidia-driver-$1.pref" "/etc/apt/preferences.d/nvidia-driver-$1.pref"
+}
+garder_precedent() { # variante en place
+    liste=$(paquets_du_pilote "${1%-open}")
+    [ -n "$liste" ] || return 1
+    rm -rf "$PRECEDENT.neuf"; install -d -m 0755 "$PRECEDENT.neuf"
+    # shellcheck disable=SC2086
+    (cd "$PRECEDENT.neuf" && apt-get download -q $liste >/dev/null 2>&1) || { rm -rf "$PRECEDENT.neuf"; return 1; }
+    [ "$(ls "$PRECEDENT.neuf"/*.deb 2>/dev/null | wc -l)" = "$(echo "$liste" | wc -l)" ] || { rm -rf "$PRECEDENT.neuf"; return 1; }
+    (cd "$PRECEDENT.neuf" && sha256sum ./*.deb > SHA256SUMS)
+    echo "$1" > "$PRECEDENT.neuf/variante"
+    cat "$MARQUE" > "$PRECEDENT.neuf/noyau" 2>/dev/null || uname -r > "$PRECEDENT.neuf/noyau"
+    rm -rf "$PRECEDENT"; mv "$PRECEDENT.neuf" "$PRECEDENT"
+    dire "pilote $1 garde de cote ($(du -sh "$PRECEDENT" | cut -f1))"
+}
+remplacer() { # abi ancienne-variante
+    [ "$(df --output=avail -m / | tail -n 1)" -ge 3000 ] || { brancher_depot "$2"; echo "$2" > "$NOTE_VARIANTE"; rate "moins de 3 Go libres : le pilote ne change pas"; }
+    garder_precedent "$2" || { brancher_depot "$2"; echo "$2" > "$NOTE_VARIANTE"; rate "l ancien pilote ne peut pas etre garde de cote (grenOS est-il a jour ?) : rien n est change"; }
+    neuf="linux-image-$1 linux-modules-$1 linux-modules-nvidia-$VARIANTE-$1 $META nvidia-driver-$VARIANTE"
+    # shellcheck disable=SC2086
+    apt-get install -y -q --download-only $neuf \
+        || { rm -rf "$PRECEDENT"; brancher_depot "$2"; echo "$2" > "$NOTE_VARIANTE"; rate "le pilote $VERSION ne s est pas telecharge : rien n est change"; }
+    # shellcheck disable=SC2086
+    if ! apt-get install -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold $neuf; then
+        dire "le remplacement a echoue, retour au pilote $2"
+        "$0" revenir echec || true
+        exit 1
+    fi
+    rm -f /var/lib/grenos/pilote-revenu
+    date +%s > "$PRECEDENT/essai"
+}
+
 # Le shim et le GRUB d'Ubuntu : téléchargés (jamais installés comme paquets,
 # ils remplaceraient ceux de Debian dans dpkg), leurs fichiers posés ici.
 chercher_chaine() {
@@ -278,6 +342,38 @@ EOF
     grep -q "gnulinux-$1-advanced-$u" /boot/grub/grub.cfg || rate "l entree du noyau $1 manque au menu"
 }
 
+# LE PREMIER DÉMARRAGE SUR LE 620 : s'il ne se charge pas alors qu'une carte
+# est là, l'ancien revient et la machine redémarre — une seule fois, jamais
+# en boucle. Au bout de quinze jours, la copie de l'ancien pilote s'en va.
+carte_presente() { [ "$(/usr/lib/grenos/grenos-nvidia-variante 2>/dev/null || echo aucun)" != aucun ]; }
+garder_l_essai() {
+    [ -f "$PRECEDENT/essai" ] || return 0
+    debut=$(tr -dc '0-9' < "$PRECEDENT/essai"); debut=${debut:-0}
+    carte_presente || return 0
+    modprobe nvidia_drm 2>/dev/null || true
+    charge=$(cat "${GRENOS_SYSFS:-/sys}/module/nvidia/version" 2>/dev/null || true)
+    case "$charge" in
+        "$VERSION".*)
+            dire "pilote $charge charge, l essai continue"
+            if [ $(($(date +%s) - debut)) -gt $((JOURS_GARDES * 86400)) ]; then
+                rm -rf "$PRECEDENT"
+                dire "l ancien pilote n est plus garde de cote"
+            fi
+            return 0 ;;
+    esac
+    if [ -e "$PRECEDENT/deja-agi" ]; then
+        dire "le pilote $VERSION ne se charge pas et le retour a deja ete tente : on n insiste pas"
+        return 0
+    fi
+    touch "$PRECEDENT/deja-agi"
+    dire "le pilote $VERSION ne se charge pas (« ${charge:-rien} ») : retour a l ancien"
+    if "$0" revenir echec; then
+        sync
+        [ -n "${GRENOS_ESSAI_SANS_AGIR:-}" ] || systemctl reboot
+        exit 0
+    fi
+}
+
 noyaux_debian() {
     dpkg-query -W -f '${Package} ${Status}\n' 2>/dev/null \
         | awk '$NF == "installed" && $1 ~ /^linux-(image|headers)-(amd64|[0-9].*-amd64)$/ {print $1}' | tr '\n' ' '
@@ -291,9 +387,14 @@ preparer)
     echo "$VARIANTE" > "$NOTE_VARIANTE"
     dire "variante $VARIANTE ($(/usr/lib/grenos/grenos-nvidia-variante 2>/dev/null || echo ?) pour les cartes de ce PC)"
     apt-get update -q || true
-    retirer_autre_variante
     abi=$(abi_du_depot)
-    poser_noyau "$abi"
+    if [ "$VARIANTE" = 620-open ] && paquet_pose nvidia-driver-580-open && [ -f "$MARQUE" ]; then
+        [ -n "$abi" ] || { brancher_depot 580-open; echo 580-open > "$NOTE_VARIANTE"; rate "aucun noyau d Ubuntu n a le pilote 620 dans le depot"; }
+        remplacer "$abi" 580-open
+    else
+        retirer_autre_variante
+        poser_noyau "$abi"
+    fi
     chercher_chaine
     ;;
 verifier)
@@ -305,7 +406,7 @@ verifier)
         *) rate "nvidia.ko de $abi n est pas signe par Canonical (« $signataire »)" ;;
     esac
     module=$(modinfo -k "$abi" -F version nvidia 2>/dev/null || true)
-    biblio=$(dpkg-query -W -f '${Version}' libnvidia-gl-580 2>/dev/null || true)
+    biblio=$(dpkg-query -W -f '${Version}' "libnvidia-gl-$VERSION" 2>/dev/null || true)
     case "$biblio" in
         "$module"-*) dire "pilote $module : module et bibliotheques a la meme version" ;;
         *) rate "module $module et bibliotheques $biblio : versions differentes, l ecran ne s allumerait pas" ;;
@@ -320,7 +421,48 @@ verifier)
     dire "chaine d Ubuntu posee, noyau $abi par defaut"
     echo "grenos-a-faire: Redémarre : grenOS démarrera avec le pilote NVIDIA, sans rien à taper."
     ;;
+revenir)
+    # Remettre le pilote d'avant. « echec » : grenOS l'a décidé (le neuf ne
+    # s'est pas posé ou pas chargé) ; sinon c'est la personne.
+    [ "$(id -u)" = 0 ] || rate "il faut etre root"
+    ancienne=$(cat "$PRECEDENT/variante" 2>/dev/null || true)
+    case "$ancienne" in 580|580-open) ;; *) ancienne="" ;; esac
+    if [ -n "$ancienne" ] && (cd "$PRECEDENT" && sha256sum -c --quiet SHA256SUMS >/dev/null 2>&1); then
+        dire "retour au pilote $ancienne garde de cote"
+        dpkg --configure -a || true
+        apt-get install -y -q --allow-downgrades --no-install-recommends -o DPkg::Lock::Timeout=300 \
+            -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$PRECEDENT"/*.deb \
+            || rate "le retour au pilote $ancienne a echoue"
+    elif paquet_pose nvidia-driver-620-open; then
+        # Plus de copie (quinze jours passés) : par Internet.
+        ancienne=580-open
+        dire "retour au pilote $ancienne par Internet"
+        brancher_depot "$ancienne"
+        apt-get update -q || true
+        VARIANTE=$ancienne; META=linux-modules-nvidia-$VARIANTE-generic
+        abi=$(abi_du_depot)
+        [ -n "$abi" ] || { brancher_depot 620-open; rate "le pilote $ancienne est introuvable (Internet ?) : rien n est change"; }
+        apt-get install -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+            "linux-image-$abi" "linux-modules-$abi" "linux-modules-nvidia-$VARIANTE-$abi" "$META" "nvidia-driver-$VARIANTE" \
+            || { brancher_depot 620-open; rate "le retour au pilote $ancienne a echoue"; }
+    else
+        rate "aucun pilote precedent a remettre"
+    fi
+    VARIANTE=$ancienne
+    brancher_depot "$ancienne"
+    install -d "$(dirname "$NOTE_VARIANTE")"
+    echo "$ancienne" > "$NOTE_VARIANTE"
+    abi=$(abi_installe)
+    [ -n "$abi" ] && { depmod -a "$abi" || true; echo "$abi" > "$MARQUE"; }
+    rm -f "$PRECEDENT/essai"
+    # La session le dira une fois, et ne reproposera pas le 620.
+    install -d /var/lib/grenos
+    echo "${2:-personne}" > /var/lib/grenos/pilote-revenu
+    sync
+    dire "pilote $ancienne remis, a redemarrer"
+    ;;
 au-demarrage)
+    garder_l_essai
     [ -f "$MARQUE" ] || exit 0
     case "$(uname -r)" in
         *-generic) ;;
@@ -391,7 +533,7 @@ annuler)
     dire "chaine de Debian remise"
     ;;
 *)
-    echo "usage : grenos-pilote-signe preparer [nvidia-driver-580|nvidia-driver-580-open] | verifier | au-demarrage | suivre | lier | annuler" >&2
+    echo "usage : grenos-pilote-signe preparer [nvidia-driver-580|nvidia-driver-620-open] | verifier | revenir | au-demarrage | suivre | lier | annuler" >&2
     exit 2
     ;;
 esac

@@ -107,7 +107,7 @@
             { cle: "lutris", nom: "Lutris", note: "Battle.net, EA, Ubisoft…", identifiant: "net.lutris.Lutris", couleurs: ["#3d1d0a", "#f59e0b"], installe: false }],
           jeux: [
             J("rocket-league", "Rocket League", "Sport · Gratuit", "proton", "heroic", ["#0a2a6b", "#f97316"], { identifiant: "Sugar", steam: 252950, note: "Gratuit sur Epic, donc par Heroic. Easy Anti-Cheat est activé pour Linux : les parties classées marchent." }),
-            J("fortnite", "Fortnite", "Battle royale · Gratuit", "nuage", "nuage", ["#1e1b4b", "#a855f7"], { adresse: "https://www.xbox.com/play" }),
+            J("fortnite", "Fortnite", "Battle royale · Gratuit", "proton", "epic", ["#1e1b4b", "#a855f7"], { identifiant: "fn:4fe75bbc5a674f4f9b356b5c90567da5:Fortnite" }),
             J("roblox", "Roblox", "Bac à sable · Gratuit", "natif", "flatpak", ["#111827", "#e11d48"], { identifiant: "org.vinegarhq.Sober" }),
             J("cs2", "Counter-Strike 2", "Tir tactique · Gratuit", "natif", "steam", ["#1f2937", "#f59e0b"], { steam: 730, installe: true }),
             J("elden-ring", "Elden Ring", "Action-RPG", "proton", "steam", ["#1c1917", "#d4a017"], { steam: 1245620 }),
