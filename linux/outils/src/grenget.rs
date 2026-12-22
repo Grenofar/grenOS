@@ -40,6 +40,46 @@ pub fn simplifier(texte: &str) -> String {
     }).collect()
 }
 
+/// Le mot cherché ouvre-t-il ce texte (ou s'y trouve-t-il, `partout`), à une
+/// faute près (deux s'il est long) ? Une lettre de trop, oubliée, changée, ou
+/// deux lettres inversées : « serveer », « discrod ».
+fn presque(cherche: &str, texte: &str, partout: bool) -> bool {
+    let (c, m): (Vec<char>, Vec<char>) = (cherche.chars().collect(), texte.chars().collect());
+    let permis = if c.len() >= 10 { 2 } else { 1 };
+    let mut l: Vec<Vec<usize>> = vec![(0..=m.len()).map(|i| if partout { 0 } else { i }).collect()];
+    for i in 1..=c.len() {
+        let mut ligne = vec![i];
+        for j in 1..=m.len() {
+            let mut d = (l[i - 1][j] + 1).min(ligne[j - 1] + 1).min(l[i - 1][j - 1] + usize::from(c[i - 1] != m[j - 1]));
+            if i > 1 && j > 1 && c[i - 1] == m[j - 2] && c[i - 2] == m[j - 1] {
+                d = d.min(l[i - 2][j - 2] + 1);
+            }
+            ligne.push(d);
+        }
+        l.push(ligne);
+    }
+    l[c.len()].iter().min().is_some_and(|d| *d <= permis)
+}
+
+/// La place d'une fiche dans une recherche, comme GrenPlace (grenplace.js) :
+/// 0 dans son nom, 1 sa description en parle, 2 presque son nom, 3 presque sa
+/// description.
+fn rang(a: &Value, mot: &str) -> Option<u8> {
+    let contient = |cles: &[&str]| cles.iter().any(|k| simplifier(champ(a, k)).contains(mot));
+    if contient(&["nom", "slug"]) {
+        Some(0)
+    } else if contient(&["description", "rayon", "editeur"]) {
+        Some(1)
+    } else if mot.chars().count() < 5 {
+        None
+    } else if presque(mot, &simplifier(champ(a, "nom")), true) {
+        Some(2)
+    } else {
+        champ(a, "description").split(|x: char| !x.is_alphanumeric()).map(simplifier)
+            .any(|m| m.chars().count() > 3 && presque(mot, &m, false)).then_some(3)
+    }
+}
+
 fn champ<'a>(a: &'a Value, k: &str) -> &'a str {
     a.get(k).and_then(Value::as_str).unwrap_or("")
 }
@@ -147,7 +187,9 @@ fn chercher(g: &G, args: &[String]) -> i32 {
     let brut = args.join(" ");
     let mot = simplifier(&brut);
     let (applis, origine) = g.catalogue(true);
-    let trouvees: Vec<&Value> = applis.iter().filter(|a| ["nom", "slug", "description", "rayon"].iter().any(|k| simplifier(champ(a, k)).contains(&mot))).collect();
+    let mut classees: Vec<(u8, &Value)> = applis.iter().filter_map(|a| rang(a, &mot).map(|r| (r, a))).collect();
+    classees.sort_by_key(|x| x.0);
+    let trouvees: Vec<&Value> = classees.into_iter().map(|x| x.1).collect();
     if !trouvees.is_empty() {
         println!("{}", g.s.c(GRIS, &g.t(&format!("{} app(s) · {origine} catalog", trouvees.len()), &format!("{} application(s) · catalogue {origine}", trouvees.len()))));
         for a in trouvees.iter().take(40) {
@@ -388,6 +430,23 @@ pub fn principal(args: &[String]) -> i32 {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    /// Sur le VRAI catalogue : ce qu'on tape, et la première fiche affichée.
+    #[test]
+    fn la_recherche_pardonne() {
+        let c: Value = serde_json::from_str(include_str!("../../data/catalogue.json")).unwrap();
+        let applis = c["applications"].as_array().unwrap();
+        let premiere = |brut: &str| {
+            let mot = simplifier(brut);
+            applis.iter().filter_map(|a| rang(a, &mot).map(|r| (r, a))).min_by_key(|x| x.0).map(|x| champ(x.1, "slug").to_string()).unwrap_or_default()
+        };
+        for mot in ["serveur", "serveurs", "server", "servers", "serveer", "grenserver", "gren server", "grenserveur", "GrenServeurs", "grenserveer", "grenservers"] {
+            assert_eq!(premiere(mot), "grenserveurs", "« {mot} »");
+        }
+        assert_eq!(premiere("discrod"), "discord");
+        assert_eq!(premiere("steam"), "steam");
+        assert_eq!(premiere("zzzzzz"), "");
+    }
 
     #[test]
     fn simplifier_et_trouver() {

@@ -47,8 +47,43 @@
       action);
   }
 
-  function correspond(a) {
-    return !filtre || `${a.nom} ${a.description || ""}`.toLowerCase().includes(filtre);
+  // LA RECHERCHE PARDONNE (22 décembre). Grenofar : « quand on recherche
+  // serveer ou grenserver, ça affiche GrenServeurs ». Elle ne trouvait que le
+  // texte exact. Les mêmes règles que `grenget chercher` (linux/outils).
+  const simple = (t) => (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f\s_-]/g, "").replace(/œ/g, "oe");
+  const mots = (t) => (t || "").split(/[^\p{L}\p{N}]+/u).map(simple).filter((m) => m.length > 3);
+
+  // Le mot cherché ouvre-t-il ce texte (ou s'y trouve-t-il, `partout`), à une
+  // faute près (deux s'il est long) ? Une faute : une lettre de trop, oubliée,
+  // changée, ou deux lettres inversées.
+  function presque(cherche, texte, partout) {
+    const permis = cherche.length >= 10 ? 2 : 1;
+    const l = [Array.from({ length: texte.length + 1 }, (_, i) => (partout ? 0 : i))];
+    for (let i = 1; i <= cherche.length; i++) {
+      l[i] = [i];
+      for (let j = 1; j <= texte.length; j++) {
+        l[i][j] = Math.min(l[i - 1][j] + 1, l[i][j - 1] + 1, l[i - 1][j - 1] + (cherche[i - 1] !== texte[j - 1]));
+        if (i > 1 && j > 1 && cherche[i - 1] === texte[j - 2] && cherche[i - 2] === texte[j - 1]) l[i][j] = Math.min(l[i][j], l[i - 2][j - 2] + 1);
+      }
+      if (Math.min(...l[i]) > permis) return false;
+    }
+    return Math.min(...l[cherche.length]) <= permis;
+  }
+
+  // 0 : c'est dans son nom. 1 : sa description en parle. 2 : presque son nom.
+  // 3 : presque sa description. null : rien à voir. Sous cinq lettres, une
+  // faute changerait tout.
+  function rang(a) {
+    if (!filtre) return 0;
+    if ([a.nom, a.slug].some((t) => simple(t).includes(filtre))) return 0;
+    if ([a.description, a.rayon, a.editeur].some((t) => simple(t).includes(filtre))) return 1;
+    if (filtre.length < 5) return null;
+    if (presque(filtre, simple(a.nom), true)) return 2;
+    return mots(a.description).some((m) => presque(filtre, m)) ? 3 : null;
+  }
+
+  function trouver(liste) {
+    return liste.map((a) => [rang(a), a]).filter(([r]) => r != null).sort((x, y) => x[0] - y[0]).map(([, a]) => a);
   }
 
   function remplir() {
@@ -65,11 +100,13 @@
         D.liste.replaceChildren(
           el("div.gp-tete-maj.carte.verre", el("strong", `${liste.length} application${liste.length > 1 ? "s" : ""} à mettre à jour`),
             el("button.bouton.principal.petit", { onclick: toutMettreAJour }, "Tout mettre à jour")),
-          ...liste.filter(correspond).map((a) => fiche(a, true)));
+          ...trouver(liste).map((a) => fiche(a, true)));
       }
       return;
     }
-    const montrees = applications.filter((a) => (rayon === "Tout" || a.rayon === rayon) && correspond(a));
+    let montrees = trouver(applications.filter((a) => rayon === "Tout" || a.rayon === rayon));
+    // Rien dans ce rayon : peut-être dans un autre.
+    if (!montrees.length && filtre) montrees = trouver(applications);
     D.liste.replaceChildren(...(montrees.length
       ? montrees.map((a) => fiche(a, false))
       : [el("p.carte.verre.note", applications.length ? "Rien ne correspond." : "Le catalogue n'a pas pu être lu.")]));
@@ -110,7 +147,7 @@
     D.compteur = el("span");
     D.liste = el("div.gp-liste");
     const recherche = el("input.champ.gp-recherche", { type: "search", placeholder: "Chercher une application" });
-    recherche.addEventListener("input", () => { filtre = recherche.value.trim().toLowerCase(); remplir(); });
+    recherche.addEventListener("input", () => { filtre = simple(recherche.value); remplir(); });
     document.body.append(el("div.page-grenplace", D.volet,
       el("main.gp-colonne",
         el("header.tete", el("div.logo", svg("paquet")), el("div", el("h1", "GrenPlace"), D.sous)),

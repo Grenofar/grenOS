@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-22-recherche-grenplace",
+      "date": "2026-12-22",
+      "genre": "correctif",
+      "titre": "GrenPlace trouve, même avec une faute de frappe",
+      "texte": "« serveer », « server » ou « discrod » donnent maintenant GrenServeurs et Discord. La recherche ignore les accents et les espaces, montre d'abord les applications dont c'est le nom, et regarde dans tous les rayons si celui où tu es n'a rien. grenget chercher fait pareil dans le terminal."
+    },
+    {
       "id": "2026-12-22-grenserveurs",
       "date": "2026-12-22",
       "genre": "nouveaute",
