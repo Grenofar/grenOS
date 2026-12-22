@@ -170,6 +170,7 @@
       case "grenplace_catalogue": await attendre(300); return { origine: "en ligne", applications: [
         { slug: "steam", nom: "Steam", rayon: "Jeux", editeur: "Valve", description: "Des milliers de jeux, dont beaucoup de jeux Windows qui tournent ici.", logo: "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/com.valvesoftware.Steam.png", source: "flatpak", identifiant: "com.valvesoftware.Steam", installe: true },
         { slug: "gimp", nom: "GIMP", rayon: "Création", editeur: "GIMP", description: "Retoucher des photos, dessiner.", logo: "", source: "flatpak", identifiant: "org.gimp.GIMP", installe: false },
+        { slug: "grenserveurs", nom: "GrenServeurs", rayon: "Système", editeur: "grenOS", description: "Gérer tous tes serveurs depuis ton PC, ou faire de ce PC un serveur.", logo: "https://raw.githubusercontent.com/Grenofar/grenOS/main/serveur/app/icons/icon.png", source: "apt", identifiant: "grenserveurs", installe: false },
         { slug: "libreoffice", nom: "LibreOffice", rayon: "Bureautique", editeur: "The Document Foundation", description: "Textes, tableurs, présentations.", logo: "", source: "apt", identifiant: "libreoffice", installe: false }] };
       case "grenplace_retards": await attendre(900); return ["steam"];
       case "installer": {
