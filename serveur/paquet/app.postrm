@@ -1,0 +1,7 @@
+#!/bin/sh
+# « Supprimer complètement » oublie aussi les PC autorisés et la clé. Le
+# stockage (/srv/stockage) est à la personne : jamais effacé.
+set -e
+[ "$1" = purge ] && rm -rf /etc/grenos-serveur /var/lib/grenos-serveur
+[ -d /run/systemd/system ] && { systemctl daemon-reload || true; }
+exit 0

@@ -1,0 +1,9 @@
+[Unit]
+Description=grenOS Serveur : remettre à l'heure, au démarrage puis toutes les six heures
+
+[Timer]
+OnBootSec=3s
+OnUnitInactiveSec=6h
+
+[Install]
+WantedBy=timers.target

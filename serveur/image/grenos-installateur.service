@@ -1,0 +1,21 @@
+[Unit]
+Description=grenOS Serveur : l'installateur
+After=systemd-user-sessions.service dhcpcd.service
+ConditionPathExists=/run/live/medium/live/filesystem.squashfs
+
+[Service]
+Type=idle
+Environment=TERM=linux HOME=/root
+WorkingDirectory=/root
+# /dev/console : l'écran, ou le port série si on a démarré par là.
+ExecStart=-/usr/local/sbin/installateur
+ExecStopPost=-/bin/bash -l
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+TTYReset=yes
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

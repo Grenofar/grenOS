@@ -1,0 +1,13 @@
+# Personne n'est connecté : seul systemd écoute, et aucun serveur SSH ne
+# tourne. Une connexion arrive : il en lance un, pour elle seule.
+[Unit]
+Description=grenOS Serveur : attend une connexion SSH
+
+[Socket]
+ListenStream=@PORT@
+Accept=yes
+MaxConnections=64
+MaxConnectionsPerSource=16
+
+[Install]
+WantedBy=sockets.target

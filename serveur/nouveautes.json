@@ -1,0 +1,11 @@
+{
+  "lisez-moi": "Les nouveautés de grenOS Serveur et de GrenServeurs, à eux : ni celles de grenOS, ni celles de la Console. La première entrée porte la version de serveur/VERSION (serveur.yml le vérifie) et devient le texte de la publication.",
+  "nouveautes": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-22",
+      "titre": "grenOS Serveur, et GrenServeurs pour le gérer",
+      "texte": "Un système sans interface, pour les serveurs : environ 70 Mo de mémoire au repos, et aucun serveur SSH qui tourne tant que personne n'est connecté. On le relie en tapant « gren relier » : il affiche un code, à recopier dans GrenServeurs. L'application montre tous les serveurs d'un coup d'œil, installe des applications, gère les services et les fichiers, et envoie une même commande à plusieurs serveurs. La même application fait aussi d'un PC ordinaire un serveur, sous grenOS comme sous Windows."
+    }
+  ]
+}

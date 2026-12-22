@@ -1,0 +1,9 @@
+[Unit]
+Description=grenOS Serveur : y a-t-il des mises à jour ?
+After=network-online.target
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/bin/grenserveur verifier

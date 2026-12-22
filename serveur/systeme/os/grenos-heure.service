@@ -1,0 +1,19 @@
+[Unit]
+Description=grenOS Serveur : mettre la machine à l'heure
+ConditionVirtualization=!container
+ConditionCapability=CAP_SYS_TIME
+After=network.target
+
+[Service]
+# Les droits de systemd-timesyncd.service, pas davantage.
+Type=exec
+User=systemd-timesync
+AmbientCapabilities=CAP_SYS_TIME
+CapabilityBoundingSet=CAP_SYS_TIME
+RuntimeDirectory=systemd/timesync
+StateDirectory=systemd/timesync
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ExecStart=/usr/lib/grenos-serveur/heure

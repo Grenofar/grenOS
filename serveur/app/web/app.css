@@ -1,0 +1,149 @@
+/* GrenServeurs. base.css est la feuille de grenOS
+ * (linux/ui/web/style.css), copiée : ce paquet-ci a ses propres versions. */
+[hidden] { display: none !important; }
+/* Le fond ne bouge pas : une fenêtre qu'on laisse ouverte toute la journée ne
+ * fait pas travailler le processeur pour un décor. */
+.tache { animation: none !important; will-change: auto; }
+body { position: relative; }
+.svg { display: contents; }
+.logo { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+.logo svg { width: 22px; height: 22px; }
+.note { margin: 0; line-height: 1.5; }
+.sous { margin: 0; font-size: 15px; }
+h3 { font-size: 16px; }
+code { font-family: var(--mono); font-size: .92em; padding: 2px 7px; border-radius: 6px; background: var(--surface-haute); border: 1px solid var(--bord); user-select: text; -webkit-user-select: text; }
+.point { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--texte-3); }
+.point.vert { background: var(--reussi); box-shadow: 0 0 0 3px color-mix(in srgb, var(--reussi) 22%, transparent); }
+.point.rouge { background: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent); }
+.toast { max-width: min(640px, calc(100vw - 40px)); z-index: 60; }
+.toast.mal { border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
+.pousse { flex: 1; }
+.cx-dialogue.large { width: min(860px, calc(100vw - 48px)); }
+.cx-dialogue .bouton { white-space: normal; }
+.journal.grand { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 60vh; margin: 0; user-select: text; -webkit-user-select: text; color: var(--texte-2); }
+.progression.cherche > i { width: 30%; animation: cherche 1.3s ease-in-out infinite alternate; }
+@keyframes cherche { from { transform: translateX(-20%); } to { transform: translateX(255%); } }
+[data-effets="performance"] .progression.cherche > i { width: 50%; }
+.progression.orange > i { background: var(--alerte); }
+.progression.rouge > i { background: var(--danger); }
+
+/* ---- GrenServeurs ---- */
+.gs { position: relative; z-index: 1; height: 100vh; display: grid; grid-template-columns: 244px 1fr; }
+.gs-cote { display: flex; flex-direction: column; gap: 18px; padding: 20px 16px; border-right: 1px solid var(--bord); min-height: 0; }
+.gs-cote .tete { gap: 12px; }
+.gs-cote h1 { font-size: 19px; }
+.gs-menu { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; margin: 0 -6px; padding: 2px 6px; }
+.gs-lien { display: flex; align-items: center; gap: 11px; min-height: 40px; padding: 0 12px; border: 1px solid transparent; border-radius: 11px; background: none; color: var(--texte-2); cursor: pointer; text-align: left; font-weight: 600; font-size: 14px; }
+.gs-lien svg { width: 18px; height: 18px; flex: none; }
+.gs-lien .point { margin: 0 5px; }
+.gs-lien:hover { background: var(--surface-survol); color: var(--texte); }
+.gs-lien[aria-current] { background: var(--surface-haute); border-color: var(--bord-fort); color: var(--texte); }
+.gs-nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-maj { font-size: 12px; padding: 1px 8px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-clair); }
+[data-theme="jour"] .gs-maj { color: var(--accent); }
+.gs-corps { min-width: 0; min-height: 0; overflow-y: auto; padding: 24px 28px 28px; display: flex; flex-direction: column; gap: 18px; }
+.gs-entete { display: flex; align-items: center; gap: 16px; min-height: 48px; }
+.gs-entete h2 { font-size: 26px; display: flex; align-items: center; gap: 14px; overflow-wrap: anywhere; }
+.gs-titre { flex: 1; min-width: 0; }
+.gs-outils { display: flex; gap: 6px; }
+.gs-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.gs-carte { display: flex; flex-direction: column; gap: 10px; text-align: left; cursor: pointer; color: inherit; min-height: 122px; }
+.gs-carte-tete { display: flex; align-items: center; gap: 11px; flex-wrap: wrap; }
+.gs-carte-tete b { font-family: var(--titres); font-size: 18px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gs-jauges { display: grid; gap: 12px; margin-top: 4px; }
+.gs-bas { display: flex; justify-content: space-between; gap: 12px; color: var(--texte-2); font-size: 12.5px; margin-top: 4px; }
+.gs-bas span { display: inline-flex; align-items: center; gap: 6px; }
+.gs-bas svg { width: 14px; height: 14px; }
+.jauge { display: grid; gap: 7px; min-width: 0; }
+.jauge-tete { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--texte-2); }
+.jauge-tete svg { width: 15px; height: 15px; flex: none; }
+.jauge-tete b { margin-left: auto; color: var(--texte); font-weight: 600; font-variant-numeric: tabular-nums; }
+.gs-accueil { margin: auto; max-width: 560px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; padding: 20px 0; }
+.gs-accueil .titre { font-size: 32px; }
+.gs-accueil ol { text-align: left; margin: 0; padding-left: 22px; display: grid; gap: 8px; color: var(--texte-2); }
+.gs-puces { display: flex; flex-wrap: wrap; gap: 8px; }
+.gs-pas { display: grid; gap: 12px; }
+.gs-code { font-family: var(--mono); font-size: 26px; text-align: center; letter-spacing: .08em; }
+.gs-pas details { color: var(--texte-2); font-size: 14px; }
+.gs-pas details > :not(summary) { margin-top: 10px; }
+.gs-pas summary { cursor: pointer; }
+.gs-pas textarea { resize: none; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.gs-copie { display: block; padding: 10px 12px; overflow-wrap: anywhere; font-size: 12px; user-select: all; -webkit-user-select: all; }
+.gs-champ { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--texte-2); }
+
+/* ---- Un serveur ---- */
+.sv-page.pleine { flex: 1; min-height: 0; display: flex; }
+.sv-colonne, .sv-apercu { display: grid; gap: 16px; }
+.sv-apercu { grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); align-items: start; }
+.sv-apercu .ligne { padding: 9px 2px; }
+.sv-apercu h3 { margin-bottom: 8px; }
+.sv-apercu .valeur { max-width: 68%; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.sv-jauges { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 22px; }
+.sv-barre { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sv-barre .champ, .sv-chemin { flex: 1; min-width: 200px; }
+.sv-auto { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--texte-2); min-width: 142px; justify-content: flex-end; }
+.sv-applis { display: grid; gap: 22px; }
+.sv-applis h3 { margin-bottom: 10px; }
+.sv-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.sv-appli { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.sv-appli-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sv-appli .note { flex: 1; color: var(--texte-2); }
+.sv-appli-bas { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+.sv-nom { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.sv-gestes { display: flex; align-items: center; gap: 4px; max-width: none !important; flex: none; }
+.sv-services .ligne { padding: 8px 4px; }
+.sv-chemin { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--texte-3); }
+.sv-chemin button { border: 0; background: none; padding: 6px 8px; border-radius: 8px; font-weight: 600; cursor: pointer; color: var(--texte-2); }
+.sv-chemin button:last-child { color: var(--texte); }
+.sv-chemin button:hover { background: var(--surface-survol); }
+.sv-fichier { flex: 1; min-width: 0; border: 0; background: none; text-align: left; cursor: pointer; padding: 0; color: inherit; overflow-wrap: anywhere; }
+.sv-fichier:hover .nom { text-decoration: underline; text-underline-offset: 3px; }
+.sv-avance:empty { display: none; }
+.sv-transfert { display: grid; gap: 6px; font-size: 13px; color: var(--texte-2); }
+.vide { display: grid; justify-items: center; gap: 6px; padding: 34px 0; text-align: center; }
+.vide p { margin: 0; }
+.vide svg { width: 34px; height: 34px; color: var(--texte-3); }
+.sv-rond { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; color: var(--accent-clair); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.sv-rond.rouge { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.sv-rond svg { width: 28px; height: 28px; }
+.sv-maj { display: grid; justify-items: center; text-align: center; gap: 12px; padding: 40px 22px; }
+.sv-maj .cx-boutons { flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+.depot::after { content: "Lâche ici pour ranger sur le serveur"; position: fixed; inset: 14px; z-index: 50; display: grid; place-items: center; border-radius: 20px; border: 2px dashed var(--accent-clair); background: color-mix(in srgb, var(--fond) 82%, transparent); font-family: var(--titres); font-size: 22px; font-weight: 600; pointer-events: none; }
+
+/* ---- Les commandes : toujours sombre, comme un terminal ---- */
+.cs { flex: 1; min-width: 0; display: flex; flex-direction: column; border-radius: var(--rayon); border: 1px solid var(--bord-fort); background: #07080d; color: #dfe3ee; overflow: hidden; font-family: var(--mono); font-size: 13px; line-height: 1.5; min-height: 240px; }
+.cs-ecran { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; user-select: text; -webkit-user-select: text; outline: none; }
+.cs-sortie { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: #b9c0d2; }
+.cs-commande { margin-top: 8px; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cs-invite { color: #a796ff; margin-right: 10px; flex: none; }
+.cs-qui { display: flex; align-items: center; gap: 10px; margin: 8px 0 3px; color: #7ee0f3; font-weight: 700; }
+.cs-qui .badge { font-family: var(--police); font-size: 11px; padding: 1px 9px; color: #9aa1b5; border-color: rgba(255, 255, 255, .16); }
+.cs-qui .badge.ok { color: #34d399; }
+.cs-qui .badge.danger { color: #f87171; }
+.cs-moi { color: #fbbf24; }
+.cs-mal { color: #f87171; }
+.cs-bas { display: flex; align-items: center; padding: 8px 16px; border-top: 1px solid rgba(255, 255, 255, .1); min-height: 50px; }
+.cs-bas .cs-invite { max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-ligne { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: inherit; color: inherit; }
+.cs-ligne::placeholder { color: #6b7286; }
+
+/* ---- La première question ---- */
+.ch { position: relative; z-index: 1; min-height: 100vh; max-width: 760px; margin: 0 auto; padding: 30px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 14px; }
+.ch .choix { width: 100%; grid-template-columns: 1fr 1fr; margin-top: 18px; }
+.ch-tuile { padding: 22px; color: inherit; font: inherit; }
+.lien { border: 0; background: none; padding: 0; color: var(--accent-clair); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* ---- « Être un serveur » ---- */
+.ho-tete { position: relative; z-index: 1; padding: 24px 28px 8px; }
+.ho-tete h1 { font-size: 24px; }
+.ho > * { width: 100%; max-width: 760px; margin: 0 auto; }
+.ho-tete > * { flex: none; }
+.ho-tete .pousse { flex: 1; }
+.ho { position: relative; z-index: 1; height: calc(100vh - 92px); overflow-y: auto; padding: 14px 28px 28px; display: flex; flex-direction: column; gap: 16px; }
+.ho-ligne { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.ho-ligne b { font-family: var(--titres); font-size: 17px; }
+.ho-code { display: grid; justify-items: center; text-align: center; gap: 14px; }
+.ho-grand { font-family: var(--mono); font-size: 44px; font-weight: 700; letter-spacing: .06em; user-select: all; -webkit-user-select: all; }
+.ho .ligne .bouton-icone svg { width: 17px; height: 17px; }
+.ho-savoir { display: flex; gap: 14px; background: none; }
+.ho-savoir svg { width: 22px; height: 22px; flex: none; color: var(--accent-clair); }
