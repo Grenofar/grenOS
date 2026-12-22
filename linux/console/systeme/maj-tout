@@ -1,0 +1,39 @@
+#!/bin/sh
+# grenOS Console — mettre à jour grenOS et la Console, en une seule demande
+# d'autorisation (droits système, par sudo ou pkexec).
+#
+#   maj-tout                       grenOS
+#   maj-tout <paquet.deb> <somme>  la Console, puis grenOS
+#
+# grenOS : c'est grenos-maj-preparer, le même programme que la fenêtre « Mises à
+# jour » du bureau. Il télécharge ; l'installation se fait au redémarrage.
+# La Console : son paquet, déjà téléchargé. On le recopie dans un dossier que
+# seul root peut écrire, et c'est la copie qu'on vérifie et qu'on installe.
+#
+# Il parle par lignes, comme grenos-maj-preparer :
+#   @etape <pour cent> <texte>     @fin ok|echec <texte>      (grenOS)
+#   @console ok|echec                                         (la Console)
+set -u
+export DEBIAN_FRONTEND=noninteractive
+
+if [ $# -ge 2 ]; then
+  printf '@etape 1 Installation de la Console…\n'
+  dossier=$(mktemp -d /var/tmp/grenos-console-XXXXXX) || exit 1
+  chmod 755 "$dossier"
+  copie="$dossier/grenos-console.deb"
+  verdict=echec
+  if cp -- "$1" "$copie" \
+      && [ "$(sha256sum "$copie" | cut -d' ' -f1)" = "$2" ] \
+      && [ "$(dpkg-deb -f "$copie" Package)" = grenos-console ] \
+      && apt-get -o DPkg::Lock::Timeout=120 install -y "$copie"; then
+    verdict=ok
+  fi
+  rm -rf "$dossier"
+  printf '@console %s\n' "$verdict"
+fi
+
+if [ ! -x /usr/lib/grenos/grenos-maj-preparer ]; then
+  printf '@fin echec Cette version de grenOS ne sait pas se mettre à jour depuis la Console.\n'
+  exit 0
+fi
+exec /usr/lib/grenos/grenos-maj-preparer

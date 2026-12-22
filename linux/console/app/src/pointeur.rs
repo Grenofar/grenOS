@@ -528,7 +528,7 @@ fn dessiner(c: &gtk::cairo::Context) {
 
 /// Le petit clavier, en bas de l'écran où est la souris (en haut si elle est
 /// en bas) : il ne cache pas ce qu'on écrit, et ne prend jamais le focus.
-fn ouvrir_clavier(app: &tauri::AppHandle) {
+pub fn ouvrir_clavier(app: &tauri::AppHandle) {
     if CLAVIER.swap(true, Ordering::SeqCst) { return; }
     let (x, y) = { let v = VUE.lock().unwrap(); (v.x, v.y) };
     let a = app.clone();

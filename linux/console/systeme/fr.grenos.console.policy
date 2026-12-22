@@ -27,4 +27,15 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/grenos-console/connexion-choix</annotate>
   </action>
+  <!-- Le mot de passe administrateur, comme depuis le bureau (maj.rs). -->
+  <action id="fr.grenos.console.maj">
+    <description>Mettre à jour grenOS et la Console</description>
+    <message>Ton mot de passe, pour mettre à jour grenOS et la Console.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/grenos-console/maj-tout</annotate>
+  </action>
 </policyconfig>

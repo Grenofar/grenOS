@@ -19,6 +19,7 @@ on:
       - "linux/console/**"
       - "linux/ui/src/lance.rs"
       - "linux/ui/src/steam_compte.rs"
+      - "linux/ui/src/maj.rs"
       - "linux/config/includes.chroot/usr/share/grenos/jeux.json"
       - ".github/workflows/console.yml"
   workflow_dispatch:
@@ -55,7 +56,7 @@ jobs:
           for f in linux/console/web/*.js linux/console/parametres/*.js; do node --check "$f"; done
           grep -q "^version = \"$VERSION\"" linux/console/app/Cargo.toml || { echo "::error::app/Cargo.toml n'a pas la version $VERSION"; exit 1; }
           for f in linux/console/systeme/reveil-parents linux/console/systeme/grenos-console-reveil \
-                   linux/console/systeme/session linux/console/systeme/bureau linux/console/systeme/connexion linux/console/systeme/connexion-choix \
+                   linux/console/systeme/session linux/console/systeme/bureau linux/console/systeme/connexion linux/console/systeme/connexion-choix linux/console/systeme/maj-tout \
                    linux/console/paquet/postinst linux/console/paquet/prerm linux/console/paquet/postrm \
                    linux/console/paquet/construire.sh; do sh -n "$f"; done
           python3 - <<'PY'

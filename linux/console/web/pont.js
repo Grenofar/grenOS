@@ -96,7 +96,8 @@
     catalogue: null,
     flatpaks: new Set(["com.valvesoftware.Steam", "com.heroicgameslauncher.hgl", "org.vinegarhq.Sober", "net.supertuxkart.SuperTuxKart"]),
     epic: false,
-    console: { version: "0.4.0", publiee: "0.4.1" },
+    console: { version: "0.4.1", publiee: "0.4.2" },
+    grenos: { disponibles: 12, flatpak: 2, arme: false, nouveautes_a_venir: [{ titre: "Mode jeu : le PC démarre sur la Console, sans passer par le bureau" }] },
     navigateur: "grenos",
     arriere: [
       { cle: "steam", nom: "Steam", genre: "lanceur", detail: "Ouvert en arrière-plan" },
@@ -241,21 +242,24 @@
         // Voir reveil.js : en vrai, l'assistant du paquet, par pkexec.
         return { geste: `pkexec /usr/lib/grenos-console/grenos-console-reveil ${a.actif ? "activer" : "desactiver"}`, actif: !!a.actif };
       case "console_etat":
-        // Voir ../parametres/carte-mode-jeu.js. La dernière version publiée
-        // n'est demandée à GitHub que si on le demande (enLigne).
-        return { installe: true, version: sim.console.version, disponible: a.enLigne ? sim.console.publiee : null };
-      case "console_installer": {
-        // Le paquet de la version publiée « console-v… », seul : grenOS ne
-        // change pas. Dans la maquette, une barre, puis la nouvelle version.
+        return { installe: true, version: sim.console.version };
+      case "console_maj_etat":
+        return { version: sim.console.version, console: a.chercher && sim.console.publiee !== sim.console.version ? sim.console.publiee : null, console_connue: a.chercher, grenos: { ...sim.grenos } };
+      case "console_maj_tout": {
         let part = 0;
-        const v = sim.console.publiee;
         const m = setInterval(() => {
           part = Math.min(100, part + 14);
-          emettre("installation", { cle: a.cle, part, texte: part < 100 ? `Téléchargement depuis GitHub ${part} %` : "Installé." });
-          if (part >= 100) { clearInterval(m); sim.console.version = v; emettre("installation", { cle: a.cle, fin: true, bien: true }); }
+          emettre("maj-tout-avance", { part, texte: `Téléchargement : ${Math.ceil(part * 0.12)} sur 12.` });
+          if (part < 100) return;
+          clearInterval(m);
+          sim.grenos = { ...sim.grenos, flatpak: 0, arme: true };
+          const neuve = sim.console.publiee !== sim.console.version;
+          sim.console.version = sim.console.publiee;
+          emettre("maj-tout-fin", { console: neuve || null, version: neuve ? sim.console.publiee : null, grenos: true, texte: "12 paquet(s) prêt(s). Redémarre pour les installer." });
         }, 260);
-        return { geste: `github.com/Grenofar/grenOS/releases/download/console-v${v}/grenos-console_${v}_amd64.deb → SHA256SUMS → apt-get install` };
+        return { geste: "pkexec /usr/lib/grenos-console/maj-tout" };
       }
+      case "maj_redemarrer": return { geste: "systemctl reboot" };
       case "console_suivre": case "console_oublier": case "console_prete": case "console_montrer": case "console_attente_voir": case "console_volet_forme":
         return null;
       case "console_lanceur":

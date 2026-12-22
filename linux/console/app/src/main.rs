@@ -19,6 +19,11 @@
 mod lance;
 #[path = "../../../ui/src/steam_compte.rs"]
 mod steam_compte;
+// Les mises à jour de grenOS : la Console n'en emploie que l'état et le
+// redémarrage, la préparation passe par mises_a_jour.rs.
+#[allow(dead_code)]
+#[path = "../../../ui/src/maj.rs"]
+mod maj;
 
 mod amis;
 mod applis;
@@ -27,6 +32,7 @@ mod connexion;
 mod console;
 mod fenetres;
 mod manette;
+mod mises_a_jour;
 mod navigateur;
 mod pointeur;
 mod suivi;
@@ -219,6 +225,7 @@ fn main() {
     // lui, pas de plein écran.
     if suivi::en_session() { attendre_gestionnaire(); }
     tauri::Builder::default()
+        .manage(maj::Etat::default())
         .setup(|app| {
             let fenetre = WebviewWindowBuilder::new(app, "console", WebviewUrl::App("index.html".into()))
                 .title("grenOS Console")
@@ -244,7 +251,9 @@ fn main() {
             lance::lance_steam_installer,
             lance::lance_ouvrir,
             console::console_etat,
-            console::console_installer,
+            mises_a_jour::console_maj_etat,
+            mises_a_jour::console_maj_tout,
+            maj::maj_redemarrer,
             console::console_desinstaller,
             console::console_reveil_manette,
             console::console_veille,

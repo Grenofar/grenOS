@@ -19,6 +19,7 @@
 #   /usr/lib/grenos-console/grenos-console-reveil    le réglage, par pkexec
 #   /usr/lib/grenos-console/{session,bureau}         la session sans bureau
 #   /usr/lib/grenos-console/{connexion,connexion-choix}  la connexion à la manette
+#   /usr/lib/grenos-console/maj-tout                 grenOS et la Console, par pkexec
 #   /usr/share/xgreeters/grenos-console-connexion.desktop
 #   /usr/lib/udev/rules.d/90-grenos-console-reveil.rules
 #   /usr/share/polkit-1/actions/fr.grenos.console.policy
@@ -57,7 +58,7 @@ install -m 755 "$binaire" "$racine/usr/bin/grenos-console"
 install -m 644 "$ici/systeme/grenos-console.desktop" "$racine/usr/share/applications/"
 install -m 644 "$ici/app/icons/icon.png" "$racine/usr/share/icons/hicolor/512x512/apps/grenos-console.png"
 install -m 755 "$ici/systeme/reveil-parents" "$ici/systeme/grenos-console-reveil" \
-  "$ici/systeme/session" "$ici/systeme/bureau" "$ici/systeme/connexion" "$ici/systeme/connexion-choix" "$racine/usr/lib/grenos-console/"
+  "$ici/systeme/session" "$ici/systeme/bureau" "$ici/systeme/connexion" "$ici/systeme/connexion-choix" "$ici/systeme/maj-tout" "$racine/usr/lib/grenos-console/"
 install -m 644 "$ici/systeme/grenos-console-connexion.desktop" "$racine/usr/share/xgreeters/"
 install -m 644 "$ici/systeme/90-grenos-console-reveil.rules" "$racine/usr/lib/udev/rules.d/"
 install -m 644 "$ici/systeme/fr.grenos.console.policy" "$racine/usr/share/polkit-1/actions/"

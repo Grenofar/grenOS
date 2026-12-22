@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::Emitter;
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const DEPOT: &str = "Grenofar/grenOS";
 const REVEIL: &str = "/usr/lib/grenos-console/grenos-console-reveil";
 
@@ -21,13 +21,12 @@ const REVEIL: &str = "/usr/lib/grenos-console/grenos-console-reveil";
 pub struct Etat {
     installe: bool,
     version: String,
-    disponible: Option<String>,
     reveil: Option<bool>,
 }
 
 /// La dernière version publiée de la Console : la plus récente « console-v… »
 /// des versions GitHub du dépôt. Demandée seulement quand on clique.
-fn derniere_version() -> Result<String, String> {
+pub fn derniere_version() -> Result<String, String> {
     let texte = sortie("curl", &["-fsSL", "--max-time", "15", "-H", "Accept: application/vnd.github+json",
         &format!("https://api.github.com/repos/{DEPOT}/releases?per_page=40")]);
     let v: serde_json::Value = serde_json::from_str(&texte).map_err(|_| "GitHub ne répond pas. Vérifie la connexion.".to_string())?;
@@ -43,65 +42,43 @@ fn version_saine(v: &str) -> bool {
     p.len() == 3 && p.iter().all(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_digit()))
 }
 
-fn plus_recente(a: &str, b: &str) -> bool {
+pub fn plus_recente(a: &str, b: &str) -> bool {
     let n = |v: &str| v.split('.').map(|x| x.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>();
     n(a) > n(b)
 }
 
 #[tauri::command]
-pub async fn console_etat(en_ligne: bool) -> Etat {
+pub async fn console_etat() -> Etat {
     let reveil = Path::new(REVEIL).is_file().then(|| sortie(REVEIL, &["etat"]).trim() == "active");
-    let disponible = if en_ligne { derniere_version().ok().filter(|d| plus_recente(d, VERSION)) } else { None };
-    Etat { installe: Path::new("/usr/bin/grenos-console").is_file(), version: VERSION.into(), disponible, reveil }
+    Etat { installe: Path::new("/usr/bin/grenos-console").is_file(), version: VERSION.into(), reveil }
 }
 
-#[derive(Serialize, Clone)]
-struct Avance { cle: String, part: Option<u32>, texte: Option<String>, fin: bool, bien: bool }
-
-fn avancer(app: &tauri::AppHandle, cle: &str, part: Option<u32>, texte: &str) {
-    let _ = app.emit("installation", Avance { cle: cle.into(), part, texte: Some(texte.into()), fin: false, bien: false });
-}
-
-/// Mettre à jour la Console : le paquet de la dernière version publiée, et
-/// lui seul. Téléchargé depuis GitHub, somme vérifiée, installé, effacé.
-#[tauri::command]
-pub fn console_installer(app: tauri::AppHandle, cle: String) -> Result<(), String> {
-    std::thread::spawn(move || {
-        let bien = (|| -> Result<(), String> {
-            avancer(&app, &cle, Some(3), "Je demande la dernière version à GitHub…");
-            let v = derniere_version()?;
-            let dossier = maison().join(".cache/grenos/console");
-            fs::create_dir_all(&dossier).map_err(|e| e.to_string())?;
-            let nom = format!("grenos-console_{v}_amd64.deb");
-            let base = format!("https://github.com/{DEPOT}/releases/download/console-v{v}");
-            let deb = dossier.join(&nom);
-            let sommes = dossier.join("SHA256SUMS");
-            avancer(&app, &cle, Some(15), &format!("Téléchargement de la version {v} depuis GitHub…"));
-            for (url, chemin) in [(format!("{base}/{nom}"), &deb), (format!("{base}/SHA256SUMS"), &sommes)] {
-                // --proto =https : jamais d'autre chose que https, redirections comprises.
-                let ok = Command::new("curl").args(["-fsSL", "--proto", "=https", "--max-time", "300", "-o"]).arg(chemin).arg(&url)
-                    .status().map(|s| s.success()).unwrap_or(false);
-                if !ok { return Err("Le téléchargement a échoué. Vérifie la connexion.".into()); }
-            }
-            avancer(&app, &cle, Some(70), "Vérification…");
-            let attendu = fs::read_to_string(&sommes).unwrap_or_default().lines()
-                .find(|l| l.ends_with(&nom)).and_then(|l| l.split_whitespace().next()).map(String::from)
-                .ok_or("La somme de contrôle manque.")?;
-            let calcule = sortie("sha256sum", &[&deb.to_string_lossy()]).split_whitespace().next().unwrap_or("").to_string();
-            if calcule != attendu { return Err("Le fichier téléchargé ne correspond pas : rien n'est installé.".into()); }
-            avancer(&app, &cle, Some(80), "Installation…");
-            let p = privilegie();
-            let ok = Command::new(&p[0]).args(&p[1..]).args(["apt-get", "install", "-y"]).arg(&deb)
-                .stdin(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
-            let _ = fs::remove_file(&deb);
-            let _ = fs::remove_file(&sommes);
-            if !ok { return Err("L'installation a échoué.".into()); }
-            Ok(())
-        })();
-        if let Err(e) = &bien { dire(&format!("mise à jour : {e}")); avancer(&app, &cle, None, e); }
-        let _ = app.emit("installation", Avance { cle: cle.clone(), part: Some(100), texte: None, fin: true, bien: bien.is_ok() });
-    });
-    Ok(())
+/// Télécharger la dernière version de la Console depuis GitHub, et la vérifier.
+/// Rend le paquet et sa somme ; `systeme/maj-tout` l'installe.
+pub fn telecharger(avancer: &dyn Fn(u32, &str)) -> Result<(PathBuf, String), String> {
+    avancer(3, "Je demande la dernière version à GitHub…");
+    let v = derniere_version()?;
+    let dossier = maison().join(".cache/grenos/console");
+    fs::create_dir_all(&dossier).map_err(|e| e.to_string())?;
+    let nom = format!("grenos-console_{v}_amd64.deb");
+    let base = format!("https://github.com/{DEPOT}/releases/download/console-v{v}");
+    let deb = dossier.join(&nom);
+    let sommes = dossier.join("SHA256SUMS");
+    avancer(15, &format!("Téléchargement de la Console {v}…"));
+    for (url, chemin) in [(format!("{base}/{nom}"), &deb), (format!("{base}/SHA256SUMS"), &sommes)] {
+        // --proto =https : jamais d'autre chose que https, redirections comprises.
+        let ok = Command::new("curl").args(["-fsSL", "--proto", "=https", "--max-time", "300", "-o"]).arg(chemin).arg(&url)
+            .status().map(|s| s.success()).unwrap_or(false);
+        if !ok { return Err("Le téléchargement a échoué. Vérifie la connexion.".into()); }
+    }
+    let attendu = fs::read_to_string(&sommes).unwrap_or_default().lines()
+        .find(|l| l.ends_with(&nom)).and_then(|l| l.split_whitespace().next()).map(String::from);
+    let _ = fs::remove_file(&sommes);
+    let calcule = sortie("sha256sum", &[&deb.to_string_lossy()]).split_whitespace().next().unwrap_or("").to_string();
+    match attendu {
+        Some(a) if a == calcule => Ok((deb, a)),
+        _ => { let _ = fs::remove_file(&deb); Err("Le fichier téléchargé ne correspond pas : rien n'est installé.".into()) }
+    }
 }
 
 /// Tout ce que la Console a pu poser dans le dossier de la personne.
@@ -120,7 +97,7 @@ fn traces_personnelles() -> Vec<PathBuf> {
 /// effacent ce que la Console a créé), puis les traces dans le dossier
 /// personnel. Le PC est comme avant ; la Console se ferme.
 #[tauri::command]
-pub fn console_desinstaller(app: tauri::AppHandle) -> Result<(), String> {
+pub async fn console_desinstaller(app: tauri::AppHandle) -> Result<(), String> {
     let p = privilegie();
     let ok = Command::new(&p[0]).args(&p[1..]).args(["apt-get", "purge", "-y", "grenos-console"])
         .stdin(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
@@ -140,8 +117,10 @@ pub fn console_desinstaller(app: tauri::AppHandle) -> Result<(), String> {
 #[derive(Serialize)]
 pub struct Geste { geste: String }
 
+/// `async` : pkexec attend le mot de passe, et le petit clavier a besoin du fil
+/// principal pour s'ouvrir pendant ce temps.
 #[tauri::command]
-pub fn console_reveil_manette(actif: bool) -> Result<Geste, String> {
+pub async fn console_reveil_manette(actif: bool) -> Result<Geste, String> {
     let ordre = if actif { "activer" } else { "desactiver" };
     let ok = Command::new("pkexec").args([REVEIL, ordre]).stdin(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
     if ok { Ok(Geste { geste: ordre.into() }) } else { Err("Réglage refusé : rien n'a changé.".into()) }

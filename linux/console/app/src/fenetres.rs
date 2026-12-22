@@ -211,6 +211,11 @@ impl Ecran {
         self.message(f, "_NET_WM_STATE", [1, h as c_long, v as c_long, 2, 0]);
     }
 
+    pub fn deplacer(&self, f: c_ulong, x: i32, y: i32) {
+        // SAFETY : une demande au gestionnaire de fenêtres, sur notre connexion.
+        unsafe { (self.x.XMoveWindow)(self.d, f, x, y); (self.x.XFlush)(self.d); }
+    }
+
     /// Lui demander de se fermer, comme sa croix.
     pub fn fermer(&self, f: c_ulong) { self.message(f, "_NET_CLOSE_WINDOW", [0, 2, 0, 0, 0]); }
 
