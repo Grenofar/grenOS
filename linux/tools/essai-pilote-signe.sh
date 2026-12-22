@@ -12,7 +12,7 @@
 # connaît. Ubuntu le fait : son shim est signé par Microsoft et contient la
 # clé de Canonical, son noyau est signé par Canonical, et Canonical publie le
 # pilote NVIDIA 580 « open » COMPILÉ ET SIGNÉ pour chaque noyau
-# (linux-modules-nvidia-580-open-<noyau>, lu sur packages.ubuntu.com le 23
+# (linux-modules-nvidia-620-open-<noyau>, lu sur packages.ubuntu.com le 23
 # novembre : 26.04, noyau 7.0.0-43, nvidia.ko dans le paquet).
 #
 # Cet essai prouve, ou réfute, AVANT de toucher à grenOS : un système Debian
@@ -43,10 +43,10 @@ echo "== 1. Les paquets signés d'Ubuntu $SERIE_UBUNTU"
 docker run --rm -v "$DEBS:/debs" "ubuntu:$SERIE_UBUNTU" sh -euc '
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
-    meta=linux-modules-nvidia-580-open-generic
-    nv=$(apt-cache depends "$meta" | sed -n "s/.*Depends: \(linux-modules-nvidia-580-open-[0-9].*-generic\)$/\1/p" | head -1)
+    meta=linux-modules-nvidia-620-open-generic
+    nv=$(apt-cache depends "$meta" | sed -n "s/.*Depends: \(linux-modules-nvidia-620-open-[0-9].*-generic\)$/\1/p" | head -1)
     [ -n "$nv" ] || { echo "paquet nvidia du noyau introuvable" >&2; exit 1; }
-    abi=${nv#linux-modules-nvidia-580-open-}
+    abi=${nv#linux-modules-nvidia-620-open-}
     echo "$abi" > /debs/abi
     cd /debs
     apt-get download -qq "$nv" "linux-image-$abi" "linux-modules-$abi" shim-signed grub-efi-amd64-signed
@@ -71,7 +71,7 @@ done
 rsync -aK "$OUT/ub/" "$RACINE/"
 [ -L "$RACINE/lib" ] || rate "/lib n est plus un lien : le systeme d essai est abime"
 [ -f "$RACINE/boot/vmlinuz-$ABI" ] || rate "vmlinuz-$ABI absent du paquet d Ubuntu"
-ls "$RACINE/lib/modules/$ABI/kernel/nvidia-580-open/nvidia.ko" || rate "nvidia.ko absent"
+ls "$RACINE/lib/modules/$ABI/kernel/nvidia-620-open/nvidia.ko" || rate "nvidia.ko absent"
 for m in proc sys dev; do mount --bind "/$m" "$RACINE/$m"; done
 chroot "$RACINE" depmod "$ABI"
 chroot "$RACINE" update-initramfs -c -k "$ABI" >/dev/null
@@ -109,6 +109,9 @@ else
 fi
 modprobe nvidia 2>/tmp/n
 echo "ESSAI nvidia : code $? ($(cat /tmp/n))"
+# Le noyau écrit sur la même console : ses lignes coupaient les nôtres en deux
+# (22 décembre, « aucune ligne NVRM » alors qu elle y était). On le fait taire.
+dmesg -n 1; sleep 1
 dmesg | grep -iE 'nvrm|nvidia|rejected|signature|lockdown' | tail -n 15 | sed 's/^/ESSAI dmesg /'
 echo "ESSAI FIN"
 ESSAI
@@ -174,5 +177,5 @@ grep -aq 'ESSAI secure boot : SecureBoot enabled' "$s" || rate "le Secure Boot n
 grep -aq 'ESSAI temoin : refuse' "$s" || rate "le module SANS signature a ete charge : le Secure Boot ne verifiait rien"
 grep -aqiE 'ESSAI nvidia : .*(rejected|not permitted)|ESSAI dmesg .*nvidia.*rejected' "$s" \
     && rate "nvidia.ko signe par Canonical REFUSE : la voie sans ecran bleu ne marche pas ainsi"
-grep -aqE 'ESSAI dmesg .*NVRM' "$s" || rate "nvidia.ko ne s est pas initialise (aucune ligne NVRM)"
+grep -aqE '(ESSAI dmesg .*|^\[ *[0-9.]+\] )NVRM' "$s" || rate "nvidia.ko ne s est pas initialise (aucune ligne NVRM)"
 echo "ESSAI VERT : Secure Boot actif, module sans signature refuse, nvidia.ko de Canonical charge SANS ecran bleu"
