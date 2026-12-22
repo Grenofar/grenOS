@@ -2,6 +2,12 @@
   "lisez-moi": "Les nouveautés de grenOS Console, la plus récente en premier. À part de celles de grenOS : une mise à jour de la Console est un paquet à elle (grenos-console), publié seul. Ajouter une entrée EN TÊTE avec la nouvelle version de VERSION. Écrit pour la personne.",
   "nouveautes": [
     {
+      "version": "0.7.0",
+      "date": "2026-12-22",
+      "titre": "Se connecter avec Discord",
+      "texte": "Réglages → Amis et comptes a maintenant « Discord » : ton compte se relie depuis ton navigateur, et la Console ne voit pas ton mot de passe. Ensuite, tu choisis ton serveur dans une liste au lieu de taper son identifiant, et le volet du bouton Xbox montre combien sont en ligne, même si le widget du serveur est coupé. « Déconnecter » annule l'accès chez Discord. La liste de tes amis Discord n'y est pas encore."
+    },
+    {
       "version": "0.6.0",
       "date": "2026-12-22",
       "titre": "Le bouton Xbox fait tout, et un nouveau chargement",

@@ -814,6 +814,7 @@ body.superpose .page, body.superpose .barre, body.superpose .aide, body.superpos
 .volet-appli.f { background: rgba(255, 255, 255, .14); box-shadow: var(--lueur); }
 .volet-discord { display: flex; gap: .5em; }
 .volet-discord[hidden] { display: none; }
+.avatar-discord { width: 2.6em; height: 2.6em; border-radius: 50%; flex: none; }
 .discord-voir { flex: 1; min-width: 0; display: flex; align-items: center; gap: .8em; padding: .7em .9em; border-radius: calc(var(--u) * .7); background: color-mix(in srgb, #5865f2 28%, transparent); border: 1px solid color-mix(in srgb, #8b93ff 60%, transparent); }
 .discord-voir div { display: flex; flex-direction: column; }
 .discord-voir small { color: #dfe2ff; }

@@ -151,7 +151,7 @@ pub fn ouvrir_web(app: &tauri::AppHandle, url: &str, appli: bool, tele: bool) ->
             }
             crate::suivi::attendre_appli(app, c.cle.split('-').next().unwrap_or(c.cle), c.nom);
             detacher(&programme, &args)?;
-            dire(&format!("web : {} dans {}", url, c.nom));
+            dire(&format!("web : {} dans {}", url.split('?').next().unwrap_or(""), c.nom));
             return Ok(());
         }
     }
