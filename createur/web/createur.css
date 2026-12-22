@@ -122,3 +122,6 @@ h2 { font-size: 19px; margin-bottom: 8px; }
 .voile { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: grid; place-items: center; padding: 20px; }
 .voile[hidden] { display: none; }
 .dialogue { max-width: 460px; background: #0d1018; box-shadow: 0 30px 80px rgba(0, 0, 0, .55); }
+
+/* Le choix du système (22 décembre) : deux tuiles côte à côte. */
+.systemes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 14px; }

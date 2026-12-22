@@ -9,12 +9,13 @@
     const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
     return {
       core: {
-        invoke: async (c) => {
+        invoke: async (c, a) => {
           await attendre(300);
           if (c === "cles") return [
             { numero: 3, nom: "SanDisk Ultra USB 3.0", taille: 30752636928, lettres: ["G"] },
             { numero: 4, nom: "Kingston DataTraveler", taille: 2013265920, lettres: ["H"] }];
-          if (c === "derniere_version") return { nom: "20261121-0110", fichier: "grenos.iso", adresse: "", taille: 1868000000, empreinte: "" };
+          if (c === "derniere_version") return a.systeme === "serveur" ? { nom: "0.1.1", fichier: "grenos-serveur.iso", adresse: "", taille: 330000000, empreinte: "" }
+            : { nom: "20261121-0110", fichier: "grenos.iso", adresse: "", taille: 1868000000, empreinte: "" };
           if (c === "creer") {
             (async () => {
               for (const [etape, n] of [["telecharger", 8], ["verifier-iso", 3], ["preparer", 1], ["copier", 6], ["verifier", 4]]) {
@@ -33,9 +34,15 @@
   const invoke = (c, a) => T.core.invoke(c, a);
   const $ = (id) => document.getElementById(id);
   const ETAPES = ["telecharger", "verifier-iso", "preparer", "copier", "verifier"];
-  const MIN = 4 * 1e9; // l'ISO pèse ~1,8 Go : 4 Go au moins, avec de la marge
+  // La clé la plus petite : l'ISO de grenOS pèse ~1,8 Go, celle du serveur
+  // ~0,3 Go, avec de la marge.
+  const SYSTEMES = {
+    grenos: { nom: "grenOS", min: 4e9, minTexte: "4 Go", conseil: "8 Go" },
+    serveur: { nom: "grenOS Serveur", min: 0.9e9, minTexte: "1 Go", conseil: "1 Go" },
+  };
 
-  const etat = { cles: [], choisie: null, version: null };
+  const etat = { systeme: "grenos", cles: [], choisie: null, version: null };
+  const systeme = () => SYSTEMES[etat.systeme];
 
   function taille(o) {
     if (!o) return "?";
@@ -67,14 +74,14 @@
       zone.replaceChildren(el("p", { class: "note" }, `Impossible de lister les clés : ${e}`));
       return;
     }
-    if (etat.choisie && !etat.cles.some((c) => c.numero === etat.choisie.numero)) etat.choisie = null;
+    if (etat.choisie && !etat.cles.some((c) => c.numero === etat.choisie.numero && c.taille >= systeme().min)) etat.choisie = null;
     if (!etat.cles.length) {
-      zone.replaceChildren(el("p", { class: "note" }, "Aucune clé USB branchée. Branche une clé de 8 Go ou plus, puis « Actualiser »."));
+      zone.replaceChildren(el("p", { class: "note" }, `Aucune clé USB branchée. Branche une clé de ${systeme().conseil} ou plus, puis « Actualiser ».`));
       peutCreer();
       return;
     }
     zone.replaceChildren(...etat.cles.map((c) => {
-      const petite = c.taille < MIN;
+      const petite = c.taille < systeme().min;
       const icone = el("span", { class: "icone" });
       icone.innerHTML = ICONE_USB;
       return el("button", {
@@ -83,25 +90,32 @@
         onclick: () => { etat.choisie = c; chargerCles.dessiner(); peutCreer(); },
       }, icone,
       el("span", {}, el("b", {}, c.nom || "Clé USB"),
-        el("small", {}, `${taille(c.taille)}${c.lettres.length ? " · " + c.lettres.map((l) => l + ":").join(" ") : ""}${petite ? " · trop petite (4 Go au moins)" : ""}`)),
+        el("small", {}, `${taille(c.taille)}${c.lettres.length ? " · " + c.lettres.map((l) => l + ":").join(" ") : ""}${petite ? ` · trop petite (${systeme().minTexte} au moins)` : ""}`)),
       el("span", { class: "coche" }));
     }));
     peutCreer();
   }
   chargerCles.dessiner = () => {
-    for (const b of document.querySelectorAll(".cle")) b.setAttribute("aria-checked", "false");
+    for (const b of document.querySelectorAll("#cles .cle")) b.setAttribute("aria-checked", "false");
     const i = etat.cles.findIndex((c) => etat.choisie && c.numero === etat.choisie.numero);
-    const b = document.querySelectorAll(".cle")[i];
+    const b = document.querySelectorAll("#cles .cle")[i];
     if (b) b.setAttribute("aria-checked", "true");
   };
 
   async function chargerVersion() {
     const zone = $("version");
+    const voulu = etat.systeme;
+    etat.version = null;
+    peutCreer();
+    zone.replaceChildren(el("p", { class: "note" }, "Recherche de la dernière version…"));
     try {
-      etat.version = await invoke("derniere_version");
-      zone.replaceChildren(el("b", {}, `grenOS ${etat.version.nom}`),
+      const v = await invoke("derniere_version", { systeme: voulu });
+      if (etat.systeme !== voulu) return; // on a changé d'avis entre-temps
+      etat.version = v;
+      zone.replaceChildren(el("b", {}, `${systeme().nom} ${etat.version.nom}`),
         el("small", {}, `${taille(etat.version.taille)} · téléchargée depuis GitHub, puis vérifiée par son empreinte`));
     } catch (e) {
+      if (etat.systeme !== voulu) return;
       zone.replaceChildren(el("p", { class: "note" }, `La dernière version n'a pas pu être trouvée (${e}). Vérifie la connexion, puis relance le créateur.`));
     }
     peutCreer();
@@ -123,7 +137,8 @@
     if (reussi) {
       document.querySelectorAll("#etapes li").forEach((li) => { li.classList.remove("encours"); li.classList.add("fait"); });
       fin.replaceChildren(el("h2", {}, "La clé est prête"),
-        el("p", { class: "note" }, "Redémarre ton PC et choisis la clé dans le menu de démarrage (F12, F11, F8 ou Échap selon la marque de la carte mère). Le Secure Boot peut rester activé."),
+        el("p", { class: "note" }, `${etat.systeme === "serveur" ? "Branche la clé et un câble réseau sur la machine qui sera ton serveur, puis démarre-la" : "Redémarre ton PC"} et choisis la clé dans le menu de démarrage (F12, F11, F8 ou Échap selon la marque de la carte mère). Le Secure Boot peut rester activé.`),
+        etat.systeme === "serveur" ? el("p", { class: "note" }, "Une fois installé, tape « gren relier » sur le serveur, et le code dans GrenServeurs sur ton PC.") : null,
         el("div", { class: "actions" }, el("button", { class: "bouton", type: "button", onclick: () => location.reload() }, "Créer une autre clé")));
     } else {
       const li = document.querySelector("#etapes li.encours");
@@ -138,6 +153,7 @@
     $("choix").hidden = true;
     $("travail").hidden = false;
     $("travail-titre").textContent = `Création de la clé · ${etat.choisie.nom} (${taille(etat.choisie.taille)})`;
+    document.querySelectorAll(".nom-systeme").forEach((n) => { n.textContent = systeme().nom; });
     etapeVers("telecharger", "encours");
     invoke("creer", { numero: etat.choisie.numero, version: etat.version }).catch((e) => finir(false, String(e)));
   }
@@ -159,9 +175,16 @@
     else if (a.texte) petit.textContent = a.texte;
   });
 
+  document.querySelectorAll("[data-systeme]").forEach((b) => b.addEventListener("click", () => {
+    if (etat.systeme === b.dataset.systeme) return;
+    etat.systeme = b.dataset.systeme;
+    document.querySelectorAll("[data-systeme]").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+    chargerCles();
+    chargerVersion();
+  }));
   $("actualiser").addEventListener("click", chargerCles);
   $("creer").addEventListener("click", () => {
-    $("confirmer-texte").textContent = `Tout ce qui est sur « ${etat.choisie.nom} » (${taille(etat.choisie.taille)}) sera effacé, puis grenOS ${etat.version.nom} y sera mis.`;
+    $("confirmer-texte").textContent = `Tout ce qui est sur « ${etat.choisie.nom} » (${taille(etat.choisie.taille)}) sera effacé, puis ${systeme().nom} ${etat.version.nom} y sera mis.`;
     $("confirmer").hidden = false;
   });
   $("annuler").addEventListener("click", () => { $("confirmer").hidden = true; });

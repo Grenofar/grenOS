@@ -8,6 +8,11 @@
 # fenêtre), puis relue ici. Seulement alors, il est publié dans la version
 # « createur » (pré-publication : ce n'est pas une image, le site et nos
 # scripts ne cherchent que les versions linux-…).
+#
+# Depuis le 22 décembre il met aussi grenOS Serveur sur la clé : un troisième
+# passage le prouve, en cherchant, téléchargeant et vérifiant l'image lui-même,
+# comme le fait la fenêtre. Qu'une telle clé DÉMARRE et installe le serveur est
+# prouvé par serveur.yml (essai.py --cle).
 name: Createur de cle (Windows)
 
 on:
@@ -93,6 +98,25 @@ jobs:
             }
           }
 
+      - name: La meme cle, avec grenOS Serveur (trouve et telecharge par le createur)
+        shell: pwsh
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP 'cle.vhdx'
+          $n = (Get-DiskImage -ImagePath $vhd | Get-Disk).Number
+          $exe = Resolve-Path 'createur\target\release\grenos-createur.exe'
+          $journal = Join-Path $env:RUNNER_TEMP 'journal-serveur.txt'
+          $p = Start-Process -FilePath $exe -ArgumentList @('--essai', "$n", 'serveur', $journal, '--virtuel') -Wait -PassThru
+          Get-Content $journal | Where-Object { $_ -match '^(cles|version|preparer|fini|erreur) ' -or $_ -match '^(copier|verifier) [0-9]+/[0-9]+ [0-9]+ fichiers' }
+          if ($p.ExitCode -ne 0) { throw "le createur a echoue avec grenOS Serveur (journal ci-dessus)" }
+          $fin = Select-String -Path $journal -Pattern '^fini ' | Select-Object -Last 1
+          $lettre = ($fin.Line -split ' ')[-1].TrimEnd(':')
+          foreach ($f in 'EFI\boot\bootx64.efi', 'EFI\boot\grubx64.efi', 'boot\grub\grub.cfg', '.disk\info', 'live\filesystem.squashfs', 'live\vmlinuz', 'live\initrd', 'sha256sum.txt') {
+            if (-not (Test-Path -LiteralPath "${lettre}:\$f")) { throw "absent de la cle : $f" }
+          }
+          if ((Get-Content -LiteralPath "${lettre}:\.disk\info") -notmatch '^grenOS Serveur ') { throw 'ce n est pas grenOS Serveur' }
+          if (Test-Path "${lettre}:\live\filesystem.packages") { throw 'il reste des fichiers de grenOS' }
+          "cle grenOS Serveur : bonne"
+
       - uses: actions/upload-artifact@v4
         with:
           name: grenos-createur
@@ -108,7 +132,7 @@ jobs:
           Copy-Item 'createur\target\release\grenos-createur.exe' 'grenos-createur.exe'
           gh release view createur -R $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create createur -R $env:GITHUB_REPOSITORY --prerelease --title "Createur de cle grenOS (Windows)" --notes "Le createur de cle USB grenOS pour Windows : choisir la cle, et la derniere version de grenOS y est installee et verifiee. Toujours la derniere version du createur."
+            gh release create createur -R $env:GITHUB_REPOSITORY --prerelease --title "Createur de cle grenOS (Windows)" --notes "Le createur de cle USB grenOS pour Windows : choisir grenOS ou grenOS Serveur, choisir la cle, et la derniere version y est mise et verifiee. Toujours la derniere version du createur."
           }
           gh release upload createur grenos-createur.exe -R $env:GITHUB_REPOSITORY --clobber
           "publie : https://github.com/$env:GITHUB_REPOSITORY/releases/download/createur/grenos-createur.exe"
