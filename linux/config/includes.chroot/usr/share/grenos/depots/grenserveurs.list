@@ -1,1 +1,0 @@
-deb [arch=amd64 signed-by=/usr/share/keyrings/grenserveurs-archive-keyring.gpg] https://github.com/Grenofar/grenOS/releases/download/depot-serveur ./

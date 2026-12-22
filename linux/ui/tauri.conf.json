@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.cloudflare.steamstatic.com https://dl.flathub.org https://cmsassets.rgpub.io https://raw.githubusercontent.com/Grenofar/grenOS/; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.cloudflare.steamstatic.com https://dl.flathub.org https://cmsassets.rgpub.io; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {

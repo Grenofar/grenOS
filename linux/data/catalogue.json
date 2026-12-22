@@ -762,17 +762,6 @@
       "site": "https://github.com/linuxmint/timeshift"
     },
     {
-      "slug": "grenserveurs",
-      "nom": "GrenServeurs",
-      "rayon": "Système",
-      "editeur": "grenOS",
-      "description": "Gérer tous tes serveurs depuis ton PC : leur état d'un coup d'œil, leurs applications, leurs services, leurs fichiers, et une même commande sur plusieurs à la fois. Ou choisis « C'est un serveur » : ce PC se gère alors depuis un autre. Marche avec grenOS Serveur, Docker et Windows.",
-      "logo": "https://raw.githubusercontent.com/Grenofar/grenOS/main/serveur/app/icons/icon.png",
-      "source": "apt",
-      "identifiant": "grenserveurs",
-      "site": "https://grenos.vercel.app/serveur"
-    },
-    {
       "slug": "virt-manager",
       "nom": "Gestionnaire de machines virtuelles",
       "rayon": "Système",
