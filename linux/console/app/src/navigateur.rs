@@ -1,81 +1,76 @@
-//! Le navigateur de la Console : une page web en plein écran, à la manette.
+//! Le navigateur de la Console : une page web en plein écran (WebKit), pour
+//! qui n'a pas choisi d'autre navigateur, et pour l'interface télé de
+//! YouTube. La manette y est une souris (pointeur.rs) ; la page reste ouverte
+//! quand on revient à la Console, pour écouter une vidéo en jouant.
 //!
-//! Une deuxième fenêtre (« navigateur ») ouvre l'adresse choisie dans la
-//! Console. Tant qu'elle a le focus, manette.rs fait de la manette une souris :
-//!   stick gauche  la souris          A  cliquer
-//!   stick droit   défiler            B  page précédente
-//!   Y  écrire (le clavier virtuel de la Console, le texte arrive dans le champ)
-//!   X  recharger                     Xbox ou ☰  revenir à la Console
-//! La souris passe par xdotool (dans grenOS) ; le texte, par la page elle-même
-//! (insertText), qui ne dépend pas de la disposition du clavier.
+//! Cette fenêtre montre des pages du web : elle n'a AUCUN accès à Tauri
+//! (capabilities/default.json ne nomme que « console » et « clavier »).
 
 use crate::systeme::dire;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
-fn adresse_saine(url: &str) -> bool {
-    (url.starts_with("https://") || url.starts_with("http://")) && !url.chars().any(|c| c.is_whitespace() || c.is_control())
-}
+/// Ce que YouTube attend pour montrer son interface de télé.
+const TELE: &str = "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) 85.0.4183.93/6.0 TV Safari/537.36";
 
-#[tauri::command]
-pub fn console_navigateur(app: tauri::AppHandle, url: String) -> Result<(), String> {
-    if !adresse_saine(&url) {
-        return Err("Adresse refusée.".into());
-    }
+pub fn ouvrir(app: &tauri::AppHandle, url: &str, tele: bool) -> Result<(), String> {
     let cible: tauri::Url = url.parse().map_err(|_| "Adresse refusée.".to_string())?;
-    if let Some(f) = app.get_webview_window("navigateur") {
-        let _ = f.navigate(cible);
+    // L'interface télé change la façon dont la fenêtre se présente : chacune la sienne.
+    let nom = if tele { "tele" } else { "navigateur" };
+    if let Some(f) = app.get_webview_window(nom) {
+        if !tele { f.navigate(cible).map_err(|e| e.to_string())?; }
         let _ = f.show();
         let _ = f.set_focus();
     } else {
-        let f = WebviewWindowBuilder::new(&app, "navigateur", WebviewUrl::External(cible))
-            .title("grenOS Console — navigateur")
+        let mut b = WebviewWindowBuilder::new(app, nom, WebviewUrl::External(cible))
+            .title(if tele { "YouTube" } else { "grenOS Console — navigateur" })
             .fullscreen(true)
-            .decorations(false)
-            .build()
-            .map_err(|e| e.to_string())?;
+            .decorations(false);
+        if tele { b = b.user_agent(TELE); }
+        let f = b.build().map_err(|e| e.to_string())?;
         let _ = f.set_focus();
     }
-    if let Some(c) = app.get_webview_window("console") {
-        let _ = c.hide();
-    }
-    dire("navigateur ouvert");
+    crate::applis::passer_en_souris(app);
+    dire(&format!("{nom} ouvert"));
     Ok(())
 }
 
-/// retour | avant | recharger | fermer | texte (avec `texte`).
-#[tauri::command]
-pub fn console_navigateur_action(app: tauri::AppHandle, action: String, texte: Option<String>) -> Result<(), String> {
-    let Some(f) = app.get_webview_window("navigateur") else { return Err("Pas de navigateur ouvert.".into()) };
-    match action.as_str() {
-        "retour" => f.eval("history.back()").map_err(|e| e.to_string()),
-        "avant" => f.eval("history.forward()").map_err(|e| e.to_string()),
-        "recharger" => f.eval("location.reload()").map_err(|e| e.to_string()),
-        "fermer" => {
-            let _ = f.close();
-            crate::montrer(&app);
-            Ok(())
-        }
-        "texte" => {
-            let t = serde_json::to_string(&texte.unwrap_or_default()).map_err(|e| e.to_string())?;
-            let _ = f.show();
-            let _ = f.set_focus();
-            f.eval(&format!("document.execCommand('insertText', false, {t})")).map_err(|e| e.to_string())
-        }
-        _ => Err("action inconnue".into()),
+fn devant(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
+    ["navigateur", "tele"].iter().filter_map(|n| app.get_webview_window(n)).find(|f| f.is_focused().unwrap_or(false))
+}
+
+/// L'interface télé a l'écran : elle se pilote aux flèches, A y vaut Entrée.
+pub fn tele(app: &tauri::AppHandle) -> bool {
+    devant(app).is_some_and(|f| f.label() == "tele")
+}
+
+/// B : la page d'avant. Faux si ce n'est pas notre navigateur qui a l'écran.
+pub fn page_precedente(app: &tauri::AppHandle) -> bool {
+    match devant(app) {
+        // La télé de YouTube revient en arrière avec Échap, pas avec l'historique.
+        Some(f) if f.label() == "tele" => { crate::pointeur::envoyer(crate::pointeur::Ordre::Touche("echap".into())); true }
+        Some(f) => f.eval("history.back()").is_ok(),
+        None => false,
     }
 }
 
-/// Le navigateur a-t-il le focus ? (manette.rs en fait alors une souris.)
-pub fn actif(app: &tauri::AppHandle) -> bool {
-    app.get_webview_window("navigateur").and_then(|w| w.is_focused().ok()).unwrap_or(false)
+/// Une page est-elle restée ouverte derrière la Console ?
+#[tauri::command]
+pub fn console_page_ouverte(app: tauri::AppHandle) -> bool {
+    ["navigateur", "tele"].iter().any(|n| app.get_webview_window(n).is_some())
 }
 
-#[cfg(test)]
-mod essais {
-    #[test]
-    fn adresses() {
-        assert!(super::adresse_saine("https://www.youtube.com"));
-        assert!(!super::adresse_saine("file:///etc/passwd"));
-        assert!(!super::adresse_saine("https://a b"));
+#[tauri::command]
+pub fn console_page_reprendre(app: tauri::AppHandle) -> Result<(), String> {
+    let f = ["navigateur", "tele"].iter().find_map(|n| app.get_webview_window(n)).ok_or("Aucune page ouverte.")?;
+    let _ = f.show();
+    let _ = f.set_focus();
+    crate::applis::passer_en_souris(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn console_page_fermer(app: tauri::AppHandle) {
+    for n in ["navigateur", "tele"] {
+        if let Some(f) = app.get_webview_window(n) { let _ = f.close(); }
     }
 }

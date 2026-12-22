@@ -1,0 +1,29 @@
+/* Le petit clavier par-dessus une application : gros caractères, une seule
+   touche éclairée, et le jeu ou la page qu'on devine derrière. */
+:root { --focus: #7dd3fc; color-scheme: dark; }
+:root[data-cadre="jaune"] { --focus: #fde047; }
+:root[data-cadre="vert"] { --focus: #4ade80; }
+:root[data-cadre="rose"] { --focus: #f9a8d4; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: transparent; overflow: hidden; }
+body { font: 600 min(4.6vw, 11vh)/1 "Inter", "Cantarell", "Noto Sans", "DejaVu Sans", system-ui, sans-serif; font-size: min(3.1vw, 7.6vh); color: #f4f6fb; user-select: none; -webkit-user-select: none; }
+#clavier {
+  height: 100%; display: grid; grid-template-columns: repeat(10, 1fr); grid-auto-rows: 1fr; gap: .8vw; padding: 1.4vw;
+  background: rgba(13, 16, 24, .94); border: 2px solid rgba(255, 255, 255, .2); border-radius: 2.4vw;
+}
+.touche {
+  position: relative; border: 0; border-radius: 1.1vw; font: inherit; color: inherit; background: rgba(255, 255, 255, .11);
+  display: flex; align-items: center; justify-content: center; gap: .45em;
+}
+.speciale { background: rgba(255, 255, 255, .2); font-size: .86em; }
+.speciale i { font: 700 .62em/1 "Inter", system-ui, sans-serif; padding: .32em .5em; border-radius: 1em; background: #dfe3ee; color: #0a0c12; }
+.speciale i[data-bouton="X"] { background: #5aa8f2; }
+.speciale i[data-bouton="Y"] { background: #f2cf4a; }
+.active { background: rgba(125, 211, 252, .5); }
+.f { background: #fff; color: #07080d; box-shadow: 0 0 0 .45vw var(--focus); z-index: 1; }
+.appui { animation: appui .16s ease-out; }
+@keyframes appui { 0% { transform: scale(.88); } }
+:root[data-contraste="fort"] #clavier { background: #000; border-color: #fff; }
+:root[data-contraste="fort"] .touche { background: #1c1f28; }
+:root[data-contraste="fort"] .f { background: #fff; }
+@media (prefers-reduced-motion: reduce) { .appui { animation: none; } }

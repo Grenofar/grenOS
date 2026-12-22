@@ -8,13 +8,20 @@
 //!
 //! Et si la page ne voit aucune manette par l'API Gamepad (WebKitGTK sans
 //! libmanette), les autres boutons passent aussi par ici : « console-geste ».
+//!
+//! Dans une application ouverte par la Console, la manette devient une
+//! souris : tout part vers pointeur.rs.
 
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::Read;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
+
+use crate::applis::MODE_SOURIS;
+use crate::pointeur::{envoyer, Ordre, CLAVIER, STICKS};
 
 const EV_KEY: u16 = 1;
 const EV_ABS: u16 = 3;
@@ -44,6 +51,9 @@ fn geste_bouton(code: u16) -> Option<&'static str> {
     })
 }
 
+/// La croix, partagée avec le fil qui répète une direction tenue.
+static CROIX: Mutex<(i32, i32)> = Mutex::new((0, 0));
+
 fn lire_manette(app: tauri::AppHandle, chemin: String, ouvertes: Arc<Mutex<HashSet<String>>>) {
     std::thread::spawn(move || {
         let Ok(mut f) = File::open(&chemin) else {
@@ -53,95 +63,90 @@ fn lire_manette(app: tauri::AppHandle, chemin: String, ouvertes: Arc<Mutex<HashS
         crate::systeme::dire(&format!("manette lue : {chemin}"));
         // struct input_event (64 bits) : timeval (16 octets), type u16, code u16, value i32.
         let mut tampon = [0u8; 24];
-        let mut croix = (0i32, 0i32);
-        let sticks = Arc::new(Mutex::new([0i32; 6]));
-        souris(app.clone(), sticks.clone(), chemin.clone(), ouvertes.clone());
         while f.read_exact(&mut tampon).is_ok() {
             let genre = u16::from_ne_bytes([tampon[16], tampon[17]]);
             let code = u16::from_ne_bytes([tampon[18], tampon[19]]);
             let valeur = i32::from_ne_bytes([tampon[20], tampon[21], tampon[22], tampon[23]]);
-            if genre == EV_ABS && (code as usize) < 6 { sticks.lock().unwrap()[code as usize] = valeur; }
-            // Le navigateur au premier plan : la manette est une souris.
-            if crate::navigateur::actif(&app) {
-                if genre == EV_KEY && valeur == 1 { bouton_navigateur(&app, code); }
+            if genre == EV_ABS {
+                match code {
+                    0..=5 => STICKS.lock().unwrap()[code as usize] = valeur,
+                    0x10 => CROIX.lock().unwrap().0 = valeur,
+                    0x11 => CROIX.lock().unwrap().1 = valeur,
+                    _ => {}
+                }
                 continue;
             }
-            let focus = app.get_webview_window("console").and_then(|w| w.is_focused().ok()).unwrap_or(false);
-            if genre == EV_KEY && valeur == 1 {
-                if code == BTN_MODE && !focus {
-                    // La Console était cachée (jeu, bureau) : elle revient. La
-                    // page décide de la forme : le petit volet par-dessus le
-                    // jeu s'il y en a un, l'accueil sinon. (Ce n'est PAS un
-                    // « guide » de plus : la page le recacherait aussitôt.)
-                    let _ = app.emit("console-revenue", ());
-                    let app2 = app.clone();
-                    let _ = app.run_on_main_thread(move || crate::montrer(&app2));
-                } else if focus {
-                    if let Some(g) = geste_bouton(code) { let _ = app.emit("console-geste", g); }
+            if genre != EV_KEY || valeur > 1 { continue; }
+            let appuye = valeur == 1;
+            let en_souris = MODE_SOURIS.load(Ordering::SeqCst);
+            let focus = console_au_premier_plan(&app);
+            if code == BTN_MODE && (en_souris || !focus) {
+                if !appuye { continue; }
+                // La Console était cachée (jeu, bureau, application) : elle
+                // revient. La page décide de la forme : le petit volet
+                // par-dessus le jeu s'il y en a un, la Console sinon. (Ce
+                // n'est PAS un « guide » de plus : la page le recacherait.)
+                crate::applis::retenir_fenetre_du_jeu();
+                let _ = app.emit("console-revenue", ());
+                let app2 = app.clone();
+                let _ = app.run_on_main_thread(move || crate::montrer(&app2));
+            } else if en_souris {
+                // Une application a l'écran : la manette est une souris, et
+                // un clavier quand le petit clavier est ouvert.
+                if CLAVIER.load(Ordering::SeqCst) {
+                    if appuye { if let Some(g) = geste_bouton(code) { let _ = app.emit_to("clavier", "clavier-geste", g); } }
+                } else {
+                    envoyer(Ordre::Bouton(code, appuye));
                 }
-            } else if genre == EV_ABS && focus && (code == 0x10 || code == 0x11) {
-                // La croix (ABS_HAT0X / ABS_HAT0Y) : -1, 0, 1.
-                let avant = croix;
-                if code == 0x10 { croix.0 = valeur } else { croix.1 = valeur }
-                let g = match (code, valeur) {
-                    (0x10, -1) if avant.0 != -1 => Some("gauche"),
-                    (0x10, 1) if avant.0 != 1 => Some("droite"),
-                    (0x11, -1) if avant.1 != -1 => Some("haut"),
-                    (0x11, 1) if avant.1 != 1 => Some("bas"),
-                    _ => None,
-                };
-                if let Some(g) = g { let _ = app.emit("console-geste", g); }
+            } else if focus && appuye {
+                if let Some(g) = geste_bouton(code) { let _ = app.emit("console-geste", g); }
             }
         }
+        // Débranchée : rien ne doit rester enfoncé.
+        *STICKS.lock().unwrap() = [0; 6];
+        *CROIX.lock().unwrap() = (0, 0);
+        envoyer(Ordre::Bouton(0x130, false));
         ouvertes.lock().unwrap().remove(&chemin);
     });
 }
 
-/// Les boutons quand le navigateur a l'écran.
-fn bouton_navigateur(app: &tauri::AppHandle, code: u16) {
-    let action = |a: &str| { let _ = crate::navigateur::console_navigateur_action(app.clone(), a.into(), None); };
-    match code {
-        0x130 => { let _ = std::process::Command::new("xdotool").args(["click", "1"]).status(); }
-        0x131 => action("retour"),
-        0x133 => action("recharger"),
-        // Y : écrire. La Console revient avec son clavier ; le texte validé
-        // arrive dans le champ de la page (console_navigateur_action « texte »).
-        0x134 => {
-            let _ = app.emit("console-navigateur-ecrire", ());
-            let app2 = app.clone();
-            let _ = app.run_on_main_thread(move || crate::montrer(&app2));
-        }
-        // Xbox ou ☰ : refermer le navigateur, revenir à la Console.
-        BTN_MODE | 0x13b => {
-            let _ = app.emit("console-navigateur-ferme", ());
-            action("fermer");
-        }
-        _ => {}
-    }
+fn console_au_premier_plan(app: &tauri::AppHandle) -> bool {
+    app.get_webview_window("console").and_then(|w| w.is_focused().ok()).unwrap_or(false)
 }
 
-/// Le stick gauche bouge la souris, le droit fait défiler — seulement quand
-/// le navigateur a l'écran. Trente fois par seconde, par xdotool.
-fn souris(app: tauri::AppHandle, sticks: Arc<Mutex<[i32; 6]>>, chemin: String, ouvertes: Arc<Mutex<HashSet<String>>>) {
+/// La direction tenue : la croix, et le stick gauche (sauf quand il est la souris).
+fn direction(stick: bool) -> Option<&'static str> {
+    let (cx, cy) = *CROIX.lock().unwrap();
+    let s = *STICKS.lock().unwrap();
+    let (x, y) = if stick { (s[0], s[1]) } else { (0, 0) };
+    const SEUIL: i32 = 17000;
+    if cy < 0 || (y < -SEUIL && y.abs() >= x.abs()) { Some("haut") }
+    else if cy > 0 || (y > SEUIL && y.abs() >= x.abs()) { Some("bas") }
+    else if cx < 0 || x < -SEUIL { Some("gauche") }
+    else if cx > 0 || x > SEUIL { Some("droite") }
+    else { None }
+}
+
+/// Une direction tenue se répète, comme une touche : après 0,38 s, puis
+/// toutes les 0,11 s. Pour le petit clavier, les flèches d'une application,
+/// et la Console quand WebKit ne voit pas la manette.
+fn repeter(app: tauri::AppHandle) {
     std::thread::spawn(move || {
-        let mut defile = 0u32;
+        let mut tenue: Option<(&'static str, Instant)> = None;
         loop {
-            std::thread::sleep(Duration::from_millis(33));
-            if !ouvertes.lock().unwrap().contains(&chemin) { return; }
-            if !crate::navigateur::actif(&app) { continue; }
-            let s = *sticks.lock().unwrap();
-            let norme = |v: i32| { let x = v as f64 / 32768.0; if x.abs() < 0.18 { 0.0 } else { x } };
-            let (x, y) = (norme(s[0]), norme(s[1]));
-            if x != 0.0 || y != 0.0 {
-                // Plus le stick est poussé, plus la souris va vite (courbe au carré).
-                let v = |a: f64| (a * a.abs() * 28.0).round() as i32;
-                let _ = std::process::Command::new("xdotool").args(["mousemove_relative", "--", &v(x).to_string(), &v(y).to_string()]).status();
-            }
-            let ry = norme(s[4]);
-            defile += 1;
-            if ry != 0.0 && defile % (if ry.abs() > 0.7 { 2 } else { 4 }) == 0 {
-                let _ = std::process::Command::new("xdotool").args(["click", if ry > 0.0 { "5" } else { "4" }]).status();
-            }
+            std::thread::sleep(Duration::from_millis(20));
+            let en_souris = MODE_SOURIS.load(Ordering::SeqCst);
+            let clavier = en_souris && CLAVIER.load(Ordering::SeqCst);
+            let d = direction(clavier || !en_souris);
+            let Some(d) = d else { tenue = None; continue };
+            let attente = match tenue {
+                Some((t, quand)) if t == d => if Instant::now() < quand { continue } else { 110 },
+                _ => 380,
+            };
+            tenue = Some((d, Instant::now() + Duration::from_millis(attente)));
+            if clavier { let _ = app.emit_to("clavier", "clavier-geste", d); }
+            else if en_souris { envoyer(Ordre::Croix(d)); }
+            else if console_au_premier_plan(&app) { let _ = app.emit("console-geste", d); }
         }
     });
 }
@@ -149,6 +154,7 @@ fn souris(app: tauri::AppHandle, sticks: Arc<Mutex<[i32; 6]>>, chemin: String, o
 /// Toutes les cinq secondes, les manettes nouvellement branchées.
 pub fn ecouter(app: tauri::AppHandle) {
     let ouvertes = Arc::new(Mutex::new(HashSet::new()));
+    repeter(app.clone());
     std::thread::spawn(move || loop {
         if let Ok(entrees) = fs::read_dir("/dev/input") {
             for e in entrees.flatten() {

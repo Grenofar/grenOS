@@ -28,10 +28,6 @@ static CATALOGUE: &str = include_str!("../../config/includes.chroot/usr/share/gr
 
 const STEAM_FLATPAK: &str = "com.valvesoftware.Steam";
 const HEROIC_FLATPAK: &str = "com.heroicgameslauncher.hgl";
-/// Le paquet .deb d'Epic (GrenPlace l'installe) ; son programme s'appelle
-/// `EpicGamesLauncher`. L'AppImage du même lanceur, si la personne l'a posée
-/// elle-même dans ~/Applications, compte aussi.
-const EPIC_PAQUET: &str = "epic-games-launcher";
 
 #[derive(Deserialize, Serialize, Clone)]
 pub struct Plateforme {

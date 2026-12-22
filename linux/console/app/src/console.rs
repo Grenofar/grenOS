@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const DEPOT: &str = "Grenofar/grenOS";
@@ -162,13 +162,21 @@ pub fn console_quitter(app: tauri::AppHandle) {
 /// Le bouton Xbox (manette.rs) ou « grenOS Console » dans le menu la rappellent.
 #[tauri::command]
 pub fn console_bureau(app: tauri::AppHandle) -> Geste {
-    if let Some(f) = app.get_webview_window("console") { let _ = f.hide(); }
+    crate::cacher(&app);
     Geste { geste: "bureau".into() }
 }
 
 #[tauri::command]
 pub fn console_cacher(app: tauri::AppHandle) {
-    if let Some(f) = app.get_webview_window("console") { let _ = f.hide(); }
+    crate::cacher(&app);
+    crate::applis::revenir_au_jeu();
+}
+
+/// Éteindre le PC (la page a demandé confirmation).
+#[tauri::command]
+pub fn console_eteindre() -> Result<Geste, String> {
+    Command::new("systemctl").arg("poweroff").spawn().map_err(|e| e.to_string())?;
+    Ok(Geste { geste: "systemctl poweroff".into() })
 }
 
 #[derive(Serialize)]
@@ -201,20 +209,71 @@ pub struct JeuOuvert { origine: String, id: String }
 #[derive(Serialize)]
 pub struct Ouvert { jeu: Option<JeuOuvert> }
 
-/// Les jeux qui tournent : Steam (le « reaper » de chaque jeu porte
-/// « SteamLaunch AppId=… »), et les applications Flatpak qui ne sont ni
-/// Steam ni Heroic. (pid du reaper pour Steam.)
-fn jeux_qui_tournent() -> Vec<(JeuOuvert, Option<u32>)> {
-    let mut vus = vec![];
+/// Les jeux installés par le lanceur Epic et par Heroic, avec leur dossier :
+/// c'est à lui qu'on reconnaît leurs processus.
+fn dossiers_des_jeux() -> Vec<(JeuOuvert, String)> {
+    let m = maison();
+    let mut jeux = vec![];
+    let journal = fs::read_to_string(m.join(".local/share/com.epicgames.eglv2/installations.jsonl")).unwrap_or_default();
+    jeux.extend(dossiers_epic(&journal));
+    for r in [".var/app/com.heroicgameslauncher.hgl/config/heroic", ".config/heroic"] {
+        let lire = |f: &str| fs::read_to_string(m.join(r).join(f)).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).unwrap_or_default();
+        for (id, j) in lire("legendaryConfig/legendary/installed.json").as_object().into_iter().flatten() {
+            if let Some(d) = j["install_path"].as_str() { jeux.push((JeuOuvert { origine: "heroic-legendary".into(), id: id.clone() }, d.into())); }
+        }
+        for j in lire("gog_store/installed.json")["installed"].as_array().into_iter().flatten() {
+            if let (Some(id), Some(d)) = (j["appName"].as_str(), j["install_path"].as_str()) { jeux.push((JeuOuvert { origine: "heroic-gog".into(), id: id.into() }, d.into())); }
+        }
+    }
+    // Un dossier trop court (« / », le dossier personnel) prendrait tout.
+    jeux.retain(|(_, d)| d.starts_with('/') && d.trim_end_matches('/').matches('/').count() >= 2 && Path::new(d.trim_end_matches('/')) != m);
+    jeux
+}
+
+/// Le journal du lanceur Epic : la dernière ligne d'une installation l'emporte.
+fn dossiers_epic(journal: &str) -> Vec<(JeuOuvert, String)> {
+    let mut vus: Vec<(JeuOuvert, String)> = vec![];
+    for v in journal.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()) {
+        let t = |c: &str| v[c].as_str().unwrap_or("");
+        if t("artifactId").is_empty() { continue; }
+        let j = JeuOuvert { origine: "epic".into(), id: format!("{}:{}:{}", t("namespace"), t("itemId"), t("artifactId")) };
+        vus.retain(|(x, _)| *x != j);
+        if v["removed"].as_bool() != Some(true) && !t("dir").is_empty() { vus.push((j, t("dir").into())); }
+    }
+    vus
+}
+
+/// Ce processus est-il ce jeu ? Un programme Windows (.exe), nommé ou lancé
+/// depuis le dossier du jeu. Wine écrit « Z:\\mnt\\jeux » pour « /mnt/jeux ».
+fn est_du_jeu(ligne: &str, courant: &str, dossier: &str) -> bool {
+    let l = ligne.replace('\\', "/").to_lowercase();
+    if !l.contains(".exe") { return false; }
+    let d = format!("{}/", dossier.trim_end_matches('/').to_lowercase());
+    l.contains(&d) || format!("{}/", courant.to_lowercase()).starts_with(&d)
+}
+
+/// Les jeux qui tournent, et leurs processus. Steam : le « reaper » de chaque
+/// jeu porte « SteamLaunch AppId=… ». Epic et Heroic : leur dossier. Flatpak :
+/// `flatpak ps` (sans processus : `flatpak kill` les connaît).
+fn jeux_qui_tournent() -> Vec<(JeuOuvert, Vec<u32>)> {
+    let mut vus: Vec<(JeuOuvert, Vec<u32>)> = vec![];
+    let dossiers = dossiers_des_jeux();
+    let moi = std::process::id();
     if let Ok(entrees) = fs::read_dir("/proc") {
         for e in entrees.flatten() {
             let Some(pid) = e.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
             let Ok(brut) = fs::read(e.path().join("cmdline")) else { continue };
             let ligne = String::from_utf8_lossy(&brut).replace('\0', " ");
-            if !ligne.contains("SteamLaunch") { continue; }
+            if pid != moi && !ligne.contains("SteamLaunch") {
+                let courant = fs::read_link(e.path().join("cwd")).map(|c| c.to_string_lossy().into_owned()).unwrap_or_default();
+                if let Some((j, _)) = dossiers.iter().find(|(_, d)| est_du_jeu(&ligne, &courant, d)) {
+                    match vus.iter_mut().find(|(v, _)| v == j) { Some((_, p)) => p.push(pid), None => vus.push((j.clone(), vec![pid])) }
+                }
+                continue;
+            }
             if let Some(id) = ligne.split_whitespace().find_map(|m| m.strip_prefix("AppId=")) {
                 let j = JeuOuvert { origine: "steam".into(), id: id.into() };
-                if !vus.iter().any(|(v, _)| v == &j) { vus.push((j, Some(pid))); }
+                if !vus.iter().any(|(v, _)| v == &j) { vus.push((j, vec![pid])); }
             }
         }
     }
@@ -224,7 +283,7 @@ fn jeux_qui_tournent() -> Vec<(JeuOuvert, Option<u32>)> {
     for app in sortie("flatpak", &["ps", "--columns=application"]).lines().map(str::trim) {
         if !jeux_flatpak.iter().any(|j| j == app) { continue; }
         let j = JeuOuvert { origine: "flatpak".into(), id: app.into() };
-        if !vus.iter().any(|(v, _)| v == &j) { vus.push((j, None)); }
+        if !vus.iter().any(|(v, _)| v == &j) { vus.push((j, vec![])); }
     }
     vus
 }
@@ -251,6 +310,7 @@ static SUIVI: Mutex<Option<Suivi>> = Mutex::new(None);
 /// La page dit quel jeu elle vient de lancer ; on le regarde vivre.
 #[tauri::command]
 pub fn console_suivre(origine: String, id: String) {
+    crate::applis::oublier_fenetre_du_jeu();
     *SUIVI.lock().unwrap() = Some(Suivi { jeu: JeuOuvert { origine, id }, vu: false });
 }
 
@@ -262,7 +322,8 @@ pub fn surveiller_jeu(app: tauri::AppHandle) {
         std::thread::sleep(Duration::from_secs(3));
         let mut garde = SUIVI.lock().unwrap();
         let Some(suivi) = garde.as_mut() else { continue };
-        if suivi.jeu.origine != "steam" && suivi.jeu.origine != "flatpak" { continue; }
+        // En nuage, rien ne tourne ici.
+        if suivi.jeu.origine == "nuage" { continue; }
         let tourne = jeux_qui_tournent().iter().any(|(j, _)| j == &suivi.jeu);
         if tourne { suivi.vu = true; continue; }
         if suivi.vu {
@@ -275,13 +336,15 @@ pub fn surveiller_jeu(app: tauri::AppHandle) {
 }
 
 /// Fermer le jeu ouvert. Steam : on arrête le groupe de processus de son
-/// reaper (le jeu et ses enfants, Proton compris). Flatpak : `flatpak kill`.
+/// reaper (le jeu et ses enfants, Proton compris). Epic et Heroic : les
+/// processus du jeu, un par un — leur groupe est celui du lanceur, qui doit
+/// rester. Flatpak : `flatpak kill`.
 #[tauri::command]
-pub fn console_fermer_jeu(origine: String, id: String) -> Result<Geste, String> {
+pub async fn console_fermer_jeu(origine: String, id: String) -> Result<Geste, String> {
     *SUIVI.lock().unwrap() = None;
     match origine.as_str() {
         "steam" => {
-            let pid = jeux_qui_tournent().into_iter().find(|(j, _)| j.origine == "steam" && j.id == id).and_then(|(_, p)| p);
+            let pid = jeux_qui_tournent().into_iter().find(|(j, _)| j.origine == "steam" && j.id == id).and_then(|(_, p)| p.first().copied());
             let Some(pid) = pid else { return Ok(Geste { geste: "déjà fermé".into() }) };
             let groupe = fs::read_to_string(format!("/proc/{pid}/stat")).ok()
                 .and_then(|s| s.rsplit(')').next().and_then(|r| r.split_whitespace().nth(2)).and_then(|g| g.parse::<u32>().ok()));
@@ -294,7 +357,23 @@ pub fn console_fermer_jeu(origine: String, id: String) -> Result<Geste, String> 
             Command::new("flatpak").args(["kill", &id]).status().map_err(|e| e.to_string())?;
             Ok(Geste { geste: format!("flatpak kill {id}") })
         }
-        _ => Err("grenOS ne sait pas encore fermer ce jeu : quitte-le depuis son menu.".into()),
+        "epic" | "heroic-legendary" | "heroic-gog" => {
+            let cible = JeuOuvert { origine, id };
+            let processus = move || jeux_qui_tournent().into_iter().find(|(j, _)| *j == cible).map(|(_, p)| p).unwrap_or_default();
+            let arreter = |signal: &str, p: &[u32]| { let _ = Command::new("kill").arg(signal).args(p.iter().map(|x| x.to_string())).stderr(Stdio::null()).status(); };
+            let p = processus();
+            if p.is_empty() { return Ok(Geste { geste: "déjà fermé".into() }); }
+            arreter("-TERM", &p);
+            // Six secondes pour partir proprement ; ce qui reste est arrêté net.
+            for _ in 0..12 {
+                std::thread::sleep(Duration::from_millis(500));
+                if processus().is_empty() { return Ok(Geste { geste: "fermé".into() }); }
+            }
+            arreter("-KILL", &processus());
+            std::thread::sleep(Duration::from_millis(700));
+            if processus().is_empty() { Ok(Geste { geste: "arrêté".into() }) } else { Err("Le jeu ne s'est pas fermé : quitte-le depuis son menu.".into()) }
+        }
+        _ => Err("La Console ne sait pas fermer ce jeu : quitte-le depuis son menu.".into()),
     }
 }
 
@@ -314,6 +393,24 @@ pub fn installer() -> Result<(), String> {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn jeux_epic_par_leur_dossier() {
+        let journal = concat!(
+            "{\"version\":1}\n",
+            "{\"namespace\":\"fn\",\"itemId\":\"4f\",\"artifactId\":\"Fortnite\",\"dir\":\"/ancien/lieu/Fortnite\"}\n",
+            "{\"namespace\":\"rl\",\"itemId\":\"53\",\"artifactId\":\"Sugar\",\"dir\":\"/home/lea/Games/rl\",\"removed\":true}\n",
+            "{\"namespace\":\"fn\",\"itemId\":\"4f\",\"artifactId\":\"Fortnite\",\"dir\":\"/mnt/jeux/Fortnite\"}\n");
+        let d = dossiers_epic(journal);
+        assert_eq!(d.len(), 1);
+        assert_eq!((d[0].0.id.as_str(), d[0].1.as_str()), ("fn:4f:Fortnite", "/mnt/jeux/Fortnite"));
+        assert!(est_du_jeu("Z:\\mnt\\jeux\\Fortnite\\FortniteGame\\FortniteClient.exe -x", "/", "/mnt/jeux/Fortnite"));
+        assert!(est_du_jeu("FortniteClient.exe", "/mnt/jeux/Fortnite/Binaries", "/mnt/jeux/Fortnite/"));
+        // Ni un éditeur ouvert sur le dossier, ni un voisin au nom proche, ni le lanceur.
+        assert!(!est_du_jeu("nano /mnt/jeux/Fortnite/notes.txt", "/mnt/jeux/Fortnite", "/mnt/jeux/Fortnite"));
+        assert!(!est_du_jeu("Z:/mnt/jeux/Fortnite2/jeu.exe", "/", "/mnt/jeux/Fortnite"));
+        assert!(!est_du_jeu("EpicGamesLauncher", "/home/lea", "/mnt/jeux/Fortnite"));
+    }
 
     #[test]
     fn flatpak_seulement_les_jeux() {

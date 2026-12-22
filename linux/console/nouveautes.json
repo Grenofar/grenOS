@@ -2,6 +2,18 @@
   "lisez-moi": "Les nouveautés de grenOS Console, la plus récente en premier. À part de celles de grenOS : une mise à jour de la Console est un paquet à elle (grenos-console), publié seul. Ajouter une entrée EN TÊTE avec la nouvelle version de VERSION. Écrit pour la personne.",
   "nouveautes": [
     {
+      "version": "0.3.1",
+      "date": "2026-12-22",
+      "titre": "Fortnite se joue sur ton PC, depuis la Console",
+      "texte": "Fortnite n'est plus « en nuage » : la Console le lance par le lanceur Epic. Les jeux Epic, GOG et Heroic sont maintenant reconnus quand ils tournent : le bouton Xbox ouvre le volet par-dessus, la Console revient quand tu les quittes, et elle sait les fermer. Avant, elle disait « fermé » sans les fermer."
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-22",
+      "titre": "Spotify, YouTube, Discord et ton navigateur, même pendant un jeu",
+      "texte": "Tes applications s'ouvrent par-dessus le jeu, sans le fermer. Le navigateur est celui de ton choix : Opera, Chrome, Firefox… ou un autre, à installer d'un bouton. La manette déplace un petit rond qui montre des flèches quand on défile et grossit sur ce qui se clique ; un clic dans un champ de texte ouvre un petit clavier, comme sur un téléphone. Pendant un jeu, le bouton Xbox montre Discord : le voir, ou couper ton micro. Nouveau aussi : les écrans de Steam Big Picture, et Réglages → Affichage et confort (textes plus grands, contraste élevé, couleur du cadre, animations, vitesse de la souris)."
+    },
+    {
       "version": "0.2.0",
       "date": "2026-12-21",
       "titre": "Une vraie console : jeu en cours, bouton Xbox, amis, guide de départ",

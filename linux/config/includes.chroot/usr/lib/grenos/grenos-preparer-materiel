@@ -26,6 +26,37 @@ FICHE=/usr/share/applications/grenos-preparer-materiel.desktop
 PAQUET=$(/usr/lib/grenos/grenos-nvidia-variante paquet 2>/dev/null)
 [ -n "$PAQUET" ] || exit 0
 
+# UN PILOTE NVIDIA PLUS RÉCENT (22 décembre). Grenofar : « une notif, une seule
+# fois : une mise à jour du pilote est prête ». Seulement si la carte le
+# prend (grenos-nvidia-variante maj : Turing et après) ; une GT 1030, une AMD
+# ou une Intel ne voient rien. C'est la personne qui clique : grenOS ne
+# change jamais un pilote qui marche tout seul.
+RETOUR=/var/lib/grenos/pilote-revenu
+RETOUR_VU="$HOME/.config/grenos/pilote-revenu-vu"
+if [ -r "$RETOUR" ] && [ ! -e "$RETOUR_VU" ]; then
+    mkdir -p "$(dirname "$RETOUR_VU")" && touch "$RETOUR_VU"
+    if [ "$(cat "$RETOUR" 2>/dev/null)" = echec ]; then
+        (sleep 8; notify-send --app-name=grenOS --icon=grenos-parametres "Ton ancien pilote NVIDIA est remis" \
+            "Le nouveau ne s'est pas chargé sur ce PC. grenOS a remis l'ancien tout seul : rien d'autre n'a changé." \
+            2>/dev/null) &
+    fi
+fi
+MAJ_VUE="$HOME/.config/grenos/pilote-620-propose"
+NEUF=$(/usr/lib/grenos/grenos-nvidia-variante maj 2>/dev/null)
+if [ -n "$NEUF" ] && [ ! -e "$MAJ_VUE" ] && [ ! -e "$RETOUR" ] && [ -r "$FICHE" ]; then
+    mkdir -p "$(dirname "$MAJ_VUE")" && touch "$MAJ_VUE"
+    mkdir -p "$BUREAU" && cp "$FICHE" "$RACCOURCI" && chmod 0755 "$RACCOURCI"
+    grenos-dire "materiel : $NEUF propose, une seule fois" 2>/dev/null
+    sleep 6
+    notify-send --app-name=grenOS --icon=grenos-parametres "Une mise à jour du pilote est prête" \
+        "Le pilote NVIDIA 620 est disponible pour ta carte. Ouvre « Préparer le matériel », sur ton bureau, pour l'installer quand tu veux." \
+        2>/dev/null || true
+    exit 0
+fi
+# Proposé, pas encore installé : le raccourci reste tant que la personne n'a
+# pas répondu dans la fenêtre (« Plus tard » le retire).
+[ -n "$NEUF" ] && [ -e "$RACCOURCI" ] && exit 0
+
 manque=0
 for d in /sys/bus/pci/devices/*; do
     [ "$(cat "$d/vendor" 2>/dev/null)" = 0x10de ] || continue

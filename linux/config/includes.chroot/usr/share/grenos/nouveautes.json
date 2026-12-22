@@ -9,6 +9,20 @@
       "texte": "Spotify, VLC, FreeTube et les autres lecteurs étaient dispersés entre deux rayons : ils ont maintenant le leur. Avec des nouveaux : YouTube Music, Pipeline (YouTube sans compte), Deezer, TIDAL, Kodi, Plex et Jellyfin."
     },
     {
+      "id": "2026-12-22-pilote-nvidia-620",
+      "date": "2026-12-22",
+      "genre": "nouveaute",
+      "titre": "Le pilote NVIDIA 620, si ta carte le prend",
+      "texte": "Pour les GTX 16 et les RTX, une notification te prévient une seule fois : « Une mise à jour du pilote est prête ». « Préparer le matériel » l'installe quand tu veux : il est déjà signé, donc pas d'écran bleu ni de code. grenOS garde l'ancien pilote quinze jours et le remet tout seul si le nouveau ne se charge pas. Tu peux aussi y revenir toi-même avec « Remettre l'ancien pilote ». Les cartes plus anciennes, comme la GT 1030, gardent le 580, le dernier que NVIDIA fait pour elles : rien ne leur est proposé."
+    },
+    {
+      "id": "2026-12-22-fortnite-sur-ton-pc",
+      "date": "2026-12-22",
+      "genre": "nouveaute",
+      "titre": "Fortnite se joue sur ton PC",
+      "texte": "On avait écrit que l'anti-triche d'Epic refusait grenOS : c'était faux. Fortnite tourne, par le lanceur Epic. Dans Jeux, « Préparer Fortnite » pose ce que l'anti-triche demande et te dit quoi allumer dans le BIOS. S'il se ferme au chargement, le bouton « Mode Performance » le règle sans ouvrir le jeu. L'aide complète est sur grenos.vercel.app/corrfortnite, et le nuage Xbox reste là si ton PC n'a pas tout ce qu'il faut."
+    },
+    {
       "id": "2026-12-21-mode-jeu",
       "date": "2026-12-21",
       "genre": "nouveaute",

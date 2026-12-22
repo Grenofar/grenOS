@@ -8,8 +8,9 @@
 # (Turing et après) et la fermée (Maxwell, Pascal, Volta), dont le module
 # arrive en objets et signature à part (linux-objects-nvidia-580-*,
 # linux-signatures-nvidia-*). Passer de l'une à l'autre ne change donc rien
-# à ce qui peut venir d'Ubuntu.
-Package: /^(linux-image-[0-9][0-9.]*-[0-9]+-generic|linux-modules-[0-9][0-9.]*-[0-9]+-generic|linux-modules-nvidia-580(-open)?-([0-9][0-9.]*-[0-9]+-)?generic|linux-objects-nvidia-580-[0-9][0-9.]*-[0-9]+-generic|linux-signatures-nvidia-[0-9][0-9.]*-[0-9]+-generic|linux-main-modules-[a-z0-9]+-[0-9][0-9.]*-[0-9]+-generic|nvidia-.*580.*|libnvidia-.*580.*|xserver-xorg-video-nvidia-580|nvidia-settings)$/
+# à ce qui peut venir d'Ubuntu. Le 620 « open » (22 décembre, Turing et
+# après) suit la même règle : le 580 reste permis, pour le retour.
+Package: /^(linux-image-[0-9][0-9.]*-[0-9]+-generic|linux-modules-[0-9][0-9.]*-[0-9]+-generic|linux-modules-nvidia-(580|580-open|620-open)-([0-9][0-9.]*-[0-9]+-)?generic|linux-objects-nvidia-580-[0-9][0-9.]*-[0-9]+-generic|linux-signatures-nvidia-[0-9][0-9.]*-[0-9]+-generic|linux-main-modules-[a-z0-9]+-[0-9][0-9.]*-[0-9]+-generic|nvidia-.*(580|620).*|libnvidia-.*(580|620).*|xserver-xorg-video-nvidia-(580|620)|nvidia-settings)$/
 Pin: release o=Ubuntu
 Pin-Priority: 990
 

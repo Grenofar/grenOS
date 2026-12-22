@@ -4,7 +4,7 @@
 //   croix / stick  se déplacer          A  choisir, jouer
 //   B  retour                           X  détails du jeu
 //   Y  rechercher (clavier virtuel)     LB / RB  onglet précédent / suivant
-//   Vue (⧉)  amis                       Menu (☰)  menu rapide (veille…)
+//   Vue      amis                       Menu (☰)  menu rapide (veille…)
 //   Xbox  revenir à la Console, depuis un jeu (qui reste ouvert) ou le bureau
 //
 // Le catalogue et les gestes sont ceux de GrenLaunch (jeux.json, lance.rs) :
@@ -63,6 +63,27 @@
     localStorage.setItem("console.favoris", JSON.stringify([...favoris]));
     return favoris.has(c);
   }
+
+  // ------------------------------------------- affichage et confort
+  // Retenus sur ce PC, appliqués avant le premier dessin ; le petit clavier
+  // (petit-clavier.js) lit les mêmes.
+  const CONFORT = { taille: "normale", contraste: false, animations: true, cadre: "bleu", souris: 100, vibrations: true, ...lire("console.confort", {}) };
+  function appliquerConfort() {
+    const r = document.documentElement.dataset;
+    r.taille = CONFORT.taille;
+    r.contraste = CONFORT.contraste ? "fort" : "normal";
+    r.animations = CONFORT.animations ? "oui" : "non";
+    r.cadre = CONFORT.cadre;
+    r.vibrations = CONFORT.vibrations ? "oui" : "non";
+    pont.appeler("console_souris_vitesse", { vitesse: CONFORT.souris }).catch(() => {});
+  }
+  function reglerConfort(cle, valeur, cleFocus) {
+    CONFORT[cle] = valeur;
+    localStorage.setItem("console.confort", JSON.stringify(CONFORT));
+    appliquerConfort();
+    dessinerReglages(cleFocus);
+  }
+  appliquerConfort();
 
   // ------------------------------------------------------------- le cadre
   function cadre() {
@@ -234,7 +255,8 @@
   /** Jouer : si un autre jeu est ouvert, on demande avant de le fermer. */
   async function jouer(origine, id, nom, appid) {
     if (memeJeu(ouvert, origine, id)) { reprendre(); return; }
-    if (ouvert) {
+    // Un jeu en nuage ne prend rien ici : il ne gêne pas le suivant.
+    if (ouvert && ouvert.origine !== "nuage") {
       const ancien = ouvert;
       const choix = await dialogue({
         titre: `${ancien.nom} est encore ouvert`,
@@ -243,7 +265,7 @@
       });
       if (choix === "revenir") { reprendre(); return; }
       if (choix !== "fermer") return;
-      await fermerJeu({ demander: false });
+      if (!await fermerJeu({ demander: false })) return;
     }
     try {
       const r = await pont.appeler("lance_jouer", { origine, id });
@@ -298,6 +320,22 @@
     const minutes = ouvert && ouvert.depuis ? Math.max(1, Math.round((Date.now() - ouvert.depuis) / 60000)) : null;
     const entreeVolet = (cle, ic, texte, faire, aide) => el("button.volet-entree", { type: "button", "data-f": "", "data-cle": cle, "data-aide": aide || texte, onclick: faire }, icone(ic), el("span", texte));
     const droiteNoeud = el("aside.volet-droit.defile");
+    // Le petit bouton Discord : ouvert, en vocal, micro coupé ou non.
+    const discordNoeud = el("div.volet-discord", { "data-groupe": "volet-discord", hidden: true });
+    const remplirDiscord = (d) => {
+      if (!d || !document.body.contains(discordNoeud)) return;
+      discordNoeud.hidden = !d.ouvert;
+      if (!d.ouvert) return;
+      const garde = focus2.actuel && discordNoeud.contains(focus2.actuel) ? focus2.actuel.dataset.cle : null;
+      discordNoeud.replaceChildren(...[
+        el("button.discord-voir", { type: "button", "data-f": "", "data-cle": "v-discord", "data-aide": "Voir Discord", onclick: () => ouvrirDepuisLeJeu({ cle: "discord", nom: "Discord" }) },
+          el("span.discord-logo", { "aria-hidden": "true" }, "D"), el("div", el("b", "Discord"), el("small", d.vocal ? (d.muet ? "En vocal · micro coupé" : "En vocal") : "Ouvert"))),
+        d.vocal ? el(`button.discord-micro${d.muet ? ".coupe" : ""}`, { type: "button", "data-f": "", "data-cle": "v-micro", "data-aide": d.muet ? "Rendre le micro" : "Couper le micro", "aria-pressed": String(d.muet), "aria-label": d.muet ? "Rendre le micro" : "Couper le micro",
+          onclick: () => pont.appeler("console_discord_micro", {}).then(remplirDiscord).catch((e) => toast(String(e.message || e))) }, icone(d.muet ? "micro-coupe" : "micro")) : null,
+      ].filter(Boolean));
+      const f = garde && discordNoeud.querySelector(`[data-cle="${garde}"]`);
+      if (f) focus2.poser(f, { defiler: false });
+    };
     let n = null;
     n = el("div.couche.volet-jeu", { role: "dialog", "aria-label": "En jeu" },
       el("aside.volet-gauche",
@@ -308,9 +346,13 @@
           entreeVolet("v-reprendre", "jouer", ouvert ? `Reprendre ${ouvert.nom}` : "Reprendre", () => fermerVolet(true), "Reprendre"),
           entreeVolet("v-menu", "maison", "Menu principal", () => fermerVolet(false)),
           entreeVolet("v-amis", "amis", "Tous mes amis", () => { fermerVolet(false); panneauAmis(); }),
-          entreeVolet("v-web", "globe", "Navigateur", () => { fermerVolet(false); navigateur(); }),
           ouvert ? entreeVolet("v-fermer", "croix", `Fermer ${ouvert.nom}`, async () => { fermerVolet(false); await fermerJeu(); }) : null,
           entreeVolet("v-veille", "lune", "Mettre en veille", () => { fermerVolet(false); veille(); })),
+        discordNoeud,
+        el("div.volet-applis", { "data-groupe": "volet-applis" },
+          ...applications.filter((a) => ["spotify", "youtube", "discord"].includes(a.cle)).map((a) => el("button.volet-appli", { type: "button", "data-f": "", "data-cle": `v-app-${a.cle}`, "data-aide": "Ouvrir", "aria-label": `Ouvrir ${a.nom}`,
+            style: `--c:${COULEURS_APPLIS[a.cle][1]}`, onclick: () => ouvrirDepuisLeJeu(a) }, el("i", { "aria-hidden": "true" }, a.nom.slice(0, 1)), el("span", a.nom))),
+          el("button.volet-appli", { type: "button", "data-f": "", "data-cle": "v-web", "data-aide": "Ouvrir", onclick: () => { fermerVolet(false); navigateur(); } }, el("i", icone("globe")), el("span", "Web"))),
         el("div.volet-aide", el("span", picto("b"), "Rejouer"), el("span", picto("lb"), picto("rb"), "Amis · Discord"))),
       droiteNoeud);
     const remplirDroite = () => {
@@ -340,14 +382,24 @@
     const c = ouvrirCouche(n, { focus: false });
     c.superpose = true;
     c.sansAide = true;
-    c.basculer = () => { droite = droite === "amis" ? "discord" : "amis"; remplirDroite(); if (droite === "discord") chargerDiscord().then(remplirDroite); };
+    c.basculer = () => { droite = droite === "amis" ? "discord" : "amis"; remplirDroite(); if (!document.body.contains(focus2.actuel)) focus2.poser(n.querySelector('[data-cle="v-reprendre"]'), { defiler: false }); if (droite === "discord") chargerDiscord().then(remplirDroite); };
     focus2.poser(n.querySelector('[data-cle="v-reprendre"]'), { defiler: false });
     majAide();
+    const voirDiscord = () => pont.appeler("console_discord_ici", {}).then(remplirDiscord).catch(() => {});
+    voirDiscord();
+    const suivre = setInterval(() => { if (document.body.contains(n)) voirDiscord(); else clearInterval(suivre); }, 3000);
     if (droite === "discord" || !discord) chargerDiscord().then(() => { if (document.body.contains(n)) remplirDroite(); });
   }
 
   async function chargerDiscord() {
     discord = await pont.appeler("console_discord", {}).catch(() => discord);
+  }
+
+  /** Depuis le volet : Discord ou Spotify par-dessus le jeu, qui reste ouvert. */
+  function ouvrirDepuisLeJeu(a) {
+    const c = couches.find((x) => x.superpose);
+    if (!pont.SIMULE && c) { fermerCouche(c.noeud); document.body.classList.remove("superpose"); }
+    ouvrirApplication(a);
   }
 
   /** Fermer le volet : rejouer (la Console se recache), ou rester au menu. */
@@ -371,18 +423,33 @@
     enJeu();
   }
 
+  /** Fermer le jeu ouvert. Vrai s'il l'est ; s'il résiste, on le dit et il reste « en cours ». */
   async function fermerJeu({ demander = true } = {}) {
-    if (!ouvert) return;
-    const nom = ouvert.nom;
-    if (demander) {
-      const choix = await dialogue({ titre: `Fermer ${nom} ?`, texte: "Ce qui n'est pas sauvegardé dans le jeu sera perdu.", boutons: [["fermer", `Fermer ${nom}`, "danger"], ["annuler", "Annuler"]] });
-      if (choix !== "fermer") return;
+    if (!ouvert) return true;
+    const jeu = ouvert;
+    if (jeu.origine === "nuage") {
+      ouvert = null;
+      majBarre();
+      toast(`${jeu.nom} se joue en nuage : ferme sa fenêtre quand tu veux.`);
+      if (!couches.length) dessiner();
+      return true;
     }
-    const r = await pont.appeler("console_fermer_jeu", { origine: ouvert.origine, id: ouvert.id }).catch((e) => { toast(String(e.message || e)); return null; });
-    ouvert = null;
-    majBarre();
-    toast(`${nom} est fermé.`, r && r.geste);
-    if (!couches.length) dessiner();
+    if (demander) {
+      const choix = await dialogue({ titre: `Fermer ${jeu.nom} ?`, texte: "Ce qui n'est pas sauvegardé dans le jeu sera perdu.", boutons: [["fermer", `Fermer ${jeu.nom}`, "danger"], ["annuler", "Annuler"]] });
+      if (choix !== "fermer") return false;
+    }
+    toast(`Fermeture de ${jeu.nom}…`);
+    try {
+      const r = await pont.appeler("console_fermer_jeu", { origine: jeu.origine, id: jeu.id });
+      ouvert = null;
+      majBarre();
+      toast(`${jeu.nom} est fermé.`, r && r.geste);
+      if (!couches.length) dessiner();
+      return true;
+    } catch (e) {
+      toast(String(e.message || e));
+      return false;
+    }
   }
 
   /** Le bureau grenOS : la Console se met de côté, elle reste ouverte. */
@@ -542,7 +609,7 @@
 
   /** Le navigateur : le web à la manette. */
   function tuileNavigateur() {
-    return tuile({ cle: "navigateur", nom: "Navigateur", sous: "Le web à la manette", couleurs: ["#0b1220", "#0e7490"], forme: "portrait", aide: "Ouvrir",
+    return tuile({ cle: "navigateur", nom: "Navigateur", sous: "Le web à la manette", couleurs: ["#0b1220", "#0e7490"], forme: "carre", aide: "Ouvrir",
       classe: "speciale", faire: navigateur,
       face: el("div.jaquette.face-navigateur", icone("globe"), el("span.titre-jaquette", "Navigateur")) });
   }
@@ -599,7 +666,8 @@
     const suggestions = vue.jeux.filter((j) => !j.installe && j.etat !== "indisponible" && j.steam).filter((_, i) => i % 9 === 3).slice(0, 5);
     return [
       carteReprendre(),
-      rangee("Mes jeux", [tuileBureau(), tuileNavigateur(), ...recents, tuileLien("tout-biblio", "Toute la bibliothèque", `${vue.bibliotheque.length} jeux`, "grille", () => allerA("bibliotheque"))], "mes-jeux"),
+      rangee("Mes jeux", [tuileBureau(), ...recents, tuileLien("tout-biblio", "Toute la bibliothèque", `${vue.bibliotheque.length} jeux`, "grille", () => allerA("bibliotheque"))], "mes-jeux"),
+      rangeeApplications(),
       rangeeAmis(),
       rangee("Pour toi", [...suggestions.map((j) => tuileCatalogue(j)), tuileLien("vers-boutique", "Ouvrir la Boutique", `${vue.jeux.filter((j) => j.etat !== "indisponible").length} jeux`, "sac", () => allerA("boutique"), "paysage")], "pour-toi", "dans la Boutique"),
     ];
@@ -880,8 +948,10 @@
 
   const SECTIONS = [
     ["manette", "Manette", "manette"],
+    ["confort", "Affichage et confort", "oeil"],
     ["demarrage", "Démarrage et bureau", "bureau"],
     ["amis", "Amis et comptes", "amis"],
+    ["steam", "Steam Big Picture", "ecran"],
     ["console", "grenOS Console", "github"],
     ["aide", "Aide", "info"],
   ];
@@ -912,6 +982,34 @@
           faire: () => { entree.vibrer(300, 0.8); toast(m.length ? "Bzzz." : "Aucune manette vue."); } }),
       ];
     }
+    if (section === "confort") {
+      const choix = (cle, titre, options) => el("div.choix-ligne", { role: "radiogroup", "aria-label": titre }, el("b", titre),
+        el("div.puces", { "data-groupe": `confort-${cle}` }, ...options.map(([v, t]) => el("button.puce", { type: "button", role: "radio", "data-f": "", "data-cle": `cf-${cle}-${v}`, "data-aide": "Choisir",
+          "aria-checked": String(CONFORT[cle] === v), "aria-pressed": String(CONFORT[cle] === v), onclick: () => reglerConfort(cle, v, `cf-${cle}-${v}`) },
+        cle === "cadre" ? el("i.pastille-cadre", { "data-couleur": v }) : null, t))));
+      const bascule = (cle, titre, texte) => ligneReglage({ cle: `cf-${cle}`, titre, texte, droite: interrupteur(CONFORT[cle]), aide: CONFORT[cle] ? "Désactiver" : "Activer",
+        faire: () => { reglerConfort(cle, !CONFORT[cle], `cf-${cle}`); if (cle === "vibrations") entree.vibrer(120, 0.5); } });
+      return [
+        el("h2", "Affichage et confort"),
+        el("p.chapeau", "Pour mieux voir de loin, et mieux viser. Le changement se voit tout de suite."),
+        choix("taille", "Taille du texte et des tuiles", [["normale", "Normale"], ["grande", "Grande"], ["geante", "Très grande"]]),
+        choix("cadre", "Couleur du cadre lumineux", [["bleu", "Bleu"], ["jaune", "Jaune"], ["vert", "Vert"], ["rose", "Rose"]]),
+        bascule("contraste", "Contraste élevé", "Fond noir, textes blancs, bords plus nets."),
+        bascule("animations", "Animations", "Les glissements et les ondes. Coupées : tout change d'un coup."),
+        bascule("vibrations", "Vibrations", "La manette vibre un peu à chaque appui."),
+        choix("souris", "Vitesse de la souris à la manette", [[60, "Lente"], [100, "Normale"], [160, "Rapide"]]),
+      ];
+    }
+    if (section === "steam") {
+      const lien = (cle, l, titre, texte, ic) => ligneReglage({ cle, titre, texte, droite: icone(ic), aide: "Ouvrir", faire: () => steam(l) });
+      return [
+        el("h2", "Steam Big Picture"),
+        el("p.chapeau", "Les écrans de Steam faits pour la manette. Le bouton Xbox te ramène ici."),
+        lien("st-bp", "bigpicture", "Ouvrir Big Picture", "Toute l'interface télé de Steam : succès, captures, réglages de manette.", "ecran"),
+        lien("st-dl", "telechargements", "Téléchargements", "Ce que Steam installe et met à jour en ce moment.", "paquet"),
+        lien("st-amis", "amis", "Amis et discussions Steam", "Écrire à un ami, le rejoindre dans son jeu.", "amis"),
+      ];
+    }
     if (section === "demarrage") {
       return [
         el("h2", "Démarrage et bureau"),
@@ -933,7 +1031,7 @@
           faire: () => ouvrirPlateforme(c.plateforme === "steam" ? "steam" : "epic", `${c.plateforme === "steam" ? "Steam" : "Le lanceur Epic"} s'ouvre.`) })),
         ligneReglage({ cle: "cle-steam", titre: "Ma clé Steam (Web API)", texte: "Pour voir tes amis Steam et leurs jeux. Elle se crée sur steamcommunity.com/dev/apikey, et reste sur ce PC.", droite: icone("cadenas"), aide: "Écrire", faire: saisirCleSteam }),
         ligneReglage({ cle: "discord", titre: "Mon serveur Discord", texte: discord && discord.nom ? `${discord.nom} : ${discord.en_ligne} en ligne. Affiché dans le volet du bouton Xbox.` : "Son identifiant (clic droit sur le serveur → Copier l'identifiant). Le serveur doit avoir activé son widget.", droite: icone("amis"), aide: "Écrire", faire: saisirDiscord }),
-        ligneReglage({ cle: "voir-amis", titre: "Voir mes amis", texte: "Aussi avec le bouton Vue (⧉) de la manette, partout.", droite: icone("amis"), aide: "Voir", faire: () => panneauAmis() }),
+        ligneReglage({ cle: "voir-amis", titre: "Voir mes amis", texte: "Aussi avec le bouton Vue (deux carrés) de la manette, partout.", droite: icone("amis"), aide: "Voir", faire: () => panneauAmis() }),
       ];
     }
     if (section === "console") {
@@ -946,7 +1044,7 @@
     return [
       el("h2", "Aide"),
       ligneReglage({ cle: "tuto", titre: "Revoir le guide de départ", texte: "Les boutons de la manette, en une minute.", droite: icone("info"), aide: "Ouvrir", faire: () => tutoriel(true) }),
-      ligneReglage({ cle: "gestes", titre: "Tous les boutons", texte: "A choisir · B retour · X détails · Y rechercher · LB/RB onglets · ⧉ amis · ☰ menu · Xbox revenir à la Console", droite: icone("manette"), aide: "Voir", faire: () => tutoriel(true, 1) }),
+      ligneReglage({ cle: "gestes", titre: "Tous les boutons", texte: "A choisir · B retour · X détails · Y rechercher · LB/RB onglets · Vue amis · ☰ menu · Xbox revenir à la Console", droite: icone("manette"), aide: "Voir", faire: () => tutoriel(true, 1) }),
     ];
   }
 
@@ -1139,7 +1237,7 @@
       return fiche({
         nom: j.nom, couleurs: j.couleurs, appid: j.steam, image: jaquette(j.nom, j.couleurs, a),
         etiquettes: [[genre, etat], j.installe ? ["ok", "Installé"] : null, /Gratuit|Libre/.test(j.genre) ? ["ok", "Gratuit"] : null],
-        texte: j.note, actions: [boutonAction(act)],
+        texte: j.note, actions: [boutonAction(act), j.steam && vue.steam ? boutonAction({ texte: "Voir sur Steam", icone: "ecran", faire: () => steam(`boutique:${j.steam}`) }, "boutique-steam") : null].filter(Boolean),
         infosJeu: [["Genre", j.genre], ["Sous Linux", explication], ["Installation", SOURCES[j.source] || ""]],
       });
     });
@@ -1160,6 +1258,7 @@
             : { texte: "Jouer", icone: "jouer", faire: () => jouer(b.origine, b.id, b.nom, appidDe(b)) };
       const actions = [boutonAction(act)];
       if (estOuvert) actions.push(boutonAction({ texte: `Fermer ${b.nom}`, icone: "croix", faire: () => fermerJeu() }, "fermer-jeu"));
+      if (b.origine === "steam" || enCompte) actions.push(boutonAction({ texte: "Page Steam", icone: "ecran", faire: () => steam(`jeu:${b.id}`) }, "page-steam"));
       if (!enCompte) {
         const fav = favoris.has(`${b.origine}|${b.id}`);
         actions.push(boutonAction({ texte: fav ? "Retirer des favoris" : "Ajouter aux favoris", icone: "etoile", faire: () => {
@@ -1267,11 +1366,64 @@
     saisir();
   }
 
+  // --------------------------------------------------------- applications
+  // Spotify, YouTube, Discord… s'ouvrent par-dessus le jeu, sans le fermer.
+  // La manette y devient une souris (un petit rond), et un clavier s'ouvre
+  // quand on clique dans un champ de texte.
+  const COULEURS_APPLIS = { spotify: ["#062812", "#1db954"], youtube: ["#3b0006", "#e11d2e"], discord: ["#1b1f4b", "#5865f2"], twitch: ["#26105c", "#9146ff"],
+    netflix: ["#1a0203", "#b20710"], primevideo: ["#04182b", "#0f79af"], deezer: ["#1b0833", "#a238ff"] };
+  let applications = [];
+  let navigateurs = null; // { choisi, liste }
+
+  async function chargerApplications() {
+    const [a, n] = await Promise.all([pont.appeler("console_applications", {}).catch(() => null), pont.appeler("console_navigateurs", {}).catch(() => null)]);
+    if (a) applications = a;
+    if (n) navigateurs = n;
+  }
+
+  async function ouvrirApplication(a) {
+    try {
+      await pont.appeler("console_application", { cle: a.cle });
+      if (pont.SIMULE) navigateurSimule(a.nom);
+    } catch (e) { toast(String(e.message || e)); }
+  }
+
+  function tuileApplication(a) {
+    const couleurs = COULEURS_APPLIS[a.cle] || couleursDe(a.nom);
+    const p = a.flatpak && enCours.get(a.flatpak);
+    return tuile({ cle: `appli-${a.cle}`, nom: a.nom, sous: a.ouverte ? "Ouverte" : a.web ? "Sur le web" : "Installée", couleurs, forme: "carre", aide: a.ouverte ? "Revenir" : "Ouvrir",
+      badge: a.ouverte ? "Ouverte" : null, progres: p, fiche: () => ficheApplication(a.cle), faire: () => ouvrirApplication(a),
+      face: el("div.jaquette.face-appli", { style: `--c1:${couleurs[0]};--c2:${couleurs[1]}` }, el("span.lettre-appli", { "aria-hidden": "true" }, a.nom.slice(0, 1)), el("span.titre-jaquette", a.nom)) });
+  }
+
+  function ficheApplication(cle) {
+    ouvrirFiche(() => {
+      const a = applications.find((x) => x.cle === cle);
+      const couleurs = COULEURS_APPLIS[a.cle] || couleursDe(a.nom);
+      const actions = [boutonAction({ texte: a.ouverte ? "Revenir dessus" : "Ouvrir", icone: "jouer", faire: () => ouvrirApplication(a) })];
+      if (a.flatpak) actions.push(boutonAction({ texte: "Installer l'application", icone: "paquet", progres: enCours.get(a.flatpak), faire: () => installerFlatpak(a.flatpak, a.nom) }, "installer-appli"));
+      return fiche({ nom: a.nom, couleurs, image: el("div.jaquette.face-appli", { style: `--c1:${couleurs[0]};--c2:${couleurs[1]}` }, el("span.lettre-appli", a.nom.slice(0, 1))),
+        etiquettes: [["", "Application"], a.web ? ["", "Sur le web"] : ["ok", "Installée"], a.ouverte ? ["ok", "Ouverte"] : null],
+        texte: "Elle s'ouvre par-dessus ton jeu, sans le fermer : écoute, discute, puis reviens avec le bouton Xbox.", actions });
+    });
+  }
+
+  function rangeeApplications() {
+    return rangee("Applications", [tuileNavigateur(), ...applications.map(tuileApplication)], "applications", "même pendant un jeu");
+  }
+
+  async function steam(lien) {
+    try {
+      await pont.appeler("console_steam", { lien });
+      toast("Steam s'ouvre. Le bouton Xbox te ramène ici.");
+    } catch (e) { toast(String(e.message || e)); }
+  }
+
   // ------------------------------------------------------------ navigateur
   // Des favoris, une adresse (ou une recherche) au clavier virtuel, les
-  // derniers sites. La page s'ouvre en plein écran ; la manette y devient une
-  // souris (Rust : stick gauche = souris, A = clic, stick droit = défiler,
-  // B = page précédente, Y = écrire, Xbox = revenir ici).
+  // derniers sites, et le navigateur de son choix : ceux du PC (Opera,
+  // Chrome, Firefox…), ceux qu'on peut installer, ou celui de la Console.
+  // La manette y devient une souris (pointeur.rs).
   const FAVORIS = [
     ["YouTube", "https://www.youtube.com", "#ff0033"],
     ["Twitch", "https://www.twitch.tv", "#9146ff"],
@@ -1286,7 +1438,7 @@
   function adresseDe(texte) {
     const t = texte.trim();
     if (!t) return null;
-    if (/^https?:\/\//i.test(t)) return t;
+    if (/^https?:\/\//i.test(t)) return t.replace(/^http:/i, "https:");
     if (/^[^\s]+\.[a-z]{2,}(\/.*)?$/i.test(t)) return `https://${t}`;
     return `https://duckduckgo.com/?q=${encodeURIComponent(t)}`;
   }
@@ -1296,7 +1448,7 @@
     hist.unshift({ url, nom: nom || url.replace(/^https?:\/\//, "").replace(/\/$/, "") });
     localStorage.setItem("console.web", JSON.stringify(hist.slice(0, 8)));
     try {
-      await pont.appeler("console_navigateur", { url });
+      await pont.appeler("console_ouvrir_web", { url, appli: false, tele: false });
       if (pont.SIMULE) navigateurSimule(url);
     } catch (e) { toast(String(e.message || e)); }
   }
@@ -1304,7 +1456,21 @@
   function navigateur() {
     if (couches.some((c) => c.noeud.classList.contains("ecran-web"))) return;
     const n = el("div.couche.ecran-web.defile", { role: "dialog", "aria-label": "Navigateur" });
+    let pageOuverte = false;
+    const choisir = async (cle) => {
+      try { await pont.appeler("console_navigateur_choisir", { cle }); } catch (e) { toast(String(e.message || e)); return; }
+      navigateurs.choisi = cle;
+      toast(`Le web s'ouvrira dans ${navigateurs.liste.find((x) => x.cle === cle).nom}.`);
+      remplir();
+    };
+    const puceNavigateur = (x) => {
+      const p = x.flatpak && enCours.get(x.flatpak);
+      return x.installe
+        ? el("button.puce", { type: "button", role: "radio", "data-f": "", "data-cle": `nav-${x.cle}`, "data-aide": "Choisir", "aria-checked": String(navigateurs.choisi === x.cle), "aria-pressed": String(navigateurs.choisi === x.cle), onclick: () => choisir(x.cle) }, x.nom)
+        : el("button.puce.a-installer", { type: "button", "data-f": "", "data-cle": `nav-${x.cle}`, "data-aide": "Installer", onclick: () => !p && installerFlatpak(x.flatpak, x.nom) }, icone("paquet"), p ? `${x.nom} · ${p.part} %` : `Installer ${x.nom}`);
+    };
     const remplir = () => {
+      const garde = focus2.actuel && n.contains(focus2.actuel) ? focus2.actuel.dataset.cle : null;
       const hist = lire("console.web", []);
       const site = (cle, nom, url, couleur, sous) => {
         const b = el("button.site", { type: "button", "data-f": "", "data-cle": cle, "data-aide": "Ouvrir", style: `--c:${couleur}`, onclick: () => ouvrirSite(url, nom) },
@@ -1317,17 +1483,25 @@
           titre: "Adresse ou recherche", indice: "youtube.com, ou ce que tu cherches", max: 120,
           surValider: (v) => { const u = adresseDe(v); if (u) ouvrirSite(u); },
         }) }, icone("loupe"), el("span.indice", "Une adresse, ou ce que tu cherches…"), picto("y")),
+        pageOuverte ? el("div.page-ouverte", { "data-groupe": "page-ouverte" }, el("b", "Une page est restée ouverte"),
+          el("button.bouton", { type: "button", "data-f": "", "data-cle": "page-reprendre", "data-aide": "Reprendre", onclick: () => pont.appeler("console_page_reprendre", {}).catch((e) => toast(String(e.message || e))) }, icone("jouer"), "Reprendre la page"),
+          el("button.bouton", { type: "button", "data-f": "", "data-cle": "page-fermer", "data-aide": "Fermer", onclick: async () => { await pont.appeler("console_page_fermer", {}).catch(() => {}); pageOuverte = false; remplir(); } }, icone("croix"), "Fermer la page")) : null,
         el("h2.titre-section", "Favoris"),
         el("div.sites", { "data-groupe": "favoris" }, ...FAVORIS.map(([nom, url, c], i) => site(`fav-${i}`, nom, url, c))),
         hist.length ? el("h2.titre-section", "Derniers sites") : null,
         hist.length ? el("div.sites", { "data-groupe": "historique" }, ...hist.map((h, i) => site(`hist-${i}`, h.nom, h.url, couleursDe(h.nom)[1], h.url.replace(/^https?:\/\//, "").slice(0, 40)))) : null,
+        navigateurs ? el("h2.titre-section", "Ouvrir avec") : null,
+        navigateurs ? el("div.puces", { "data-groupe": "navigateurs", role: "radiogroup", "aria-label": "Navigateur" }, ...navigateurs.liste.map(puceNavigateur)) : null,
         el("div.aide-web",
           el("b", "Dans une page"),
           el("span", picto("stick"), "Stick gauche : la souris"), el("span", picto("a"), "Cliquer"), el("span", picto("droite"), "Stick droit : défiler"),
-          el("span", picto("b"), "Page précédente"), el("span", picto("y"), "Écrire"), el("span", picto("x"), "Recharger"), el("span", picto("guide"), "Revenir ici")),
+          el("span", picto("b"), "Page précédente"), el("span", picto("y"), "Écrire"), el("span", picto("lb"), picto("rb"), "Onglets"), el("span", picto("guide"), "Revenir ici")),
       ].filter(Boolean));
+      const f = garde && n.querySelector(`[data-cle="${CSS.escape(garde)}"]`);
+      if (f && couches[couches.length - 1].noeud === n) focus2.poser(f, { defiler: false });
     };
     remplir();
+    Promise.all([chargerApplications(), pont.appeler("console_page_ouverte", {}).catch(() => false)]).then(([, o]) => { pageOuverte = !!o; if (document.body.contains(n)) remplir(); });
     const c = ouvrirCouche(n);
     c.redessiner = remplir;
     c.chercher = () => n.querySelector('[data-cle="adresse"]').click();
@@ -1337,24 +1511,24 @@
   function navigateurSimule(url) {
     const n = el("div.couche.web-simule", { role: "dialog", "aria-label": url },
       el("div.web-barre", icone("globe"), el("span", url)),
-      el("div.web-centre", el("span.etiquette", "Maquette"), el("h2", "La page s'ouvrirait ici, en plein écran"),
-        el("p", "Dans grenOS : stick gauche = la souris, A = cliquer, stick droit = défiler, B = page précédente, Y = écrire, Xbox = revenir à la Console."),
+      el("div.web-centre", el("span.etiquette", "Maquette"), el("h2", "Ça s'ouvrirait ici, en plein écran"),
+        el("p", "Dans grenOS : stick gauche = la souris (un petit rond), A = cliquer, stick droit = défiler, B = page précédente. Un clavier s'ouvre quand on clique dans un champ de texte. Xbox = revenir à la Console."),
         el("button.bouton", { type: "button", "data-f": "", "data-cle": "web-retour", "data-aide": "Revenir", onclick: () => fermerCouche(n) }, picto("guide"), "Revenir à la Console")));
     ouvrirCouche(n);
   }
-
-  pont.ecouter("console-navigateur-ecrire", () => {
-    clavier.ouvrir({
-      titre: "Écrire dans la page", indice: "Le texte ira dans le champ choisi", max: 200,
-      surValider: (v) => pont.appeler("console_navigateur_action", { action: "texte", texte: v }).catch((e) => toast(String(e.message || e))),
-      surFermer: () => pont.appeler("console_navigateur_action", { action: "texte", texte: "" }).catch(() => {}),
-    });
-  });
 
   // ----------------------------------------------------------- menu rapide
   async function veille() {
     const r = await pont.appeler("console_veille", {}).catch((e) => { toast(String(e.message || e)); return null; });
     if (r) toast(pont.SIMULE ? `Simulé : le PC se mettrait en veille.${reveil.actif ? " Une touche de la manette le réveillerait." : ""}` : "Mise en veille…", r.geste);
+  }
+
+  async function eteindre() {
+    const choix = await dialogue({ titre: "Éteindre le PC ?", texte: ouvert ? `${ouvert.nom} est encore ouvert : ce qui n'est pas sauvegardé sera perdu.` : "Pour le rallumer, il faudra le bouton du boîtier.",
+      boutons: [["annuler", "Annuler", "principal"], ["eteindre", "Éteindre", "danger"]] });
+    if (choix !== "eteindre") return;
+    const r = await pont.appeler("console_eteindre", {}).catch((e) => { toast(String(e.message || e)); return null; });
+    if (r) toast(pont.SIMULE ? "Simulé : le PC s'éteindrait." : "Le PC s'éteint…", r.geste);
   }
 
   function menuRapide() {
@@ -1373,7 +1547,7 @@
         entreeMenu("m-bureau", "bureau", "Bureau grenOS", () => { fermerCouche(n); bureau(); }),
         entreeMenu("m-web", "globe", "Navigateur", () => { fermerCouche(n); navigateur(); }),
         entreeMenu("m-veille", "lune", "Mettre en veille", () => { fermerCouche(n); veille(); }),
-        entreeMenu("m-eteindre", "eteindre", "Éteindre", () => { fermerCouche(n); toast(pont.SIMULE ? "Simulé : le PC s'éteindrait." : "Arrêt…"); })));
+        entreeMenu("m-eteindre", "eteindre", "Éteindre", () => { fermerCouche(n); eteindre(); })));
     n.addEventListener("click", (e) => { if (e.target === n) fermerCouche(n); });
     ouvrirCouche(n);
   }
@@ -1394,8 +1568,9 @@
     { titre: "Choisir, revenir", texte: "A choisit : un jeu se lance, une fiche s'ouvre. B revient en arrière.", pictos: [["a", "Choisir, jouer"], ["b", "Revenir"]] },
     { titre: "Aller plus vite", texte: "X ouvre les détails d'un jeu. Y cherche, avec un clavier AZERTY et ses accents. LB et RB changent d'onglet.", pictos: [["x", "Détails"], ["y", "Rechercher"], ["lb", ""], ["rb", "Onglets"]] },
     { titre: "Le bouton Xbox", texte: "Depuis un jeu ou depuis le bureau, il te ramène ici. Le jeu reste ouvert : tu y retournes quand tu veux. Pour en lancer un autre, la Console te demande avant de le fermer.", pictos: [["guide", "Revenir à la Console"]] },
-    { titre: "Tes amis, la veille, le bureau", texte: "⧉ montre tes amis Steam et Epic et ce à quoi ils jouent. ☰ ouvre le menu : veille, bureau grenOS, éteindre. En veille, une touche de la manette réveille le PC.", pictos: [["vue", "Amis"], ["menu", "Menu"]] },
-    { titre: "C'est parti !", texte: "Tu peux revoir ce guide dans Réglages → Aide.", pictos: [] },
+    { titre: "Tes applications", texte: "Spotify, YouTube, Discord ou ton navigateur s'ouvrent par-dessus le jeu, sans le fermer. Le stick déplace un petit rond, A clique, et un clavier s'ouvre quand tu cliques dans un champ de texte.", pictos: [["stick", "Viser"], ["a", "Cliquer"], ["y", "Écrire"]] },
+    { titre: "Tes amis, la veille, le bureau", texte: "Le bouton Vue (deux carrés) montre tes amis Steam et Epic et ce à quoi ils jouent. ☰ ouvre le menu : veille, bureau grenOS, éteindre. En veille, une touche de la manette réveille le PC.", pictos: [["vue", "Amis"], ["menu", "Menu"]] },
+    { titre: "C'est parti !", texte: "Texte trop petit ? Réglages → Affichage et confort. Tu peux revoir ce guide dans Réglages → Aide.", pictos: [] },
   ];
 
   function tutoriel(force = false, depart = 0) {
@@ -1534,7 +1709,7 @@
   }
 
   pont.ecouter("lance-progres", (p) => { enCours.set(p.identifiant, p); redessinerEnPlace(); });
-  pont.ecouter("lance-fin", (f) => { enCours.delete(f.identifiant); toast(f.texte); rafraichir(); });
+  pont.ecouter("lance-fin", async (f) => { enCours.delete(f.identifiant); toast(f.texte); await chargerApplications(); rafraichir(); });
   pont.ecouter("installation", (a) => {
     const id = [...enCours.keys()].find((k) => enCours.get(k).cle === a.cle);
     if (!id) return;
@@ -1565,8 +1740,10 @@
       if (b) { ouvert = { origine: b.origine, id: b.id, nom: b.nom, appid: appidDe(b) }; majBarre(); }
     }
     journal(`revenue : ${ouvert ? "volet sur " + ouvert.nom : "accueil (aucun jeu ouvert)"}`);
+    chargerApplications().then(() => { if (!ouvert && !couches.length && onglet === "accueil") dessiner(); });
     if (ouvert) superposer();
-    else { document.body.classList.remove("superpose"); allerA("accueil"); }
+    // Sans jeu : on retrouve la Console là où on l'avait laissée.
+    else document.body.classList.remove("superpose");
   });
   // Les autres boutons, quand WebKit ne voit pas la manette lui-même.
   pont.ecouter("console-geste", (nom) => { if (!entree.manettes.length) entree.injecter(nom); });
@@ -1589,6 +1766,7 @@
     }
     if (dem) demarrage = dem.choix;
     amis = lesAmis;
+    chargerApplications().then(() => { if (!couches.length && onglet === "accueil") dessiner(); });
     chargerDiscord();
     // Un jeu déjà ouvert : seulement s'il est dans la bibliothèque (une
     // application Flatpak comme Discord n'est pas un jeu).
