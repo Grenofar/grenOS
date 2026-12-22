@@ -17,11 +17,20 @@
 #
 # La règle, vérifiée contre ces listes par linux/tools/essai-cartes-graphiques.sh :
 #   au moins une carte de 1340 à 1dff → 580     (le fermé prend aussi les récentes)
-#   sinon une carte de 1e00 et après   → 580-open
+#   sinon une carte de 1e00 et après   → 620-open
 #   sinon                              → aucun
 #
-#   grenos-nvidia-variante           affiche 580, 580-open ou aucun
+# LE 620 POUR LES TURING ET APRÈS (22 décembre). Avec le 580, Fortnite se
+# fermait pendant le chargement en DirectX 12 sur la RTX 5060 de Grenofar
+# (9 fois sur 9) ; avec le 620, il tourne. Le 620-open d'Ubuntu connaît les
+# 290 cartes du 580-open, sans exception, et 9 de plus. Les Maxwell, Pascal
+# et Volta (GT 1030…) n'y sont PAS : elles gardent le 580, on ne leur
+# propose rien.
+#
+#   grenos-nvidia-variante           affiche 580, 620-open ou aucun
 #   grenos-nvidia-variante paquet    affiche nvidia-driver-580… (rien si aucun)
+#   grenos-nvidia-variante maj       le paquet neuf si la carte peut quitter
+#                                    le 580-open installé (rien sinon)
 # GRENOS_SYSFS ne sert qu'aux essais.
 
 SYSFS="${GRENOS_SYSFS:-/sys}"
@@ -35,11 +44,16 @@ for d in "$SYSFS"/bus/pci/devices/*; do
     if [ "$id" -ge $((0x1340)) ] && [ "$id" -lt $((0x1e00)) ]; then
         variante=580
     elif [ "$id" -ge $((0x1e00)) ] && [ "$variante" = aucun ]; then
-        variante=580-open
+        variante=620-open
     fi
 done
 
 case "${1:-}" in
     paquet) [ "$variante" = aucun ] || echo "nvidia-driver-$variante" ;;
+    maj)
+        [ "$variante" = 620-open ] || exit 0
+        dpkg-query -W -f '${Status}' nvidia-driver-580-open 2>/dev/null | grep -q 'install ok installed' || exit 0
+        echo "nvidia-driver-$variante"
+        ;;
     *) echo "$variante" ;;
 esac

@@ -241,13 +241,14 @@ fn jeux_vue() -> Value {
         "fortnite_pose": jeux::fortnite_pose(),
         "anti_triche": jeux::anti_triche(),
         "epic_pose": jeux::epic_pose(),
+        "fortnite_mode": jeux::fortnite_mode(),
     })
 }
 
 /// Le paquet exact du pilote NVIDIA : le signé de Canonical d'abord, puis le
 /// dépôt de NVIDIA, puis ce que conseille nvidia-detect.
 fn jeux_paquet_nvidia() -> Value {
-    if Path::new("/usr/share/grenos/depots/nvidia-driver-580-open.signe").is_file() {
+    if Path::new("/usr/share/grenos/depots/nvidia-driver-620-open.signe").is_file() {
         return json!({"paquet": jeux::variante_nvidia()});
     }
     if Path::new("/usr/share/grenos/depots/nvidia-driver.list").is_file() {

@@ -1,0 +1,17 @@
+#!/bin/sh
+# grenos-pilote-retour : remettre le pilote NVIDIA d'avant (22 décembre).
+#
+#   sudo grenos-pilote-retour
+#
+# La commande de la page grenos.vercel.app/corrfortnite, à taper aussi depuis
+# un écran texte (Ctrl+Alt+F3) quand le bureau ne s'affiche plus. L'ancien
+# pilote est gardé quinze jours sur la machine : pas besoin d'Internet.
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+if /usr/lib/grenos/grenos-pilote-signe revenir; then
+    echo
+    echo "C'est fait : l'ancien pilote NVIDIA est remis. Redémarre maintenant : sudo reboot"
+else
+    echo
+    echo "Rien n'a été remis. Le détail est juste au-dessus." >&2
+    exit 1
+fi

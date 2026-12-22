@@ -97,6 +97,12 @@ if [ -n "$apres" ]; then
             /usr/lib/grenos/grenos-flatpak-nvidia || true
             exit 0
         fi
+        # Un remplacement (580 → 620) : l'ancien pilote revient, pas le libre.
+        if [ -f /var/lib/grenos/pilote-precedent/essai ]; then
+            echo "Le nouveau pilote ne va pas : l'ancien est remis." >&2
+            /usr/lib/grenos/grenos-pilote-signe revenir echec >&2 || true
+            exit 1
+        fi
         echo "Retour au pilote libre : on retire ce qui vient d'etre installe." >&2
         /usr/lib/grenos/grenos-pilote-signe annuler >&2 || true
         apt-get purge -y "$paquet" $(cat "$DEPOTS/$paquet.avec" 2>/dev/null) >&2 || true

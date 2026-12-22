@@ -65,6 +65,18 @@ pub async fn jeux_preparer_fortnite() -> Result<Value, String> {
     pont::appeler("jeux_vue", json!({})).map(|v| v["anti_triche"].clone())
 }
 
+/// Le mode de rendu de Fortnite, changé sans ouvrir le jeu (grenos-fortnite) :
+/// en DirectX 12, il peut se fermer avant qu'on atteigne ses réglages.
+#[tauri::command]
+pub async fn jeux_fortnite_mode(mode: String) -> Result<String, String> {
+    if !["performance", "dx12"].contains(&mode.as_str()) {
+        return Err("mode inconnu".into());
+    }
+    let r = std::process::Command::new("grenos-fortnite").arg(&mode).output().map_err(|e| e.to_string())?;
+    dire(&format!("fortnite : mode {mode} {}", if r.status.success() { "pose" } else { "refuse" }));
+    if r.status.success() { Ok(String::from_utf8_lossy(&r.stdout).trim().to_string()) } else { Err(String::from_utf8_lossy(&r.stderr).trim().to_string()) }
+}
+
 /// Les gestes « ouvrir » de la page, par clé : jamais une commande libre.
 fn geste(cle: &str) -> Option<(&'static str, &'static [&'static str])> {
     Some(match cle {
@@ -77,6 +89,7 @@ fn geste(cle: &str) -> Option<(&'static str, &'static [&'static str])> {
         // Fortnite par le lanceur Epic officiel (son anti-triche ne connaît que lui).
         "fortnite-jouer" => ("EpicGamesLauncher", &["com.epicgames.launcher://apps/fn%3A4fe75bbc5a674f4f9b356b5c90567da5%3AFortnite?action=launch&silent=true"]),
         "epic-lanceur" => ("EpicGamesLauncher", &[]),
+        "fortnite-aide" => ("xdg-open", &["https://grenos.vercel.app/corrfortnite"]),
         "fortnite-epic" => ("xdg-open", &["https://store.epicgames.com/p/fortnite"]),
         _ => return None,
     })
@@ -94,7 +107,7 @@ mod essais {
 
     #[test]
     fn gestes_connus_seulement() {
-        for c in ["heroic", "epic", "rocket", "roblox", "roblox-site", "fortnite", "fortnite-jouer", "epic-lanceur", "fortnite-epic"] {
+        for c in ["heroic", "epic", "rocket", "roblox", "roblox-site", "fortnite", "fortnite-jouer", "epic-lanceur", "fortnite-epic", "fortnite-aide"] {
             assert!(geste(c).is_some(), "{c}");
         }
         assert!(geste("sh").is_none());

@@ -2,9 +2,14 @@
 # LE BOUTON « PRÉPARER LE MATÉRIEL », DE BOUT EN BOUT, SUR UN grenOS INSTALLÉ
 # (23 novembre).
 #
-#   sudo bash linux/tools/essai-pilote-signe-installe.sh <iso publiée> <sortie> [580-open|580]
+#   sudo bash linux/tools/essai-pilote-signe-installe.sh <iso publiée> <sortie> [620-open|580|passage]
 #
-# La variante (26 novembre) : « 580-open » (Turing et après, la RTX 5060) par
+# « passage » (22 décembre) : la machine est en 580-open, comme celles d'avant
+# le 620. Le bouton la passe au 620 ; `revenir` remet le 580 SANS Internet ;
+# elle repasse au 620 ; un 620 qui ne se charge pas fait revenir le 580 tout
+# seul ; enfin elle repasse au 620 et démarre deux fois en Secure Boot.
+#
+# La variante (26 novembre) : « 620-open » (Turing et après, la RTX 5060) par
 # défaut, ou « 580 », le module FERMÉ des Maxwell, Pascal et Volta (la GT 1030
 # de Grenofar), que le paquet d'Ubuntu lie à l'installation à partir des
 # objets de NVIDIA et de la signature de Canonical.
@@ -30,7 +35,7 @@ OUT=$2
 # dossier (le workflow d'avant le 26 novembre n'en passe aucune).
 if [ -z "${3:-}" ] && [ -z "${GRENOS_PILOTE:-}" ]; then
     rc=0
-    for v in 580 580-open; do
+    for v in 580 620-open passage; do
         echo "######## variante $v ########"
         bash "$0" "$ISO" "$OUT/$v" "$v" || rc=1
         # La place du runner : un disque installé pèse plusieurs Go.
@@ -39,7 +44,9 @@ if [ -z "${3:-}" ] && [ -z "${GRENOS_PILOTE:-}" ]; then
     exit $rc
 fi
 VARIANTE=${3:-$GRENOS_PILOTE}
-case "$VARIANTE" in 580|580-open) ;; *) echo "variante inconnue : $VARIANTE" >&2; exit 2 ;; esac
+PASSAGE=""
+if [ "$VARIANTE" = passage ]; then PASSAGE=oui; VARIANTE=580-open; fi
+case "$VARIANTE" in 580|580-open|620-open) ;; *) echo "variante inconnue : $VARIANTE" >&2; exit 2 ;; esac
 PAQUET=nvidia-driver-$VARIANTE
 META=linux-modules-nvidia-$VARIANTE-generic
 ICI=$(cd "$(dirname "$0")" && pwd)
@@ -106,7 +113,11 @@ for f in usr/lib/grenos/grenos-pilote-signe usr/lib/grenos/grenos-depot-editeur 
          usr/share/grenos/depots/nvidia-driver-580-open.signe \
          usr/share/grenos/depots/nvidia-driver-580.gpg usr/share/grenos/depots/nvidia-driver-580.list \
          usr/share/grenos/depots/nvidia-driver-580.pref usr/share/grenos/depots/nvidia-driver-580.avec \
-         usr/share/grenos/depots/nvidia-driver-580.signe; do
+         usr/share/grenos/depots/nvidia-driver-580.signe \
+         usr/bin/grenos-pilote-retour \
+         usr/share/grenos/depots/nvidia-driver-620-open.gpg usr/share/grenos/depots/nvidia-driver-620-open.list \
+         usr/share/grenos/depots/nvidia-driver-620-open.pref usr/share/grenos/depots/nvidia-driver-620-open.avec \
+         usr/share/grenos/depots/nvidia-driver-620-open.signe; do
     # Les droits de Git, tels quels : un script sans bit d'exécution doit
     # échouer ICI comme chez Grenofar (23 novembre, « Permission denied »).
     mkdir -p "$(dirname "$VU/$f")"
@@ -120,6 +131,53 @@ cp "$VU/etc/resolv.conf.essai" "$VU/etc/resolv.conf"
 dans() { chroot "$VU" env GRENOS_SANS_NVRAM=1 DEBIAN_FRONTEND=noninteractive "$@"; }
 dans /usr/lib/grenos/appliquer-systeme > "$OUT/appliquer.log" 2>&1 || rate "appliquer-systeme echoue"
 # Ce que fait installer.rs, ligne pour ligne.
+if [ -n "$PASSAGE" ]; then
+    presser() { # paquet journal
+        dans /usr/lib/grenos/grenos-depot-editeur "$1" > "$2" 2>&1 \
+            && dans apt-get update >> "$2" 2>&1 \
+            && dans apt-get install -y --install-recommends "linux-modules-nvidia-${1#nvidia-driver-}-generic" "$1" >> "$2" 2>&1 \
+            && dans /usr/lib/grenos/grenos-depot-editeur --apres "$1" >> "$2" 2>&1
+    }
+    attendre() { # etape variante version
+        a=$(cat "$VU/etc/grenos/pilote-signe" 2>/dev/null || true)
+        m=$(dans modinfo -k "$a" -n nvidia 2>/dev/null || true); v=$(dans modinfo -k "$a" -F version nvidia 2>/dev/null || true)
+        b=$(dans dpkg-query -W -f '${db:Status-Abbrev} ${Package} ${Version}\n' 'libnvidia-gl-*' 2>/dev/null | awk '$1 == "ii" {print $3}' | sed 's/-.*//' | sort -u | tr '\n' ' ')
+        dire "$1 : noyau $a, module $v, bibliotheques $b"
+        case "$m" in */kernel/nvidia-"$2"/nvidia.ko*) ;; *) rate "$1 : le module n est pas $2 ($m)" ;; esac
+        case "$v" in "$3".*) ;; *) rate "$1 : version $v, attendu $3" ;; esac
+        [ "$b" = "$v " ] || rate "$1 : bibliotheques « $b » et module « $v » differents, l ecran resterait noir"
+        [ "$(cat "$VU/etc/grenos/pilote-signe-variante")" = "$2" ] || rate "$1 : la note ne dit pas $2"
+        [ "$(ls "$VU"/etc/apt/sources.list.d/nvidia-driver-*.list | wc -l)" = 1 ] || rate "$1 : plusieurs depots NVIDIA branches"
+        dans apt-get check >/dev/null 2>&1 || rate "$1 : apt trouve des paquets casses"
+        dans dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'nvidia-dkms-*' 2>/dev/null | grep -q '^ii' && rate "$1 : un pilote DKMS est installe (ecran bleu)" || true
+    }
+    presser nvidia-driver-580-open "$OUT/depart-580.log" || { tail -n 40 "$OUT/depart-580.log"; rate "le depart en 580 a echoue"; finir; }
+    # Une machine d'avant n'a pas forcement la note de variante.
+    rm -f "$VU/etc/grenos/pilote-signe-variante"; echo 580-open > "$VU/etc/grenos/pilote-signe-variante"
+    attendre "depart" 580-open 580
+    presser nvidia-driver-620-open "$OUT/passage-1.log" || { tail -n 60 "$OUT/passage-1.log"; rate "le passage au 620 a echoue"; finir; }
+    attendre "passage au 620" 620-open 620
+    [ -f "$VU/var/lib/grenos/pilote-precedent/essai" ] || rate "l ancien pilote n est pas garde de cote"
+    # `suivre` (apres chaque mise a jour) ne doit pas remettre de 580.
+    dans /usr/lib/grenos/grenos-pilote-signe suivre > "$OUT/suivre.log" 2>&1 || rate "suivre echoue en 620"
+    attendre "apres suivre" 620-open 620
+    # Le retour, SANS Internet : la commande de la page d'aide.
+    mv "$VU/etc/resolv.conf" "$VU/etc/resolv.conf.coupe"
+    dans unshare -n /usr/bin/grenos-pilote-retour > "$OUT/retour.log" 2>&1 || { tail -n 40 "$OUT/retour.log"; rate "grenos-pilote-retour a echoue sans Internet"; }
+    mv "$VU/etc/resolv.conf.coupe" "$VU/etc/resolv.conf"
+    attendre "retour au 580 sans Internet" 580-open 580
+    presser nvidia-driver-620-open "$OUT/passage-2.log" || { tail -n 60 "$OUT/passage-2.log"; rate "le second passage au 620 a echoue"; }
+    attendre "second passage" 620-open 620
+    # Une carte est la (fausse), mais aucun module charge : la garde revient au 580.
+    fausse=/tmp/fausse-sys; mkdir -p "$VU$fausse/bus/pci/devices/0000:01:00.0"
+    echo 0x10de > "$VU$fausse/bus/pci/devices/0000:01:00.0/vendor"; echo 0x030000 > "$VU$fausse/bus/pci/devices/0000:01:00.0/class"; echo 0x2d05 > "$VU$fausse/bus/pci/devices/0000:01:00.0/device"
+    dans env GRENOS_SYSFS=$fausse GRENOS_ESSAI_SANS_AGIR=1 /usr/lib/grenos/grenos-pilote-signe au-demarrage > "$OUT/garde.log" 2>&1 || true
+    cat "$OUT/garde.log" | tail -n 5
+    attendre "620 qui ne se charge pas" 580-open 580
+    [ "$(cat "$VU/var/lib/grenos/pilote-revenu" 2>/dev/null)" = echec ] || rate "le retour automatique n est pas note"
+    rm -rf "$VU$fausse"
+    VARIANTE=620-open; PAQUET=nvidia-driver-620-open; META=linux-modules-nvidia-620-open-generic
+fi
 if dans /usr/lib/grenos/grenos-depot-editeur "$PAQUET" > "$OUT/bouton.log" 2>&1 \
    && dans apt-get update >> "$OUT/bouton.log" 2>&1 \
    && dans apt-get install -y --install-recommends "$META" "$PAQUET" >> "$OUT/bouton.log" 2>&1 \
