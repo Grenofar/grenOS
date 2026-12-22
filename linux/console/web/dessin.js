@@ -70,6 +70,17 @@
   /** Un pictogramme de bouton : A, B, X, Y… ou la touche du clavier (CSS). */
   function picto(bouton) { return el("i.picto", { "data-bouton": bouton }); }
 
+  /** L'anneau, avec au milieu l'image du jeu, ou une icône. */
+  function anneau({ image, lettre, ic = "manette" } = {}) {
+    const coeur = el("div.cs-coeur", lettre ? el("b", lettre) : icone(ic));
+    if (image) {
+      const i = new Image();
+      i.onload = () => { coeur.style.backgroundImage = `url("${image}")`; coeur.classList.add("image"); };
+      i.src = image;
+    }
+    return el("div.cs-anneau", { "aria-hidden": "true" }, el("i.cs-halo"), el("i.cs-piste"), el("i.cs-comete"), coeur);
+  }
+
   // Les images : les serveurs officiels, comme GrenLaunch — Steam pour ses
   // jeux, Flathub pour les icônes. Une image qui ne vient pas laisse la
   // tuile à ses deux couleurs, avec le nom du jeu.
@@ -106,5 +117,5 @@
     return j;
   }
 
-  window.dessin = { el, icone, picto, art, couleursDe, jaquette };
+  window.dessin = { el, icone, picto, art, anneau, couleursDe, jaquette };
 })();

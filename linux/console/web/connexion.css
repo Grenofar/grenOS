@@ -16,5 +16,11 @@ body { background: radial-gradient(70% 60% at 50% 0%, #1e1b4b, #05060a 75%); }
 .alimentation button.f { box-shadow: var(--lueur); }
 .connexion-aide { position: fixed; left: 0; right: 0; bottom: calc(var(--u) * 1.6); display: flex; gap: 1.6em; justify-content: center; color: var(--texte-2); }
 .connexion-aide span { display: inline-flex; align-items: center; gap: .5em; }
-.ouverture { position: fixed; inset: 0; z-index: 60; background: #05060a; display: grid; place-items: center; }
+/* Le chargement, identique à celui de chargement.rs (« anneau ») qui le suit :
+ * l'anneau au centre exact, la ligne du texte 3,2 u sous lui, en Inter (la
+ * police que les deux ont). Changer l'un, c'est changer l'autre. */
+.ouverture { position: fixed; inset: 0; z-index: 60; background: #05060a; }
+.ouverture .lancement-centre { position: absolute; left: 0; right: 0; top: calc(50% - var(--u) * 5.5); gap: 0; }
+.ouverture .cs-halo { animation: none; }
+.ouverture h2 { margin: calc(var(--u) * 2.08) 0 0; font: 700 calc(var(--u) * 1.3)/1 "Inter", sans-serif; white-space: nowrap; }
 .clavier-panneau { backdrop-filter: none; background: #10131c; }

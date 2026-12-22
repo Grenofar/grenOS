@@ -2,6 +2,12 @@
   "lisez-moi": "Les nouveautés de grenOS Console, la plus récente en premier. À part de celles de grenOS : une mise à jour de la Console est un paquet à elle (grenos-console), publié seul. Ajouter une entrée EN TÊTE avec la nouvelle version de VERSION. Écrit pour la personne.",
   "nouveautes": [
     {
+      "version": "0.6.0",
+      "date": "2026-12-22",
+      "titre": "Le bouton Xbox fait tout, et un nouveau chargement",
+      "texte": "Le bouton Xbox ouvre maintenant le menu, avec « Mettre en veille » et « Éteindre » toujours en bas : un appui vers le haut y mène. Pendant un chargement, il permet d'annuler le lancement à tout moment. Le chargement est tout neuf : un anneau de lumière autour du jeu, ses étapes, et le temps qu'il met d'habitude. Pendant un jeu, le volet laisse toujours voir le jeu, et il ne se fige plus. À la connexion, le chargement arrive dès OK, sans écran bizarre entre les deux. Le petit rond est un peu plus gros et un peu plus rapide, et les deux se règlent dans Réglages → Lisibilité et confort. Le guide de départ montre comment éteindre le PC. Le réveil par la manette reconnaît plus de manettes, et la Console te prévient si la tienne ne pourra pas rallumer le PC."
+    },
+    {
       "version": "0.5.0",
       "date": "2026-12-22",
       "titre": "Internet, Bluetooth, son, écran et applications, à la manette",

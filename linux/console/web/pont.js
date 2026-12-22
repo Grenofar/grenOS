@@ -96,7 +96,7 @@
     catalogue: null,
     flatpaks: new Set(["com.valvesoftware.Steam", "com.heroicgameslauncher.hgl", "org.vinegarhq.Sober", "net.supertuxkart.SuperTuxKart"]),
     epic: false,
-    console: { version: "0.5.0", publiee: "0.5.1" },
+    console: { version: "0.6.0", publiee: "0.6.1" },
     grenos: { disponibles: 12, flatpak: 2, arme: false, nouveautes_a_venir: [{ titre: "Mode jeu : le PC démarre sur la Console, sans passer par le bureau" }] },
     navigateur: "grenos",
     arriere: [
@@ -206,6 +206,8 @@
         // En vrai : /proc (« SteamLaunch AppId=… » de Steam, `flatpak ps`,
         // les processus lancés par Heroic ou le lanceur Epic).
         return { jeu: sim.ouvert || null };
+      case "console_annuler": sim.ouvert = null; return null;
+      case "console_reveil_pret": return { usb: true, autorise: localStorage.getItem("console.reveil-manette") !== "0", sans_fil: false };
       case "console_fermer_jeu": {
         const o = sim.ouvert;
         sim.ouvert = null;
@@ -328,7 +330,7 @@
         return { geste: "pkexec /usr/lib/grenos-console/maj-tout" };
       }
       case "maj_redemarrer": return { geste: "systemctl reboot" };
-      case "console_suivre": case "console_oublier": case "console_prete": case "console_montrer": case "console_attente_voir": case "console_volet_forme":
+      case "console_suivre": case "console_oublier": case "console_prete": case "console_montrer": case "console_attente_voir": case "console_volet_forme": case "console_souris_taille":
         return null;
       case "console_lanceur":
         return { geste: a.ouvrir ? { steam: "steam://open/games", heroic: "heroic", epic: "EpicGamesLauncher" }[a.cle] : undefined };

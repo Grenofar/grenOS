@@ -32,6 +32,8 @@ pub static STICKS: Mutex<[i32; 6]> = Mutex::new([0; 6]);
 pub static CLAVIER: AtomicBool = AtomicBool::new(false);
 /// La vitesse de la souris, en pour cent (Réglages → Lisibilité et confort).
 static VITESSE: AtomicU32 = AtomicU32::new(100);
+/// La taille du rond, en pour cent (même endroit).
+static GROSSEUR: AtomicU32 = AtomicU32::new(100);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Forme { Repos, Cliquable, Texte }
@@ -201,6 +203,13 @@ impl X {
         unsafe { (self.test.XTestFakeButtonEvent)(self.d, bouton, appuye as c_int, 0); (self.x.XFlush)(self.d); }
     }
 
+    /// Relâche le clic s'il est tenu. Rend `true` s'il l'était.
+    fn lacher(&self) -> bool {
+        let tenu = std::mem::take(&mut VUE.lock().unwrap().appuye);
+        if tenu { self.souris(1, false); }
+        tenu
+    }
+
     fn cran(&self, bouton: u32) { self.souris(bouton, true); self.souris(bouton, false); }
 
     fn cacher(&mut self, oui: bool) {
@@ -334,6 +343,24 @@ fn norme(v: i32) -> f64 {
     if x.abs() < 0.16 { 0.0 } else { (x.abs() - 0.16) / 0.84 * x.signum() }
 }
 
+/// Le rond, stick à fond et réglage à 100 % : pixels par seconde.
+const ELAN_MAX: f64 = 1650.0;
+/// Le défilement, stick à fond : crans de molette par seconde.
+const CRANS_MAX: f64 = 25.0;
+
+/// Le temps d'un tour, en secondes. Plafonné : après un blocage, pas de saut.
+fn duree(d: Duration) -> f64 { d.as_secs_f64().min(0.040) }
+
+/// Le chemin du rond pendant `dt` secondes, en pixels. Doux au centre pour
+/// viser, rapide au bout pour traverser l'écran.
+fn chemin(jx: f64, jy: f64, vitesse: f64, dt: f64) -> (f64, f64) {
+    let elan = jx.hypot(jy).min(1.0).powf(1.3) * ELAN_MAX * vitesse * dt;
+    (jx * elan, jy * elan)
+}
+
+/// Les crans de molette (et leurs fractions) pendant `dt` secondes.
+fn crans(d: f64, dt: f64) -> f64 { d * d.abs() * CRANS_MAX * dt }
+
 pub fn demarrer(app: tauri::AppHandle) {
     let (envoi, reception) = channel();
     let _ = ENVOI.set(Mutex::new(envoi));
@@ -342,22 +369,24 @@ pub fn demarrer(app: tauri::AppHandle) {
         let (mut reste_x, mut reste_y, mut cran_x, mut cran_y) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
         let (mut dernier, mut bouge_le) = ((0, 0), Instant::now());
         let mut tour = 0u32;
+        let mut avant = Instant::now();
         let mut texte_vise = false;
         loop {
-            let actif = MODE_SOURIS.load(Ordering::SeqCst);
-            let ordre = match reception.recv_timeout(Duration::from_millis(if actif { 12 } else { 250 })) {
+            let attente = if MODE_SOURIS.load(Ordering::SeqCst) { 12 } else { 250 };
+            let ordre = match reception.recv_timeout(Duration::from_millis(attente)) {
                 Ok(o) => Some(o),
                 Err(RecvTimeoutError::Timeout) => None,
                 Err(RecvTimeoutError::Disconnected) => return,
             };
-            if !actif {
+            // Lu APRÈS l'attente : le mode a pu changer pendant, et le premier
+            // clic dans une application serait perdu.
+            if !MODE_SOURIS.load(Ordering::SeqCst) {
                 if let Some(x) = &mut x {
-                    if VUE.lock().unwrap().appuye { x.souris(1, false); }
+                    x.lacher();
                     x.cacher(false);
                 }
-                let mut v = VUE.lock().unwrap();
-                v.manette = false;
-                v.appuye = false;
+                VUE.lock().unwrap().manette = false;
+                avant = Instant::now();
                 continue;
             }
             if x.is_none() { x = X::ouvrir(); }
@@ -365,13 +394,15 @@ pub fn demarrer(app: tauri::AppHandle) {
 
             if let Some(o) = ordre {
                 match o {
-                    Ordre::Bouton(0x130, bas) if crate::navigateur::tele(&app) => if bas { x.accord(&[], touche_nommee("entree").unwrap()) },
-                    Ordre::Bouton(0x130, bas) => {
-                        if bas { texte_vise = x.forme() == Forme::Texte; }
-                        x.souris(1, bas);
-                        VUE.lock().unwrap().appuye = bas;
-                        // Un clic dans un champ de texte : le petit clavier.
-                        if !bas && texte_vise { ouvrir_clavier(&app); }
+                    // Relâché : toujours, même si la télé est passée devant
+                    // entre-temps, et seulement si le clic était bien tenu.
+                    // Un clic dans un champ de texte : le petit clavier.
+                    Ordre::Bouton(0x130, false) => if x.lacher() && texte_vise { ouvrir_clavier(&app); },
+                    Ordre::Bouton(0x130, true) if crate::navigateur::tele(&app) => x.accord(&[], touche_nommee("entree").unwrap()),
+                    Ordre::Bouton(0x130, true) => {
+                        texte_vise = x.forme() == Forme::Texte;
+                        x.souris(1, true);
+                        VUE.lock().unwrap().appuye = true;
                     }
                     Ordre::Bouton(0x131, true) => {
                         if !crate::navigateur::page_precedente(&app) { x.accord(&[ALT], touche_nommee("gauche").unwrap()); }
@@ -388,23 +419,28 @@ pub fn demarrer(app: tauri::AppHandle) {
                 }
             }
 
+            // Petit clavier ouvert : les boutons vont à lui, le relâchement du
+            // clic n'arriverait jamais ici.
+            if CLAVIER.load(Ordering::SeqCst) { x.lacher(); }
+
+            let dt = duree(avant.elapsed());
+            avant = Instant::now();
             let s = *STICKS.lock().unwrap();
             // Le petit clavier prend le stick gauche ; le droit fait toujours défiler.
             let (jx, jy) = if CLAVIER.load(Ordering::SeqCst) { (0.0, 0.0) } else { (norme(s[0]), norme(s[1])) };
             let (dx, dy) = (norme(s[3]), norme(s[4]));
             let v = VITESSE.load(Ordering::Relaxed) as f64 / 100.0;
-            // Doux au centre pour viser, rapide au bout pour traverser l'écran.
-            let elan = (jx * jx + jy * jy).sqrt().min(1.0).powf(1.2) * 17.0 * v;
-            reste_x += jx * elan;
-            reste_y += jy * elan;
+            let (ax, ay) = chemin(jx, jy, v, dt);
+            reste_x += ax;
+            reste_y += ay;
             let (px, py) = (reste_x.trunc(), reste_y.trunc());
             reste_x -= px;
             reste_y -= py;
             let pousse = px != 0.0 || py != 0.0;
             if pousse { x.bouger(px as i32, py as i32); bouge_le = Instant::now(); }
 
-            cran_y = if dy == 0.0 { 0.0 } else { cran_y + dy * dy.abs() * 0.30 };
-            cran_x = if dx == 0.0 { 0.0 } else { cran_x + dx * dx.abs() * 0.30 };
+            cran_y = if dy == 0.0 { 0.0 } else { cran_y + crans(dy, dt) };
+            cran_x = if dx == 0.0 { 0.0 } else { cran_x + crans(dx, dt) };
             while cran_y.abs() >= 1.0 { x.cran(if cran_y > 0.0 { 5 } else { 4 }); cran_y -= cran_y.signum(); }
             while cran_x.abs() >= 1.0 { x.cran(if cran_x > 0.0 { 7 } else { 6 }); cran_x -= cran_x.signum(); }
 
@@ -431,7 +467,36 @@ pub fn demarrer(app: tauri::AppHandle) {
 
 // ------------------------------------------------- le rond, à l'écran
 
-const TAILLE: i32 = 76;
+/// La fenêtre du rond, fixe : le plus gros réglage y tient, liseré compris.
+const TAILLE: i32 = 120;
+/// Le plus grand rayon (quand on défile) et la largeur du liseré, avant échelle.
+const RAYON_MAX: f64 = 22.0;
+const LISERE: f64 = 6.0;
+
+/// Du réglage (en pour cent) au facteur appliqué à tout le dessin.
+fn echelle(pour_cent: u32) -> f64 { pour_cent as f64 / 100.0 * 1.15 }
+
+/// Tout ce qui change le dessin : pareil qu'avant, on ne redessine pas.
+#[derive(Clone, Copy, PartialEq)]
+struct Dessin {
+    forme: Forme,
+    /// Le sens du défilement à montrer.
+    defile: Option<(i32, i32)>,
+    appuye: bool,
+    /// Le clic qui se referme, de 0 à 1.
+    fermeture: f64,
+    echelle: f64,
+}
+
+thread_local! {
+    static DESSIN: std::cell::Cell<Dessin> = const { std::cell::Cell::new(Dessin { forme: Forme::Repos, defile: None, appuye: false, fermeture: 0.0, echelle: 1.15 }) };
+}
+
+/// Un pas vers le but, en douceur ; arrivé tout près, on y est.
+fn vers(valeur: f64, but: f64) -> f64 {
+    let v = valeur + (but - valeur) * 0.35;
+    if (but - v).abs() < 0.01 { but } else { v }
+}
 
 thread_local! { static ROND: RefCell<Option<gtk::Window>> = const { RefCell::new(None) }; }
 
@@ -448,46 +513,56 @@ pub fn montrer(app: &tauri::AppHandle) {
         f.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
         f.connect_draw(|_, c| { dessiner(c); gtk::glib::Propagation::Stop });
         let fenetre = f.clone();
-        let mut fermeture = 0.0f64;
+        let (mut place, mut tour) = (None, 0u32);
         gtk::glib::timeout_add_local(Duration::from_millis(16), move || {
             let v = *VUE.lock().unwrap();
             if !(v.manette && MODE_SOURIS.load(Ordering::SeqCst)) {
                 if fenetre.is_visible() { fenetre.hide(); }
+                place = None;
                 return gtk::glib::ControlFlow::Continue;
             }
             let e = fenetre.scale_factor().max(1);
-            fenetre.move_(v.x / e - TAILLE / 2, v.y / e - TAILLE / 2);
+            let ici = (v.x / e - TAILLE / 2, v.y / e - TAILLE / 2);
+            if place != Some(ici) { fenetre.move_(ici.0, ici.1); place = Some(ici); }
             if !fenetre.is_visible() { fenetre.show(); }
-            // Le clic se referme et se rouvre en douceur.
-            let but = if v.appuye { 1.0 } else { 0.0 };
-            fermeture += (but - fermeture) * 0.35;
-            FERMETURE.with(|x| x.set(fermeture));
-            fenetre.queue_draw();
+            // Un menu qui s'ouvre se met par-dessus : le rond repasse devant.
+            tour = tour.wrapping_add(1);
+            if tour % 15 == 0 { if let Some(f) = fenetre.window() { f.raise(); } }
+            let ancien = DESSIN.with(|d| d.get());
+            let nouveau = Dessin {
+                forme: v.forme,
+                defile: v.defile_fin.filter(|f| *f > Instant::now()).map(|_| v.defile),
+                appuye: v.appuye,
+                // Le clic se referme et se rouvre en douceur.
+                fermeture: vers(ancien.fermeture, if v.appuye { 1.0 } else { 0.0 }),
+                echelle: echelle(GROSSEUR.load(Ordering::Relaxed)),
+            };
+            if nouveau != ancien { DESSIN.with(|d| d.set(nouveau)); fenetre.queue_draw(); }
             gtk::glib::ControlFlow::Continue
         });
         *r.borrow_mut() = Some(f);
     }));
 }
 
-thread_local! { static FERMETURE: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) }; }
-
 fn dessiner(c: &gtk::cairo::Context) {
     use std::f64::consts::PI;
-    let v = *VUE.lock().unwrap();
-    let ferme = FERMETURE.with(|x| x.get());
+    let v = DESSIN.with(|d| d.get());
     let m = TAILLE as f64 / 2.0;
     c.set_operator(gtk::cairo::Operator::Source);
     c.set_source_rgba(0.0, 0.0, 0.0, 0.0);
     let _ = c.paint();
     c.set_operator(gtk::cairo::Operator::Over);
-    let defile = v.defile_fin.is_some_and(|f| f > Instant::now());
-    let rayon = (if defile { 22.0 } else if v.forme == Forme::Cliquable { 19.0 } else { 14.0 }) - ferme * 5.0;
+    // Un seul facteur, autour du centre : rayons, traits, point et flèches.
+    c.translate(m, m);
+    c.scale(v.echelle, v.echelle);
+    c.translate(-m, -m);
+    let rayon = (if v.defile.is_some() { RAYON_MAX } else if v.forme == Forme::Cliquable { 19.0 } else { 14.0 }) - v.fermeture * 5.0;
     // Un liseré sombre autour du trait clair : lisible sur du blanc comme sur du noir.
     c.arc(m, m, rayon, 0.0, 2.0 * PI);
     c.set_source_rgba(0.49, 0.83, 0.99, if v.forme == Forme::Cliquable || v.appuye { 0.34 } else { 0.16 });
     let _ = c.fill_preserve();
     c.set_source_rgba(0.02, 0.03, 0.06, 0.75);
-    c.set_line_width(6.0);
+    c.set_line_width(LISERE);
     let _ = c.stroke_preserve();
     c.set_source_rgba(1.0, 1.0, 1.0, 1.0);
     c.set_line_width(3.0);
@@ -504,8 +579,8 @@ fn dessiner(c: &gtk::cairo::Context) {
         c.set_line_width(3.0);
         let _ = c.stroke();
     };
-    if defile {
-        let (sx, sy) = (v.defile.0 as f64, v.defile.1 as f64);
+    if let Some((sx, sy)) = v.defile {
+        let (sx, sy) = (sx as f64, sy as f64);
         traits(&|| for d in [-3.0, 4.0] {
             let (bx, by) = (m + sx * d, m + sy * d);
             c.move_to(bx - sx * 4.0 - sy * 7.0, by - sy * 4.0 - sx * 7.0);
@@ -581,6 +656,10 @@ pub fn console_clavier_fermer(app: tauri::AppHandle) { fermer_clavier(&app); }
 #[tauri::command]
 pub fn console_souris_vitesse(vitesse: u32) { VITESSE.store(vitesse.clamp(40, 250), Ordering::Relaxed); }
 
+/// La taille du rond, de 70 à 200 %.
+#[tauri::command]
+pub fn console_souris_taille(taille: u32) { GROSSEUR.store(taille.clamp(70, 200), Ordering::Relaxed); }
+
 #[cfg(test)]
 mod essais {
     use super::*;
@@ -614,6 +693,69 @@ mod essais {
         assert!((norme(32768) - 1.0).abs() < 1e-9);
         assert!(norme(-20000) < 0.0);
     }
+
+    #[test]
+    fn deplacement() {
+        // Une seconde à fond : la même distance, quel que soit le découpage.
+        let total = |tours: u32| (0..tours).map(|_| chemin(1.0, 0.0, 1.0, 1.0 / tours as f64).0).sum::<f64>();
+        assert!((total(100) - ELAN_MAX).abs() < 1e-6);
+        assert!((total(100) - total(37)).abs() < 1e-6);
+        // Le réglage multiplie, le sens suit le stick, au repos rien ne bouge.
+        assert!((chemin(1.0, 0.0, 2.0, 0.01).0 - 2.0 * chemin(1.0, 0.0, 1.0, 0.01).0).abs() < 1e-9);
+        let (x, y) = chemin(-0.5, 0.5, 1.0, 0.01);
+        assert!(x < 0.0 && y > 0.0 && (x + y).abs() < 1e-9);
+        assert_eq!(chemin(0.0, 0.0, 1.0, 0.01), (0.0, 0.0));
+        // Doux au centre : à un quart de course, bien moins d'un quart de la vitesse.
+        assert!(chemin(0.25, 0.0, 1.0, 1.0).0 < ELAN_MAX * 0.05);
+    }
+
+    #[test]
+    fn blocage_sans_saut() {
+        assert_eq!(duree(Duration::from_millis(12)), 0.012);
+        assert_eq!(duree(Duration::from_secs(3)), 0.040);
+        assert!(crans(1.0, duree(Duration::from_secs(3))) <= 1.0);
+        assert!((crans(-1.0, 0.012) + 0.30).abs() < 1e-9);
+    }
+
+    #[test]
+    fn taille_du_rond() {
+        assert!((echelle(100) - 1.15).abs() < 1e-9);
+        // Le plus gros réglage tient dans la fenêtre, avec un pixel de marge.
+        assert!((RAYON_MAX + LISERE / 2.0) * echelle(200) + 1.0 <= TAILLE as f64 / 2.0);
+        console_souris_taille(10);
+        assert_eq!(GROSSEUR.load(Ordering::Relaxed), 70);
+        console_souris_taille(999);
+        assert_eq!(GROSSEUR.load(Ordering::Relaxed), 200);
+        console_souris_taille(100);
+    }
+
+    /// Dessiné en mémoire, sans écran : rien ne touche le bord de la fenêtre.
+    #[test]
+    fn rien_de_coupe() {
+        let largeur = |pour_cent, defile| {
+            DESSIN.with(|d| d.set(Dessin { forme: Forme::Repos, defile, appuye: false, fermeture: 0.0, echelle: echelle(pour_cent) }));
+            let mut s = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, TAILLE, TAILLE).unwrap();
+            { let c = gtk::cairo::Context::new(&s).unwrap(); dessiner(&c); }
+            let (pas, t) = (s.stride() as usize, TAILLE as usize);
+            let p = s.data().unwrap();
+            let plein = |x: usize, y: usize| p[y * pas + x * 4 + 3] != 0;
+            assert!((0..t).all(|i| !plein(i, 0) && !plein(i, t - 1) && !plein(0, i) && !plein(t - 1, i)));
+            (0..t).filter(|x| plein(*x, t / 2)).count()
+        };
+        // Le diamètre à l'écran, liseré compris : (14 + 3) × 2 × 1,15 au repos.
+        assert!((39..=40).contains(&largeur(100, None)));
+        assert!(largeur(200, Some((0, 1))) > largeur(100, Some((0, 1))));
+        largeur(200, Some((1, 0)));
+    }
+
+    #[test]
+    fn clic_en_douceur() {
+        // Il arrive vraiment au bout : après, plus rien à redessiner.
+        let mut v = 0.0;
+        for _ in 0..20 { v = vers(v, 1.0); }
+        assert_eq!(v, 1.0);
+    }
+
     /// Sur un vrai serveur X (`cargo test -- --ignored`) : LIT seulement, ne
     /// bouge rien et ne tape rien. Le clavier français y a ses lettres.
     #[test]

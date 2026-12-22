@@ -5,10 +5,13 @@
 # s'ouvre pas ou s'arrête, celui de grenOS prend sa place aussitôt.
 #
 # LightDM arrête l'écran de connexion par SIGTERM une fois la session ouverte :
-# on le transmet, sinon la Console resterait sur l'écran de la session.
+# on le transmet, sinon la Console resterait sur l'écran de la session. Posé
+# AVANT de la lancer : un SIGTERM au tout début la laisserait orpheline.
+trap 'trap "" TERM INT HUP; [ -z "$!" ] || { kill -TERM "$!"; wait "$!"; } 2>/dev/null; exit 0' TERM INT HUP
 /usr/bin/grenos-console --connexion &
-enfant=$!
-trap 'kill -TERM "$enfant" 2>/dev/null; exit 0' TERM INT HUP
-wait "$enfant"
+wait "$!"
+# Arrêtée par un SIGTERM (143) : si c'est la fin de la session ou du PC, le
+# nôtre arrive aussi, et le piège ci-dessus nous arrête pendant cette seconde.
+[ $? -ne 143 ] || sleep 1
 trap - TERM INT HUP
 exec /usr/sbin/lightdm-gtk-greeter
