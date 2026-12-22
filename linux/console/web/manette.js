@@ -28,7 +28,12 @@
     sourceChangee.forEach((r) => r(s));
   }
 
+  // Une autre session a l'écran (la connexion, après une veille) : la manette
+  // n'est pas à nous.
+  let endormie = false;
+
   function geste(nom) {
+    if (endormie) return;
     for (let i = abonnes.length - 1; i >= 0; i--) {
       if (abonnes[i](nom) === true) return;
     }
@@ -104,6 +109,7 @@
     surConnexion(r) { connexions.push(r); },
     /** Un geste venu d'ailleurs (Rust lit la manette quand WebKit ne la voit pas). */
     injecter(nom) { changerSource("manette"); geste(nom); },
+    endormir(oui) { endormie = oui; },
     get source() { return source; },
     get manettes() { return manettes; },
     /** Faire vibrer, si la manette le sait (Chromium : dual-rumble). */

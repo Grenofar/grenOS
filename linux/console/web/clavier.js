@@ -18,6 +18,7 @@
   const ESPACE = { special: "espace", texte: "Espace", bouton: "y", large: 4 };
   const OK = { special: "ok", texte: "OK", bouton: "menu", large: 2 };
   const ACCENTS = { special: "page", texte: "àé ?!", bouton: "rb", large: 2 };
+  const SIGNES = { special: "page", texte: "# + %", bouton: "rb", large: 2 };
   const ABC = { special: "page", texte: "abc", bouton: "rb", large: 2 };
   const CHIFFRES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 
@@ -34,12 +35,20 @@
       ["é", "è", "ê", "ë", "à", "â", "ä", "ç", "ù", "û"],
       ["î", "ï", "ô", "ö", "œ", "æ", "ü", "ÿ", "«", "»"],
       [MAJ, "@", "&", "!", "?", ":", ";", "(", ")", EFFACER],
-      [ABC, "\u00a0", ESPACE, "€", OK],
+      [SIGNES, "\u00a0", ESPACE, "€", OK],
+    ],
+    // De quoi écrire n'importe quel mot de passe.
+    signes: [
+      CHIFFRES,
+      ["#", "$", "%", "*", "+", "=", "/", "\\", "_", "|"],
+      ["<", ">", "[", "]", "{", "}", "~", "^", "`", "\""],
+      [MAJ, "@", "&", "!", "?", "§", "£", "µ", "°", EFFACER],
+      [ABC, "²", ESPACE, "¨", OK],
     ],
   };
   // « \u00a0 » : l'espace insécable d'avant « ? ! : ; » et dans « « … » ».
 
-  let etat = null; // { valeur, page, maj: 0|1|2, options, couche, champ, grille }
+  let etat = null; // { valeur, page, maj: 0|1|2, options, couche, champ, grille } ; options.secret : un mot de passe
 
   function rendreTouche(t, r, c) {
     const special = typeof t === "object";
@@ -65,9 +74,13 @@
   }
 
   function afficher() {
+    // Un mot de passe : des ronds, et la dernière lettre un instant.
     const v = etat.valeur;
+    const secret = etat.options.secret;
+    const lettres = [...v];
+    const vu = !secret ? v : "•".repeat(Math.max(0, lettres.length - 1)) + (etat.montree ? lettres[lettres.length - 1] || "" : lettres.length ? "•" : "");
     etat.champ.replaceChildren(
-      v ? el("span.texte", v.replace(/ /g, "\u00a0")) : el("span.indice", etat.options.indice || ""),
+      v ? el("span.texte", vu.replace(/ /g, "\u00a0")) : el(`span.indice${etat.options.alerte ? ".alerte" : ""}`, etat.options.indice || ""),
       el("span.curseur"));
     if (etat.options.surChange) etat.options.surChange(v);
   }
@@ -75,6 +88,12 @@
   function inserer(s) {
     if (etat.valeur.length >= (etat.options.max || 60)) { window.entree.vibrer(80, 0.6); return; }
     etat.valeur += s;
+    if (etat.options.secret) {
+      const e = etat;
+      clearTimeout(e.cache);
+      e.montree = true;
+      e.cache = setTimeout(() => { e.montree = false; if (etat === e) afficher(); }, 700);
+    }
     if (etat.maj === 1 && /\p{L}/u.test(s)) { etat.maj = 0; dessiner(window.focus2.actuel && window.focus2.actuel.dataset.cle); return; }
     afficher();
   }
@@ -87,8 +106,8 @@
     const ici = window.focus2.actuel && window.focus2.actuel.dataset.cle;
     switch (t.special) {
       case "maj": etat.maj = (etat.maj + 1) % 3; dessiner(ici); break;
-      case "page": etat.page = etat.page === "lettres" ? "accents" : "lettres"; dessiner(ici); break;
-      case "effacer": etat.valeur = [...etat.valeur].slice(0, -1).join(""); afficher(); break;
+      case "page": { const p = Object.keys(PAGES); etat.page = p[(p.indexOf(etat.page) + 1) % p.length]; dessiner(ici); break; }
+      case "effacer": etat.montree = false; etat.valeur = [...etat.valeur].slice(0, -1).join(""); afficher(); break;
       case "espace": inserer(" "); break;
       case "ok": valider(); break;
     }

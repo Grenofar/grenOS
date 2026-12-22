@@ -1,0 +1,38 @@
+#!/bin/sh
+# grenOS Console — la session où la Console EST l'interface (grenos-session
+# lance ce script à la place du bureau, si la personne a choisi de démarrer
+# sur la Console).
+#
+# Personne ne doit rester devant un écran vide. Si la Console s'arrête d'elle-
+# même (« Quitter », désinstallée), ou tombe trois fois de suite, le bureau
+# grenOS s'ouvre.
+set -u
+
+export GRENOS_SESSION_CONSOLE=1
+memoire="${XDG_RUNTIME_DIR:-/tmp}/grenos-console-bureau"
+rm -f "$memoire" "$memoire-maj"
+
+chutes=0
+while [ "$chutes" -lt 3 ]; do
+  debut=$(date +%s)
+  /usr/bin/grenos-console
+  code=$?
+  [ "$code" -eq 0 ] && break
+  grenos-dire "console : arrêtée (code $code)" 2>/dev/null
+  # Elle avait tenu une minute : ce n'est pas un démarrage impossible.
+  [ $(($(date +%s) - debut)) -gt 60 ] && chutes=0
+  chutes=$((chutes + 1))
+  sleep 1
+done
+
+pkill -TERM -u "$(id -u)" -f '^/usr/bin/grenos-console --chargement' 2>/dev/null
+grenos-dire "console : finie, le bureau s'ouvre" 2>/dev/null
+if [ -x /usr/lib/grenos-console/bureau ]; then
+  exec /usr/lib/grenos-console/bureau ouvrir
+fi
+# Désinstallée pendant la session : ce script est encore en mémoire, pas l'autre.
+# Le bureau peut déjà être ouvert (désinstallée depuis Paramètres).
+pgrep -u "$(id -u)" -f '^/usr/lib/grenos/grenos-shell-natif' >/dev/null && exit 0
+grenos-veilleur grenos-bureau &
+grenos-veilleur grenos-shell &
+wait

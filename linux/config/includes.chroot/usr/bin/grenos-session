@@ -31,6 +31,24 @@ fi
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/grenos"
 mkdir -p "$CONFIG" "$HOME/Bureau"
 
+# LA CONSOLE À LA PLACE DU BUREAU (22 décembre). Grenofar : « qu'il n'y ait
+# plus du tout de bureau », et qu'il ne revienne que par « Revenir sur grenOS ».
+# Seulement si la personne a installé grenOS Console ET choisi d'y démarrer, et
+# si la Console installée sait ouvrir le bureau elle-même (0.4 et suivantes :
+# le script « session »). Une Console plus ancienne garde le bureau dessous.
+# Le chargement couvre l'écran tout de suite ; la Console l'enlève.
+SESSION_CONSOLE=
+if [ -x /usr/bin/grenos-console ] && [ -x /usr/lib/grenos-console/session ] \
+        && [ "$(cat "$CONFIG/demarrage" 2>/dev/null)" = console ]; then
+    SESSION_CONSOLE=1
+    /usr/bin/grenos-console --chargement >/dev/null 2>&1 &
+fi
+
+# UN JEU GARDE L'ÉCRAN QUAND ON CLIQUE AILLEURS (22 décembre). Un jeu SDL en
+# plein écran se réduit dès qu'il perd le focus : un clic sur le deuxième
+# écran, et il disparaissait. Hérité par Steam, Heroic et leurs jeux.
+export SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0
+
 # Les dossiers en français, écrits avant que quoi que ce soit ne les demande.
 # Sans cela, les applications cherchent ~/Desktop — vide — pendant que les
 # raccourcis attendent dans ~/Bureau.
@@ -247,7 +265,7 @@ grenos-parametres --restaurer-ecran 2>/dev/null || true
 # Réglages › Écran s'ouvre et l'essaie, avec « Garder ? » 15 secondes : un
 # écran noir revient seul à l'ancien réglage. Une fois par écran ; jamais en
 # machine virtuelle (l'hyperviseur recopie à sa propre cadence).
-if [ ! -e "$CONFIG/ecran" ] && [ ! -e "$CONFIG/ecrans" ] && [ ! -e "$CONFIG/ecran-propose" ] \
+if [ -z "$SESSION_CONSOLE" ] && [ ! -e "$CONFIG/ecran" ] && [ ! -e "$CONFIG/ecrans" ] && [ ! -e "$CONFIG/ecran-propose" ] \
         && [ "$VIRT" = none ] \
         && grenos-parametres --meilleure-frequence 2>/dev/null; then
     (sleep 5; grenos-parametres ecran-max) >/dev/null 2>&1 &
@@ -313,22 +331,30 @@ done
 # emettre Ctrl+Echap, qui ouvre deja le menu et que la CI verifie a chaque
 # construction — autant reutiliser le chemin qui est prouve plutot que d'en
 # ouvrir un second.
-if command -v xcape >/dev/null 2>&1; then
+if [ -n "$SESSION_CONSOLE" ]; then
+    grenos-dire "touche windows : session Console, elle viendra avec le bureau"
+elif command -v xcape >/dev/null 2>&1; then
     xcape -e 'Super_L=Control_L|Escape' 2>/dev/null &
     grenos-dire "touche windows branchee sur le menu"
 else
     grenos-dire "touche windows : xcape absent, la touche ne fera rien"
 fi
 
-# Le bureau : le fond d'écran et ce qu'on pose dessus.
-grenos-veilleur grenos-bureau &
+# Le bureau : le fond d'écran et ce qu'on pose dessus. Pas en session Console :
+# « Revenir sur grenOS » l'ouvrira (grenos-console, systeme/bureau).
+if [ -z "$SESSION_CONSOLE" ]; then
+    grenos-veilleur grenos-bureau &
+else
+    xsetroot -solid '#05060a' 2>/dev/null || true
+    grenos-dire "session Console : pas de bureau, la Console est l interface"
+fi
 
 # La preuve, pour la CI et pour les journaux : un bureau s'est vraiment ouvert.
 echo "$(date -u +%H:%M:%S) $USER" > /tmp/grenos-session 2>/dev/null || true
 
 # Notre barre. Si elle tombe, elle revient : un bureau sans barre est un bureau
 # perdu, et une session qui se ferme ferait perdre le travail en cours.
-grenos-veilleur grenos-shell &
+[ -n "$SESSION_CONSOLE" ] || grenos-veilleur grenos-shell &
 
 # « Préparer le matériel » (23 novembre) : le raccourci du bureau quand une
 # carte NVIDIA attend son pilote officiel sur un grenOS installé ; retiré dès
@@ -401,7 +427,7 @@ fi
 # minuteur (grenos-maj-verif, root) ; celui-ci lit son compte et DEMANDE
 # d'installer, une fois par démarrage, avec les nouveautés, puis s'arrête.
 # 5 décembre : en mode « Manuelles », rien ne cherche au démarrage et il se tait.
-if [ -x /usr/lib/grenos/grenos-maj-notifier ]; then
+if [ -z "$SESSION_CONSOLE" ] && [ -x /usr/lib/grenos/grenos-maj-notifier ]; then
     nice -n 10 /usr/lib/grenos/grenos-maj-notifier &
 fi
 
@@ -475,9 +501,11 @@ fi
 # grenOS Console, au démarrage — SEULEMENT si la personne l'a installée
 # (paquet grenos-console, depuis Paramètres) ET l'a choisi (Réglages de la
 # Console ou Paramètres : « Au démarrage : grenOS Console »). Sinon, rien.
-# Le bureau s'ouvre quand même dessous : le bouton Xbox ou « Bureau grenOS »
-# y mènent, la Console reste ouverte.
-if [ -x /usr/bin/grenos-console ] && [ "$(cat "$CONFIG/demarrage" 2>/dev/null)" = console ]; then
+# Le script « session » du paquet la relance si elle tombe, et ouvre le bureau
+# si elle ne tient pas. Une Console d'avant la 0.4 s'ouvre par-dessus le bureau.
+if [ -n "$SESSION_CONSOLE" ]; then
+    /usr/lib/grenos-console/session >/dev/null 2>&1 &
+elif [ -x /usr/bin/grenos-console ] && [ "$(cat "$CONFIG/demarrage" 2>/dev/null)" = console ]; then
     (sleep 2; exec /usr/bin/grenos-console) >/dev/null 2>&1 &
 fi
 
@@ -1148,7 +1176,7 @@ if [ -e /etc/grenos/affichage-essai ] || [ -e /run/live/medium/grenos/affichage-
 fi
 
 # L'accueil, une seule fois, à la première ouverture.
-if [ ! -e "$CONFIG/accueil-vu" ]; then
+if [ -z "$SESSION_CONSOLE" ] && [ ! -e "$CONFIG/accueil-vu" ]; then
     touch "$CONFIG/accueil-vu"
     (sleep 2; grenos-bienvenue) &
 fi

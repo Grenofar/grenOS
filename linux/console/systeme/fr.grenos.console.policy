@@ -14,4 +14,17 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/grenos-console/grenos-console-reveil</annotate>
   </action>
+  <!-- Sans mot de passe : ce geste ne sait que choisir entre deux écrans de
+       connexion, tous deux installés par un paquet, et chacun demande le mot de
+       passe. À la manette, une fenêtre d'autorisation serait une impasse. -->
+  <action id="fr.grenos.console.connexion">
+    <description>Choisir l'écran de connexion</description>
+    <message>grenOS Console veut changer l'écran de connexion.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/grenos-console/connexion-choix</annotate>
+  </action>
 </policyconfig>

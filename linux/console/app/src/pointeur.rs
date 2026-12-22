@@ -184,8 +184,16 @@ impl X {
     }
 
     fn bouger(&self, dx: i32, dy: i32) {
-        // SAFETY : événements synthétiques sur notre connexion.
-        unsafe { (self.test.XTestFakeRelativeMotionEvent)(self.d, 0, dx, dy, 0); (self.x.XFlush)(self.d); }
+        // x11-dl déclare un argument d'écran que la vraie fonction n'a pas (elle
+        // prend x, y, délai) : avec lui, tout se décalait d'un cran, et le stick
+        // poussé à droite faisait DESCENDRE le rond (vu le 22 décembre).
+        type Vraie = unsafe extern "C" fn(*mut xlib::Display, c_int, c_int, c_ulong) -> c_int;
+        // SAFETY : la signature de X11/extensions/XTest.h ; notre connexion.
+        unsafe {
+            let f = std::mem::transmute::<*const (), Vraie>(self.test.XTestFakeRelativeMotionEvent as *const ());
+            f(self.d, dx, dy, 0);
+            (self.x.XFlush)(self.d);
+        }
     }
 
     fn souris(&self, bouton: u32, appuye: bool) {

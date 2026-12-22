@@ -1,0 +1,56 @@
+#!/bin/sh
+# grenOS Console — le bureau grenOS, à la demande.
+#
+#   /usr/lib/grenos-console/bureau ouvrir    « Revenir sur grenOS »
+#   /usr/lib/grenos-console/bureau fermer    retour à la Console
+#
+# Quand le PC démarre sur la Console, grenos-session n'ouvre PAS le bureau :
+# ni fond, ni icônes, ni barre. Ce script l'ouvre et le referme. Les
+# applications ouvertes depuis la barre lui survivent (elle les détache).
+set -u
+
+memoire="${XDG_RUNTIME_DIR:-/tmp}/grenos-console-bureau"
+
+veiller() {
+  setsid grenos-veilleur "$@" >/dev/null 2>&1 </dev/null &
+  echo "$!" >> "$memoire"
+}
+
+fermer() {
+  # Les veilleurs d'abord : ils relanceraient ce qu'on arrête.
+  if [ -f "$memoire" ]; then
+    while read -r p; do
+      [ "$(cat "/proc/$p/comm" 2>/dev/null)" = grenos-veilleur ] && kill "$p" 2>/dev/null
+    done < "$memoire"
+    rm -f "$memoire"
+  fi
+  pkill -TERM -u "$(id -u)" -f '^/usr/lib/grenos/grenos-(shell|bureau)-natif' 2>/dev/null
+  pkill -TERM -u "$(id -u)" -x xcape 2>/dev/null
+  return 0
+}
+
+case "${1:-}" in
+  ouvrir)
+    fermer
+    : > "$memoire"
+    veiller grenos-bureau
+    veiller grenos-shell
+    # La touche Windows ouvre le menu, comme dans grenos-session.
+    command -v xcape >/dev/null 2>&1 && xcape -e 'Super_L=Control_L|Escape' >/dev/null 2>&1
+    # Une seule fois par session : les mises à jour qui attendent.
+    if [ ! -e "$memoire-maj" ] && [ -x /usr/lib/grenos/grenos-maj-notifier ]; then
+      : > "$memoire-maj"
+      setsid nice -n 10 /usr/lib/grenos/grenos-maj-notifier >/dev/null 2>&1 </dev/null &
+    fi
+    # Le temps que le fond et la barre soient dessinés : pas d'écran vide.
+    i=0
+    while [ "$i" -lt 30 ]; do
+      xdotool search --class grenos-shell >/dev/null 2>&1 && break
+      sleep 0.1
+      i=$((i + 1))
+    done
+    ;;
+  fermer) fermer ;;
+  *) echo "usage : $0 ouvrir|fermer" >&2; exit 2 ;;
+esac
+exit 0

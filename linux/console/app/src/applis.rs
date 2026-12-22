@@ -14,7 +14,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use tauri::Manager;
 
 /// Vrai quand la Console a ouvert une application (ou un navigateur) et
 /// qu'elle s'est cachée derrière : la manette sert alors de souris.
@@ -42,6 +41,10 @@ pub fn retenir_fenetre_du_jeu() {
 pub fn oublier_fenetre_du_jeu() { *FENETRE_JEU.lock().unwrap() = None; }
 
 pub fn revenir_au_jeu() {
+    if let (Some(f), Some(e)) = (crate::suivi::fenetre_du_jeu(), crate::fenetres::Ecran::ouvrir()) {
+        e.activer(f);
+        return;
+    }
     if let Some(f) = FENETRE_JEU.lock().unwrap().clone() {
         let _ = Command::new("xdotool").args(["windowactivate", &f]).stderr(Stdio::null()).status();
     }
@@ -146,8 +149,8 @@ pub fn ouvrir_web(app: &tauri::AppHandle, url: &str, appli: bool, tele: bool) ->
                 args.push("--new-window".into());
                 args.push(url.into());
             }
+            crate::suivi::attendre_appli(app, c.cle.split('-').next().unwrap_or(c.cle), c.nom);
             detacher(&programme, &args)?;
-            passer_en_souris(app);
             dire(&format!("web : {} dans {}", url, c.nom));
             return Ok(());
         }
@@ -164,10 +167,9 @@ pub fn console_ouvrir_web(app: tauri::AppHandle, url: String, appli: bool, tele:
 
 /// La Console se cache derrière l'application : la manette devient une souris.
 pub fn passer_en_souris(app: &tauri::AppHandle) {
+    crate::cacher(app);
     MODE_SOURIS.store(true, Ordering::SeqCst);
-    if let Some(c) = app.get_webview_window("console") {
-        let _ = c.hide();
-    }
+    crate::manette::tenir(true);
     crate::pointeur::montrer(app);
 }
 
@@ -186,6 +188,17 @@ const APPLIS: &[Appli] = &[
     Appli { cle: "primevideo", nom: "Prime Video", flatpak: None, commande: None, web: Some("https://www.primevideo.com"), tele: false, classe: "primevideo" },
     Appli { cle: "deezer", nom: "Deezer", flatpak: Some("dev.aunetx.deezer"), commande: None, web: Some("https://www.deezer.com"), tele: false, classe: "deezer" },
 ];
+
+/// Les classes de fenêtres des applications et navigateurs qu'on connaît.
+pub fn classes_connues() -> impl Iterator<Item = &'static str> {
+    APPLIS.iter().map(|a| a.classe).chain(CONNUS.iter().map(|c| c.cle.split('-').next().unwrap_or(c.cle)))
+}
+
+/// Le nom à montrer pour une fenêtre de cette classe.
+pub fn nom_connu(classe: &str) -> Option<&'static str> {
+    APPLIS.iter().find(|a| classe.contains(a.classe)).map(|a| a.nom)
+        .or_else(|| CONNUS.iter().find(|c| classe.contains(c.cle.split('-').next().unwrap_or(c.cle))).map(|c| c.nom))
+}
 
 #[derive(Serialize)]
 pub struct Application { cle: String, nom: String, installee: bool, ouverte: bool, flatpak: Option<String>, web: bool }
@@ -222,8 +235,10 @@ pub fn console_application(app: tauri::AppHandle, cle: String) -> Result<(), Str
     // les vrais navigateurs savent les lire.
     let protege = matches!(a.cle, "netflix" | "primevideo" | "spotify" | "deezer");
     if let Some(f) = a.flatpak.filter(|f| installes.iter().any(|i| i == f)) {
+        crate::suivi::attendre_appli(&app, a.classe, a.nom);
         detacher("flatpak", &["run".into(), f.into()])?;
     } else if let Some(c) = a.commande.and_then(dans_le_path) {
+        crate::suivi::attendre_appli(&app, a.classe, a.nom);
         detacher(&c, &[])?;
     } else if let Some(w) = a.web {
         let choisi = fs::read_to_string(chemin_choix()).map(|t| t.trim().to_string()).unwrap_or_default();
@@ -234,7 +249,6 @@ pub fn console_application(app: tauri::AppHandle, cle: String) -> Result<(), Str
     } else {
         return Err(format!("{} n'est pas installé.", a.nom));
     }
-    passer_en_souris(&app);
     dire(&format!("application : {}", a.nom));
     Ok(())
 }
@@ -261,6 +275,8 @@ fn lien_steam(lien: &str) -> Option<String> {
 #[tauri::command]
 pub fn console_steam(app: tauri::AppHandle, lien: String) -> Result<(), String> {
     let url = lien_steam(&lien).ok_or("lien Steam refusé")?;
+    // Big Picture lit la manette lui-même : pas de souris par-dessus (suivi.rs).
+    crate::suivi::attendre_appli(&app, "steam", "Steam");
     if flatpaks().iter().any(|f| f == "com.valvesoftware.Steam") {
         detacher("flatpak", &["run".into(), "com.valvesoftware.Steam".into(), url])?;
     } else if let Some(s) = dans_le_path("steam") {
@@ -268,8 +284,6 @@ pub fn console_steam(app: tauri::AppHandle, lien: String) -> Result<(), String> 
     } else {
         return Err("Steam n'est pas installé.".into());
     }
-    // Big Picture lit la manette lui-même : pas de souris par-dessus.
-    if lien == "bigpicture" { crate::cacher(&app); } else { passer_en_souris(&app); }
     Ok(())
 }
 

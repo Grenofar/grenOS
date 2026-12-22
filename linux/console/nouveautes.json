@@ -2,6 +2,12 @@
   "lisez-moi": "Les nouveautés de grenOS Console, la plus récente en premier. À part de celles de grenOS : une mise à jour de la Console est un paquet à elle (grenos-console), publié seul. Ajouter une entrée EN TÊTE avec la nouvelle version de VERSION. Écrit pour la personne.",
   "nouveautes": [
     {
+      "version": "0.4.0",
+      "date": "2026-12-22",
+      "titre": "Plus de bureau au démarrage, et un seul chargement avant le jeu",
+      "texte": "Si tu as choisi de démarrer sur la Console, elle est maintenant toute l'interface : le mot de passe se tape à la manette, un chargement, puis tes jeux. Le bureau ne s'ouvre que par « Revenir sur grenOS ». Quand tu lances un jeu, un seul chargement, puis le jeu : Steam et Epic restent cachés, sauf s'ils attendent que tu te connectes. Le menu « En arrière-plan » montre ce qui tourne encore, pour le voir ou le fermer. Le petit rond arrive tout seul dans Steam, Epic et le navigateur. Le bouton Xbox ouvre le volet par-dessus le jeu, qui reste affiché, et un jeu qui se cache quand on clique ailleurs revient."
+    },
+    {
       "version": "0.3.1",
       "date": "2026-12-22",
       "titre": "Fortnite se joue sur ton PC, depuis la Console",

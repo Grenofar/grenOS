@@ -96,8 +96,13 @@
     catalogue: null,
     flatpaks: new Set(["com.valvesoftware.Steam", "com.heroicgameslauncher.hgl", "org.vinegarhq.Sober", "net.supertuxkart.SuperTuxKart"]),
     epic: false,
-    console: { version: "0.3.0", publiee: "0.3.1" },
+    console: { version: "0.4.0", publiee: "0.4.1" },
     navigateur: "grenos",
+    arriere: [
+      { cle: "steam", nom: "Steam", genre: "lanceur", detail: "Ouvert en arrière-plan" },
+      { cle: "epic", nom: "Epic Games", genre: "lanceur", detail: "Ouvert en arrière-plan" },
+      { cle: "f:1", nom: "Discord", genre: "appli", detail: "Ouverte" },
+    ],
     muet: false,
     bibliotheque: DEMO_BIBLIOTHEQUE.map((b) => ({ ...b, image: null })),
     compte: DEMO_COMPTE.map((b) => ({ ...b, image: null })),
@@ -251,8 +256,20 @@
         }, 260);
         return { geste: `github.com/Grenofar/grenOS/releases/download/console-v${v}/grenos-console_${v}_amd64.deb → SHA256SUMS → apt-get install` };
       }
-      case "console_suivre":
+      case "console_suivre": case "console_oublier": case "console_prete": case "console_montrer": case "console_attente_voir": case "console_volet_forme":
         return null;
+      case "console_lanceur":
+        return { geste: a.ouvrir ? { steam: "steam://open/games", heroic: "heroic", epic: "EpicGamesLauncher" }[a.cle] : undefined };
+      case "console_arriere": return sim.arriere.map((x) => ({ ...x, jeu: !!sim.ouvert && sim.ouvert.origine.startsWith(x.cle) }));
+      case "console_arriere_voir": return null;
+      case "console_arriere_fermer":
+        await new Promise((r) => setTimeout(r, 900));
+        sim.arriere = sim.arriere.filter((x) => x.cle !== a.cle);
+        return null;
+      // L'écran de connexion (connexion.html) : le mot de passe de la maquette est « jeu ».
+      case "connexion_etat": return { comptes: [{ nom: "lea", affiche: "Léa", ouvert: false }], choisi: "lea", veille: true, eteindre: true };
+      case "connexion_essayer": setTimeout(() => emettre(a.mot === "jeu" ? "connexion-ouverte" : "connexion-refusee", null), 600); return null;
+      case "connexion_repondre": case "connexion_alimentation": return null;
       case "console_cle_steam":
         if (!/^[0-9a-fA-F]{32}$/.test(String(a.cle || "").trim())) throw new Error("Une clé Steam fait 32 caractères (chiffres et lettres A à F).");
         return null;

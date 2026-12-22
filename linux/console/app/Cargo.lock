@@ -1175,9 +1175,10 @@ dependencies = [
 
 [[package]]
 name = "grenos-console"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "gtk",
+ "libc",
  "serde",
  "serde_json",
  "tauri",

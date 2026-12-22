@@ -5,5 +5,13 @@
 set -e
 if [ "$1" = configure ]; then
   /usr/lib/grenos-console/grenos-console-reveil activer || true
+  # Mise à jour : qui démarre déjà sur la Console reçoit aussi l'écran de
+  # connexion à la manette. Une première installation ne change rien.
+  for f in /home/*/.config/grenos/demarrage; do
+    if [ -f "$f" ] && [ "$(cat "$f" 2>/dev/null)" = console ]; then
+      /usr/lib/grenos-console/connexion-choix activer || true
+      break
+    fi
+  done
 fi
 exit 0

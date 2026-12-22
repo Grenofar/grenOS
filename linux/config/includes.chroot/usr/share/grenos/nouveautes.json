@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-22-console-sans-bureau",
+      "date": "2026-12-22",
+      "genre": "nouveaute",
+      "titre": "Mode jeu : le PC démarre sur la Console, sans passer par le bureau",
+      "texte": "Avec grenOS Console 0.4 et « Démarrer sur la Console », le bureau ne s'ouvre plus derrière : le mot de passe se tape à la manette, puis la Console s'affiche. « Revenir sur grenOS » ouvre le bureau quand tu le veux. Si la Console ne démarre pas, le bureau s'ouvre à sa place."
+    },
+    {
       "id": "2026-12-22-grenplace-musique-video",
       "date": "2026-12-22",
       "genre": "nouveaute",
