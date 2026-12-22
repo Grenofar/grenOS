@@ -253,6 +253,14 @@ pub fn console_application(app: tauri::AppHandle, cle: String) -> Result<(), Str
     Ok(())
 }
 
+/// Une fenêtre de réglage du bureau (parametres.rs), avec le petit rond.
+pub fn ouvrir_fenetre(app: &tauri::AppHandle, programme: &str, argument: &str, classe: &str, nom: &str) -> Result<(), String> {
+    let chemin = dans_le_path(programme).ok_or_else(|| format!("{nom} : {programme} n'est pas installé."))?;
+    crate::suivi::attendre_appli(app, classe, nom);
+    let arguments: Vec<String> = if argument.is_empty() { vec![] } else { vec![argument.into()] };
+    detacher(&chemin, &arguments)
+}
+
 // ---------------------------------------------------- Steam Big Picture
 
 /// Les liens de Steam utiles à la manette : Big Picture, les amis, les

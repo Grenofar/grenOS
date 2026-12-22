@@ -96,7 +96,7 @@
     catalogue: null,
     flatpaks: new Set(["com.valvesoftware.Steam", "com.heroicgameslauncher.hgl", "org.vinegarhq.Sober", "net.supertuxkart.SuperTuxKart"]),
     epic: false,
-    console: { version: "0.4.1", publiee: "0.4.2" },
+    console: { version: "0.5.0", publiee: "0.5.1" },
     grenos: { disponibles: 12, flatpak: 2, arme: false, nouveautes_a_venir: [{ titre: "Mode jeu : le PC démarre sur la Console, sans passer par le bureau" }] },
     navigateur: "grenos",
     arriere: [
@@ -105,6 +105,21 @@
       { cle: "f:1", nom: "Discord", genre: "appli", detail: "Ouverte" },
     ],
     muet: false,
+    wifi: { on: true, liste: [
+      { nom: "Maison", force: 82, protege: true, connecte: true, connu: true },
+      { nom: "Maison 5G", force: 64, protege: true, connecte: false, connu: true },
+      { nom: "Voisin", force: 41, protege: true, connecte: false, connu: false },
+      { nom: "Café", force: 22, protege: false, connecte: false, connu: false }], ancien: ["Vacances"] },
+    bt: { on: true, liste: [
+      { adresse: "AA:BB:CC:00:00:01", nom: "Manette sans fil", connecte: true, apparie: true, genre: "manette", forme: "", son: "", micro: "" },
+      { adresse: "AA:BB:CC:00:00:02", nom: "Casque du salon", connecte: false, apparie: true, genre: "audio", forme: "casque", son: "", micro: "" }] },
+    son: { sorties: [["analogique", "Haut-parleurs"], ["hdmi", "Télé (HDMI)"]], sortie: "analogique", volume: 60, muet: false, micros: [["usb", "Micro USB"]], micro: "usb" },
+    ecrans: [{ nom: "DP-0", reference: "Écran 27 pouces", principal: true, taille: "2560x1440", taux: "144.00", modes: [
+      { taille: "2560x1440", taux: [{ hz: 144, brut: "144.00" }, { hz: 60, brut: "60.00" }] },
+      { taille: "1920x1080", taux: [{ hz: 144, brut: "144.00" }, { hz: 120, brut: "120.00" }, { hz: 60, brut: "60.00" }] },
+      { taille: "1280x720", taux: [{ hz: 60, brut: "60.00" }] }] }],
+    applications: [["flatpak", "org.gimp.GIMP", "GIMP", "Retoucher des images", "412 Mo"], ["flatpak", "com.spotify.Client", "Spotify", "Musique", "310 Mo"], ["apt", "audacity", "Audacity", "Enregistrer et couper du son", "48 Mo"]]
+      .map(([source, identifiant, nom, description, taille]) => ({ source, identifiant, nom, description, version: "1.0", taille, installation: source === "flatpak" ? "system" : "", icone: "", entrees: [] })),
     bibliotheque: DEMO_BIBLIOTHEQUE.map((b) => ({ ...b, image: null })),
     compte: DEMO_COMPTE.map((b) => ({ ...b, image: null })),
   };
@@ -245,6 +260,59 @@
         return { installe: true, version: sim.console.version };
       case "console_maj_etat":
         return { version: sim.console.version, console: a.chercher && sim.console.publiee !== sim.console.version ? sim.console.publiee : null, console_connue: a.chercher, grenos: { ...sim.grenos } };
+      // Les réglages du PC (parametres.js) : mêmes réponses que Paramètres.
+      case "connexions_etat": {
+        const w = sim.wifi.on && sim.wifi.liste.find((r) => r.connecte);
+        return { lien: { connecte: !!w, par: w ? "Wi-Fi" : "", nom: w ? w.nom : "" }, wifi_nom: w ? w.nom : "", wifi_la: true, wifi_on: sim.wifi.on, bt_la: true, bt_on: sim.bt.on };
+      }
+      case "connexions_wifi_liste": await new Promise((r) => setTimeout(r, 700)); return sim.wifi.liste.map((r) => ({ ...r }));
+      case "connexions_wifi_enregistres": return [...sim.wifi.liste.filter((r) => r.connu).map((r) => r.nom), ...sim.wifi.ancien];
+      case "connexions_wifi_radio": sim.wifi.on = a.actif; return null;
+      case "connexions_wifi_connecter": {
+        await new Promise((r) => setTimeout(r, 1200));
+        const r = sim.wifi.liste.find((x) => x.nom === a.nom);
+        // Dans la maquette, le mot de passe est « motdepasse ».
+        if (r.protege && !r.connu && a.motDePasse !== "motdepasse") throw new Error("Mot de passe refusé.");
+        sim.wifi.liste.forEach((x) => { x.connecte = x === r; });
+        r.connu = true;
+        return `Connecté à ${a.nom}.`;
+      }
+      case "connexions_wifi_deconnecter": sim.wifi.liste.forEach((x) => { x.connecte = false; }); return `Déconnecté de ${a.nom}.`;
+      case "connexions_wifi_oublier":
+        sim.wifi.ancien = sim.wifi.ancien.filter((n) => n !== a.nom);
+        sim.wifi.liste.filter((x) => x.nom === a.nom).forEach((x) => { x.connu = false; x.connecte = false; });
+        return `${a.nom} est oublié : son mot de passe est effacé.`;
+      case "connexions_bt_liste": return sim.bt.liste.map((x) => ({ ...x }));
+      case "connexions_bt_radio": sim.bt.on = a.actif; return null;
+      case "connexions_bt_adaptateur": return { etat: "marche", nom: "", pilote: "", version: "" };
+      case "connexions_bt_chercher":
+        await new Promise((r) => setTimeout(r, 4000));
+        if (!sim.bt.liste.some((x) => x.adresse.endsWith("03"))) sim.bt.liste.push({ adresse: "AA:BB:CC:00:00:03", nom: "Enceinte", connecte: false, apparie: false, genre: "audio", forme: "enceinte", son: "", micro: "" });
+        return null;
+      case "connexions_bt_lier": case "connexions_bt_delier": case "connexions_bt_sortie": case "connexions_bt_micro": case "connexions_bt_oublier": {
+        await new Promise((r) => setTimeout(r, 900));
+        const x = sim.bt.liste.find((y) => y.adresse === a.adresse);
+        if (commande === "connexions_bt_oublier") { sim.bt.liste = sim.bt.liste.filter((y) => y !== x); return `${a.nom} est oublié.`; }
+        if (commande === "connexions_bt_delier") { x.connecte = false; x.son = ""; return `Déconnecté de ${a.nom}.`; }
+        if (commande === "connexions_bt_lier") { x.apparie = true; x.connecte = true; if (x.genre === "audio") x.son = "ici"; return `Connecté à ${a.nom}.`; }
+        return "Fait.";
+      }
+      case "connexions_bt_reparer": return "Réparé.";
+      case "console_son": return { ...sim.son };
+      case "console_son_regler":
+        if (a.geste === "volume") sim.son.volume = Number(a.valeur); else if (a.geste === "muet") sim.son.muet = a.valeur === "oui"; else sim.son[a.geste] = a.valeur;
+        return { ...sim.son };
+      case "console_ecrans": return sim.ecrans.map((e) => ({ ...e }));
+      case "console_ecran_essayer": Object.assign(sim.ecrans.find((e) => e.nom === a.nom), { taille: a.taille, taux: a.brut }); return null;
+      case "console_ecran_garder": return null;
+      case "console_reglage_ouvrir": return { geste: { tout: "grenos-parametres", reseau: "nm-connection-editor", melangeur: "pavucontrol" }[a.cle] };
+      case "reglages_applications": return { applications: sim.applications.slice(), livrees: [], livrees_entrees: [] };
+      case "reglages_desinstaller_apercu": return a.source === "flatpak" ? { avec: [], donnees: true, taille_donnees: "120 Mo" } : { avec: ["audacity-data"], donnees: false };
+      case "reglages_desinstaller":
+        await new Promise((r) => setTimeout(r, 1800));
+        sim.applications = sim.applications.filter((x) => x.identifiant !== a.identifiant);
+        sim.flatpaks.delete(a.identifiant);
+        return { fait: "Désinstallée.", souci: "", raccourcis: 0 };
       case "console_maj_tout": {
         let part = 0;
         const m = setInterval(() => {

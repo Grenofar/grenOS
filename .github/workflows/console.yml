@@ -20,6 +20,12 @@ on:
       - "linux/ui/src/lance.rs"
       - "linux/ui/src/steam_compte.rs"
       - "linux/ui/src/maj.rs"
+      - "linux/ui/src/connexions.rs"
+      - "linux/ui/src/desinstaller.rs"
+      - "linux/outils/src/commun.rs"
+      - "linux/outils/src/ecran.rs"
+      - "linux/outils/src/materiel.rs"
+      - "linux/outils/src/reglages.rs"
       - "linux/config/includes.chroot/usr/share/grenos/jeux.json"
       - ".github/workflows/console.yml"
   workflow_dispatch:

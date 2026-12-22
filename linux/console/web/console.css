@@ -371,6 +371,22 @@ body[data-onglet="reglages"] .fond { background: radial-gradient(80% 60% at 85% 
 .reglage-texte b { font-size: 1.05em; font-weight: 600; }
 .reglage-texte small { color: var(--texte-2); }
 .reglage.f { background: var(--surface-2); box-shadow: var(--lueur); transform: scale(1.01); }
+.reglage-image { width: 2.4em; height: 2.4em; object-fit: contain; flex: none; }
+.reglage > .icone { flex: none; }
+.reglage-texte { min-width: 0; }
+.reglages-groupe { margin: 1em 0 .1em; font-size: .95em; color: var(--texte-2); }
+.reglages-attente { display: flex; align-items: center; gap: .8em; }
+.petite-roue { width: 1.3em; height: 1.3em; flex: none; border-radius: 50%; border: 2px solid var(--bord-fort); border-top-color: var(--cyan); animation: tourne 1s linear infinite; }
+.valeur { font-size: 1.05em; font-variant-numeric: tabular-nums; }
+.volume-piste { width: 14em; height: .6em; border-radius: 999px; background: rgba(255, 255, 255, .15); overflow: hidden; flex: none; }
+.volume-piste i { display: block; height: 100%; border-radius: inherit; background: var(--cyan); }
+.volume-nombre { width: 3.6em; text-align: right; font-variant-numeric: tabular-nums; }
+.signal { display: inline-flex; align-items: flex-end; gap: .16em; height: 1.2em; flex: none; }
+.signal i { width: .28em; border-radius: 2px; background: rgba(255, 255, 255, .22); }
+.signal i:nth-child(1) { height: 30%; } .signal i:nth-child(2) { height: 52%; } .signal i:nth-child(3) { height: 76%; } .signal i:nth-child(4) { height: 100%; }
+.signal[data-n="1"] i:nth-child(-n+1), .signal[data-n="2"] i:nth-child(-n+2), .signal[data-n="3"] i:nth-child(-n+3), .signal[data-n="4"] i { background: var(--texte); }
+.panneau-choix { display: flex; flex-direction: column; gap: .55em; }
+.dialogue-compte { font-variant-numeric: tabular-nums; }
 .radio { width: 1.4em; height: 1.4em; border-radius: 50%; border: 2px solid var(--bord-fort); flex: none; display: grid; place-items: center; }
 .radio[aria-checked="true"] { border-color: var(--cyan); }
 .radio[aria-checked="true"]::after { content: ""; width: .7em; height: .7em; border-radius: 50%; background: var(--cyan); }

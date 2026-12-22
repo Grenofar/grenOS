@@ -30,7 +30,7 @@ use x11_dl::{xcursor, xfixes, xlib, xtest};
 pub static STICKS: Mutex<[i32; 6]> = Mutex::new([0; 6]);
 /// Le petit clavier est-il affiché ?
 pub static CLAVIER: AtomicBool = AtomicBool::new(false);
-/// La vitesse de la souris, en pour cent (Réglages → Affichage et confort).
+/// La vitesse de la souris, en pour cent (Réglages → Lisibilité et confort).
 static VITESSE: AtomicU32 = AtomicU32::new(100);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
