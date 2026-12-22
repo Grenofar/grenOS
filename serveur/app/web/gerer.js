@@ -109,7 +109,7 @@ function pageGerer() {
     }, ".discret");
     const valider = async () => {
       erreur.textContent = "";
-      ok.disabled = true;
+      ok.disabled = d.fermer.bloque = true;
       ok.textContent = "Je cherche…";
       try {
         const f = await api.appeler("ajouter", { code: loin ? "" : code.value, lien: loin ? lien.value.trim() || "-" : "", adresse: loin ? distant.querySelector("input").value : adresse.value });
@@ -118,7 +118,7 @@ function pageGerer() {
         await charger();
         ouvrir(serveurs.find((s) => s.id === f.id));
       } catch (e) { erreur.textContent = String(e); }
-      ok.disabled = false;
+      ok.disabled = d.fermer.bloque = false;
       ok.textContent = "Relier";
     };
     const ok = bouton("Relier", null, valider, ".principal");

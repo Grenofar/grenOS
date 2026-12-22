@@ -17,6 +17,11 @@ Copy-Item $Prog "$d\grenserveur.exe" -Force
 $p = "$d\grenserveur.exe"
 function Exige($vrai, $quoi) { if (-not $vrai) { throw "ECHEC : $quoi" }; "ok : $quoi" }
 
+# Ce Windows-ci a peut-etre deja servi : on le remet comme un PC neuf.
+$s = Get-Service sshd -ErrorAction SilentlyContinue
+"serveur SSH avant : $($s.Status) $($s.StartType), reglages : $(Test-Path "$env:ProgramData\ssh\sshd_config")"
+if ($s) { Stop-Service sshd -Force; Remove-Item "$env:ProgramData\ssh" -Recurse -Force -ErrorAction SilentlyContinue }
+
 $i = [Diagnostics.ProcessStartInfo]::new($p, 'hote relier')
 $i.RedirectStandardInput = $true; $i.RedirectStandardOutput = $true; $i.UseShellExecute = $false
 $i.StandardOutputEncoding = [Text.Encoding]::UTF8

@@ -276,8 +276,8 @@ fn activer_windows() -> Result<(), String> {
     const SCRIPT: &str = r#"
 $s = Get-Service sshd -ErrorAction SilentlyContinue
 # Windows Server 2025 le livre installe mais eteint, et jamais regle : c'est
-# comme s'il n'etait pas la.
-$neuf = -not $s -or ("$($s.StartType)" -eq 'Disabled' -and -not (Test-Path "$env:ProgramData\ssh\sshd_config"))
+# comme s'il n'etait pas la. Ses reglages naissent a son premier lancement.
+$neuf = -not $s -or ("$($s.Status)" -ne 'Running' -and -not (Test-Path "$env:ProgramData\ssh\sshd_config"))
 if (-not $s) {
   $c = Get-WindowsCapability -Online -Name 'OpenSSH.Server*' | Select-Object -First 1
   Add-WindowsCapability -Online -Name $c.Name | Out-Null

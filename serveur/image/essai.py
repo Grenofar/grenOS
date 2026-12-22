@@ -232,9 +232,14 @@ try:
         m.attendre("C'est relié", 10)
         devenir_serveur()
 
-    m.bouton()
-    m.finie(40)
-    dit("ok : le bouton d'arrêt éteint proprement")
+    if APPLICATION:
+        # Plus de grenos-bouton : c'était devenu un PC ordinaire.
+        m.taper("systemctl poweroff\n")
+        m.finie(40)
+    else:
+        m.bouton()
+        m.finie(40)
+        dit("ok : le bouton d'arrêt éteint proprement")
     print(f"\nTOUT EST BON en {time.time() - debut:.0f} s ({utilise} Mo au repos)")
 finally:
     if m and m.p.poll() is None:
