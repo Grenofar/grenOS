@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-22-grenserveurs",
+      "date": "2026-12-22",
+      "genre": "nouveaute",
+      "titre": "GrenServeurs : gère tes serveurs, ou fais de ce PC un serveur",
+      "texte": "Une seule application, dans GrenPlace. Elle montre tous tes serveurs d'un coup d'œil, installe leurs applications, range des fichiers dessus et envoie une même commande à plusieurs. Ou elle fait de ce PC un serveur, géré depuis un autre avec un simple code. Pour une machine qui ne fait que ça, il y a aussi grenOS Serveur : sans bureau, environ 70 Mo de mémoire. Le créateur de clé USB du site sait le mettre sur une clé. Il a ses propres mises à jour et ne change rien à grenOS."
+    },
+    {
       "id": "2026-12-22-fortnite-prevenir",
       "date": "2026-12-22",
       "genre": "correctif",
