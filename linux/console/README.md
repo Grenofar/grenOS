@@ -5,7 +5,7 @@ jeux en grandes tuiles, tout à la manette (et aussi au clavier et à la
 souris), un clavier virtuel AZERTY avec les accents français, tes amis Steam, la
 mise en veille, le réveil par la manette, et le bureau grenOS à un bouton.
 
-**État : version 0.5.** `app/` est l'application (Rust, Tauri,
+**État : version 0.7.** `app/` est l'application (Rust, Tauri,
 comme `linux/ui`) ; `web/` ses pages. Dans un simple navigateur
 (`apercu.py`), les mêmes pages tournent en **maquette** : lancements,
 installations, veille et désinstallation y sont simulés.
@@ -63,7 +63,10 @@ Les fichiers du paquet (`paquet/construire.sh`) :
    pas, ou s'arrête, `systeme/connexion` lance celui de grenOS
    (`lightdm-gtk-greeter`) : on peut toujours se connecter.
 2. **Le chargement** (`app/src/chargement.rs`) : `grenos-session` le pose tout
-   de suite ; la Console l'enlève quand sa page est dessinée.
+   de suite ; la Console l'enlève quand sa page est dessinée. Le même anneau de
+   lumière que sur la page de connexion, qui le montre dès OK ; entre les deux
+   programmes, l'écran nu a la même couleur, et le chargement suit un changement
+   de définition.
 3. **La Console** : `systeme/session` la tient ouverte. Tombée, elle revient ;
    tombée trois fois de suite, ou quittée, le bureau s'ouvre.
 4. **« Revenir sur grenOS »** : `systeme/bureau ouvrir` lance le fond, la barre
@@ -78,15 +81,25 @@ alors le bureau dessous, comme avant.
 `app/src/suivi.rs` regarde les fenêtres (`fenetres.rs`). Après « Jouer », la
 Console garde le chargement devant tout jusqu'à la fenêtre du jeu. Steam, Epic
 et Heroic sont réduits dès qu'ils s'ouvrent, sauf s'ils demandent de se
-connecter, ou si on les a ouverts exprès. Au bout de 20 s, « Voir ce qu'il
-attend » (X) les montre.
+connecter, ou si on les a ouverts exprès. L'anneau montre l'étape en cours et se
+remplit selon le temps que ce jeu a mis la dernière fois.
 
-- **En arrière-plan** (menu ☰ et volet) : ce qui est ouvert, à voir (A) ou à
+**Le bouton Xbox, à tout moment du chargement**, ouvre un menu : annuler, voir ce
+que fait le lanceur, attendre depuis l'accueil. Steam ou Epic ont parfois déjà
+l'ordre de lancer le jeu, et rien ne permet de le reprendre : annulé, le jeu est
+refermé dès qu'il apparaît (pendant trois minutes, ou jusqu'au prochain
+lancement).
+
+- **En arrière-plan** (menu du bouton Xbox, et volet) : ce qui est ouvert, à voir (A) ou à
   fermer (X). Un lanceur dont le jeu a besoin est marqué « Pour ton jeu ».
 - **Le volet** (bouton Xbox pendant un jeu) est une fenêtre hors gestionnaire
   (override-redirect) qui ne prend pas le focus : le jeu ne sait pas qu'elle est
-  là et reste affiché. La manette lui est réservée (EVIOCGRAB) tant qu'elle est
-  ouverte.
+  là et reste affiché. Elle a la forme de ses deux panneaux : entre eux, il n'y a
+  pas de fenêtre, donc on voit le jeu avec ou sans compositeur. La manette lui
+  est réservée (EVIOCGRAB) tant qu'elle est ouverte.
+- **Les gestes de la manette** viennent tous de `app/src/manette.rs`, jamais de
+  l'API Gamepad de WebKit, qui croit une direction encore tenue quand la manette
+  est réservée. Elle ne sert que si aucune manette n'est lisible.
 - **Un jeu qui se réduit tout seul** en perdant le focus est remis à l'écran,
   sans lui rendre le focus (trois fois en dix secondes au plus).
 
@@ -100,7 +113,7 @@ attend » (X) les montre.
   groupe de processus du jeu Steam, les processus du jeu Epic ou Heroic
   (reconnus à son dossier), ou `flatpak kill`.
 - Un jeu quitté depuis son propre menu : la Console revient d'elle-même.
-- « Revenir sur grenOS » (une tuile de l'accueil, le menu ☰, le volet, les
+- « Revenir sur grenOS » (une tuile de l'accueil, le menu du bouton Xbox, le volet, les
   Réglages) : la Console se cache et le bureau est là ; le bouton
   Xbox ou « grenOS Console » dans le menu la rappellent.
 - Une seule Console à la fois (prise Unix dans `$XDG_RUNTIME_DIR`).
@@ -127,6 +140,15 @@ interface de télé, dans la fenêtre de la Console.
   est tapée par XTest à sa vraie place sur le clavier de la personne.
 - **Discord** : ouvert, en vocal (il écoute le micro), micro coupé ou non —
   lu dans `pactl`, sans compte ni jeton.
+- **Se connecter avec Discord** (`app/src/discord.rs`, Réglages → Amis et
+  comptes) : le pseudo, et le serveur du volet choisi dans une liste. OAuth2 avec
+  PKCE, sans clé secrète (l'application « grenOS » du portail est un « client
+  public ») ; portées `identify guilds`, en lecture. Le navigateur renvoie le code
+  à `http://127.0.0.1:47623/callback`, une adresse écrite dans le portail : changer
+  le port ici, c'est le changer là-bas. Le jeton reste dans
+  `~/.config/grenos-console/discord.json` (0600), renouvelé tout seul ;
+  « Déconnecter » le révoque chez Discord. Les **amis** Discord demandent leur
+  « Social SDK » (formulaire du portail, bibliothèque non libre) : pas encore.
 - **Steam Big Picture** : ses écrans par les liens `steam://` (Big Picture,
   téléchargements, amis, page d'un jeu, boutique).
 
@@ -196,17 +218,20 @@ La Console a ses **propres paquets de mise à jour**, à part de ceux de grenOS 
 
 - PC éteint : il s'allume au bouton, comme un PC ordinaire. Jamais à la
   manette depuis l'arrêt complet.
-- Menu (☰) → « Mettre en veille » : `systemctl suspend`.
-- En veille, une touche de la manette réveille le PC. La règle udev
-  `systeme/90-grenos-console-reveil.rules` reconnaît les manettes Xbox et
-  PlayStation en câble USB et l'adaptateur sans fil Xbox ; `reveil-parents`
-  écrit `enabled` dans `power/wakeup` de la manette et de chaque concentrateur
+- Bouton Xbox → « Mettre en veille » : `systemctl suspend`.
+- En veille, le bouton Xbox (ou une autre touche) de la manette réveille le PC.
+  La règle udev `systeme/90-grenos-console-reveil.rules` reconnaît une manette USB
+  à son pilote (Xbox et compatibles, PlayStation, Nintendo, Steam) et les
+  adaptateurs sans fil Xbox ; `reveil-parents` écrit `enabled` dans `power/wakeup` de la manette et de chaque concentrateur
   jusqu'au contrôleur USB, en notant la valeur d'avant dans
-  `/run/grenos-console/reveil-avant`. Le BIOS doit laisser l'USB alimenté en
+  `/run/grenos-console/reveil-avant`. `systeme/veille-reveil`, posé dans
+  `/usr/lib/systemd/system-sleep/`, le refait juste avant chaque veille ; ce
+  n'est pas un service. `app/src/reveil.rs` regarde si la manette branchée pourra
+  réveiller le PC, et la Console prévient sinon. Le BIOS doit laisser l'USB alimenté en
   veille (« ErP » désactivé). En Bluetooth, la manette ne peut pas réveiller
   le PC.
-- À vérifier sur un vrai PC avant la première version publiée :
-  `power/wakeup` existe pour la manette, et un appui sort de la veille.
+- Vu sur un vrai PC : une manette Xbox Series en câble annonce qu'elle sait
+  réveiller. Reste à voir : qu'un appui sort bien de la veille.
 
 ## Les gestes
 
@@ -219,8 +244,7 @@ La Console a ses **propres paquets de mise à jour**, à part de ceux de grenOS 
 | Y | Espace | rechercher (clavier virtuel) |
 | LB / RB | Q / E, Page préc. / suiv. | onglet précédent / suivant |
 | Vue (⧉) | V | amis |
-| Menu (☰) | F1 | menu rapide : jeu en cours, amis, recherche, bureau, veille, éteindre |
-| Xbox | Début | revenir à la Console (depuis un jeu ou le bureau), ou au jeu ouvert |
+| Xbox | Début | le menu (jeu en cours, amis, recherche, bureau, veille, éteindre) ; pendant un jeu, le volet ; pendant un chargement, l'annuler ; depuis le bureau, revenir. ☰ (F1) fait pareil, pour une manette sans bouton Xbox |
 
 Le clavier virtuel : A tape, X efface, Y espace, LB majuscule (deux fois :
 verrouillée), RB accents et ponctuation (é è ê ë à â ç ù œ æ « » …),
@@ -268,8 +292,8 @@ GrenLaunch.
 ## Essayer l'application sur un PC grenOS
 
 ```bash
-sh linux/console/paquet/construire.sh 0.5.0 /tmp/console
-sudo apt install /tmp/console/grenos-console_0.5.0_amd64.deb
+sh linux/console/paquet/construire.sh 0.7.0 /tmp/console
+sudo apt install /tmp/console/grenos-console_0.7.0_amd64.deb
 ```
 
 Puis « grenOS Console » dans le menu des applications. Pour tout retirer :

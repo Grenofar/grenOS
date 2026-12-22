@@ -4,13 +4,15 @@
 // clavier, on tape directement. Rust (connexion.rs) parle à LightDM.
 "use strict";
 (function () {
-  const { el, icone, picto } = window.dessin;
+  const { el, icone, picto } = dessin;
   const { pont, entree, focus2, clavier } = window;
 
   const D = {};
   let etat = { comptes: [], choisi: null, veille: false, eteindre: false };
   let courant = null; // le compte dont on demande le mot de passe
   let occupe = false;
+  let calque = null; // le chargement, posé dès OK
+  let message = ""; // ce que le système a dit pendant l'attente
 
   function heure() {
     const d = new Date();
@@ -23,22 +25,54 @@
     D.mot.classList.toggle("refus", refus);
   }
 
-  async function essayer(compte, mot) {
+  // Dès OK, le même chargement que celui qui suit (chargement.rs) : on ne voit
+  // pas la couture. LightDM arrête cet écran sans prévenir.
+  function charger() {
     occupe = true;
-    dire("Un instant…");
-    try { await pont.appeler("connexion_essayer", { compte: compte.nom, mot }); }
-    catch (e) { occupe = false; dire(String(e.message || e), true); demander(compte, String(e.message || e)); }
+    message = "";
+    if (calque) return;
+    calque = el("div.ouverture", el("div.lancement-centre", dessin.anneau(), el("h2", "Chargement de grenOS Console…")));
+    document.body.append(calque);
+  }
+
+  function lever() {
+    occupe = false;
+    if (calque) calque.remove();
+    calque = null;
+  }
+
+  function refuser(texte) {
+    lever();
+    entree.vibrer(180, 0.7);
+    dire(texte, true);
+    if (courant) demander(courant, texte);
+  }
+
+  async function envoyer(commande, args) {
+    if (occupe) return;
+    charger();
+    try { await pont.appeler(commande, args); }
+    catch (e) { refuser(String(e.message || e)); }
   }
 
   // Le clavier recouvre la ligne du dessous : un refus s'écrit dans son champ,
   // là où on regarde.
   function demander(compte, refus = "") {
+    // Déjà ouvert : fermé sans « surFermer », qui oublierait le compte.
+    clavier.fermer(true);
     courant = compte;
     clavier.ouvrir({
       titre: `Mot de passe de ${compte.affiche}`, indice: refus || "Ton mot de passe", alerte: !!refus, max: 128, secret: true,
-      surValider: (v) => essayer(compte, v),
-      surFermer: () => { courant = null; dire("Choisis ton compte."); focus2.retrouver(`compte-${compte.nom}`); },
+      surValider: (mot) => envoyer("connexion_essayer", { compte: compte.nom, mot }),
+      surFermer: choisir,
     });
+  }
+
+  function choisir() {
+    const cle = courant && `compte-${courant.nom}`;
+    courant = null;
+    dire("Choisis ton compte.");
+    focus2.retrouver(cle);
   }
 
   async function alimentation(geste) {
@@ -69,24 +103,23 @@
     if (nom === "a" || nom === "menu") { if (focus2.actuel) focus2.actuel.click(); return true; }
     return true;
   });
-  pont.ecouter("console-geste", (nom) => { if (!entree.manettes.length) entree.injecter(nom); });
+  entree.brancher(pont);
 
+  // Une question de plus (mot de passe à changer…).
   pont.ecouter("connexion-question", (texte) => {
-    occupe = false;
+    const indice = message;
+    lever();
     dire(texte);
-    clavier.ouvrir({ titre: texte, max: 128, secret: true, surValider: (v) => { occupe = true; pont.appeler("connexion_repondre", { mot: v }); }, surFermer: () => dire("Choisis ton compte.") });
+    clavier.fermer(true);
+    clavier.ouvrir({
+      titre: texte, indice, max: 128, secret: true,
+      surValider: (mot) => envoyer("connexion_repondre", { mot }),
+      surFermer: choisir,
+    });
   });
-  pont.ecouter("connexion-message", (texte) => { if (texte) dire(texte); });
-  pont.ecouter("connexion-refusee", () => {
-    occupe = false;
-    entree.vibrer(180, 0.7);
-    dire("Mot de passe incorrect. Réessaie.", true);
-    if (courant) demander(courant, "Mot de passe incorrect. Réessaie.");
-  });
-  // Le même chargement que celui qui suit : on ne voit pas la couture.
-  pont.ecouter("connexion-ouverte", () => {
-    document.body.append(el("div.ouverture", el("div.lancement-centre", el("div.roue"), el("h2", "Chargement de grenOS Console…"))));
-  });
+  pont.ecouter("connexion-message", (texte) => { if (texte) { message = texte; dire(texte); } });
+  pont.ecouter("connexion-refusee", (raison) => refuser(raison || message || "Mot de passe incorrect. Réessaie."));
+  pont.ecouter("connexion-ouverte", () => { clavier.fermer(true); charger(); });
 
   (async function () {
     etat = await pont.appeler("connexion_etat", {});
@@ -95,5 +128,7 @@
     focus2.retrouver(c ? `compte-${c.nom}` : `compte-${(etat.comptes[0] || {}).nom}`);
     // Un seul compte, ou celui de la dernière fois : le clavier est déjà là.
     if (c) demander(c);
+    // Sans ce mot, l'écran de connexion de grenOS prend la place (connexion.rs).
+    pont.appeler("connexion_prete").catch(() => {});
   })();
 })();

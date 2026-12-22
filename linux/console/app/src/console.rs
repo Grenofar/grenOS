@@ -346,7 +346,10 @@ pub fn surveiller_jeu(app: tauri::AppHandle) {
         // En nuage, rien ne tourne ici.
         if suivi.jeu.origine == "nuage" { continue; }
         let tourne = jeux_qui_tournent().iter().any(|(j, _)| j == &suivi.jeu);
-        if tourne { suivi.vu = true; continue; }
+        if tourne {
+            if !std::mem::replace(&mut suivi.vu, true) { drop(garde); crate::suivi::annoncer(&app, "demarre", None); }
+            continue;
+        }
         if suivi.vu {
             *garde = None;
             drop(garde);
@@ -365,7 +368,16 @@ pub fn surveiller_jeu(app: tauri::AppHandle) {
 #[tauri::command]
 pub async fn console_fermer_jeu(origine: String, id: String) -> Result<Geste, String> {
     console_oublier();
-    match origine.as_str() {
+    fermer(&origine, &id).await
+}
+
+/// Ce jeu tourne-t-il en ce moment ?
+pub fn tourne(origine: &str, id: &str) -> bool {
+    jeux_qui_tournent().iter().any(|(j, _)| j.origine == origine && j.id == id)
+}
+
+pub async fn fermer(origine: &str, id: &str) -> Result<Geste, String> {
+    match origine {
         "steam" => {
             let pid = jeux_qui_tournent().into_iter().find(|(j, _)| j.origine == "steam" && j.id == id).and_then(|(_, p)| p.first().copied());
             let Some(pid) = pid else { return Ok(Geste { geste: "déjà fermé".into() }) };
@@ -377,11 +389,11 @@ pub async fn console_fermer_jeu(origine: String, id: String) -> Result<Geste, St
         }
         "flatpak" => {
             if !id.chars().all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c)) { return Err("identifiant refusé".into()); }
-            Command::new("flatpak").args(["kill", &id]).status().map_err(|e| e.to_string())?;
+            Command::new("flatpak").args(["kill", id]).status().map_err(|e| e.to_string())?;
             Ok(Geste { geste: format!("flatpak kill {id}") })
         }
         "epic" | "heroic-legendary" | "heroic-gog" => {
-            let cible = JeuOuvert { origine, id };
+            let cible = JeuOuvert { origine: origine.into(), id: id.into() };
             let processus = move || jeux_qui_tournent().into_iter().find(|(j, _)| *j == cible).map(|(_, p)| p).unwrap_or_default();
             let arreter = |signal: &str, p: &[u32]| { let _ = Command::new("kill").arg(signal).args(p.iter().map(|x| x.to_string())).stderr(Stdio::null()).status(); };
             let p = processus();

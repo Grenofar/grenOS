@@ -96,7 +96,7 @@
     catalogue: null,
     flatpaks: new Set(["com.valvesoftware.Steam", "com.heroicgameslauncher.hgl", "org.vinegarhq.Sober", "net.supertuxkart.SuperTuxKart"]),
     epic: false,
-    console: { version: "0.5.0", publiee: "0.5.1" },
+    console: { version: "0.7.0", publiee: "0.7.1" },
     grenos: { disponibles: 12, flatpak: 2, arme: false, nouveautes_a_venir: [{ titre: "Mode jeu : le PC démarre sur la Console, sans passer par le bureau" }] },
     navigateur: "grenos",
     arriere: [
@@ -193,6 +193,10 @@
     }, 4000);
   }
 
+  const compteSimule = () => sim.discord
+    ? { connecte: true, pseudo: "Léa", avatar: null, serveurs: [{ id: "100000000000000001", nom: "Les copains", en_ligne: 6 }, { id: "100000000000000002", nom: "Speedrun France", en_ligne: 214 }] }
+    : { connecte: false, pseudo: null, avatar: null, serveurs: [] };
+
   async function appelSimule(commande, a = {}) {
     await new Promise((r) => setTimeout(r, 120));
     switch (commande) {
@@ -206,6 +210,8 @@
         // En vrai : /proc (« SteamLaunch AppId=… » de Steam, `flatpak ps`,
         // les processus lancés par Heroic ou le lanceur Epic).
         return { jeu: sim.ouvert || null };
+      case "console_annuler": sim.ouvert = null; return null;
+      case "console_reveil_pret": return { usb: true, autorise: localStorage.getItem("console.reveil-manette") !== "0", sans_fil: false };
       case "console_fermer_jeu": {
         const o = sim.ouvert;
         sim.ouvert = null;
@@ -328,7 +334,7 @@
         return { geste: "pkexec /usr/lib/grenos-console/maj-tout" };
       }
       case "maj_redemarrer": return { geste: "systemctl reboot" };
-      case "console_suivre": case "console_oublier": case "console_prete": case "console_montrer": case "console_attente_voir": case "console_volet_forme":
+      case "console_suivre": case "console_oublier": case "console_prete": case "console_montrer": case "console_attente_voir": case "console_volet_forme": case "console_souris_taille":
         return null;
       case "console_lanceur":
         return { geste: a.ouvrir ? { steam: "steam://open/games", heroic: "heroic", epic: "EpicGamesLauncher" }[a.cle] : undefined };
@@ -354,6 +360,9 @@
           { pseudo: "Orbite", statut: "idle", jeu: null, salon: null },
           { pseudo: "Max_42", statut: "online", jeu: null, salon: null },
         ] };
+      case "console_discord_relier": sim.discord = true; await new Promise((r) => setTimeout(r, 1200)); return compteSimule();
+      case "console_discord_compte": return compteSimule();
+      case "console_discord_delier": sim.discord = false; return null;
       case "console_discord_serveur":
         if (!/^\d{17,20}$/.test(String(a.id || "").trim())) throw new Error("Un identifiant de serveur Discord fait 17 à 20 chiffres (clic droit sur le serveur → Copier l'identifiant).");
         return null;

@@ -1,38 +1,55 @@
 #!/bin/sh
 # grenOS Console — autoriser une manette USB à réveiller le PC en veille.
 #
-#   reveil-parents /sys/devices/pci0000:00/0000:00:14.0/usb1/1-3
+#   reveil-parents /sys/devices/pci0000:00/0000:00:14.0/usb1/1-3[/1-3:1.0…]
 #
-# Appelé par la règle udev 90-grenos-console-reveil.rules (root). Remonte de
-# la manette jusqu'au contrôleur USB et écrit « enabled » dans chaque
-# power/wakeup trouvé : sans ça, le signal s'arrête au premier concentrateur.
+# Appelé par la règle udev 90-grenos-console-reveil.rules (root), et juste
+# avant la veille par « grenos-console-reveil veille ». Trouve le périphérique
+# USB (la règle donne parfois une interface ou un HID, plus bas), remonte
+# jusqu'au contrôleur USB et écrit « enabled » dans chaque power/wakeup
+# trouvé : sans ça, le signal s'arrête au premier concentrateur.
 # La valeur d'avant est notée UNE fois par fichier dans
 # /run/grenos-console/reveil-avant (en mémoire : vidé à l'arrêt), pour que
 # la désinstallation ou « Désactiver » remette exactement l'état d'avant.
+# La manette est notée dans reveil-manettes, pour l'instant de la veille.
 set -eu
 
-chemin=${1:-}
-case "$chemin" in
-  /sys/devices/*) ;;
-  *) exit 0 ;;
-esac
+d=${1:-}
 # Coupé par la personne dans la Console.
 [ -e /etc/grenos-console/reveil-coupe ] && exit 0
 
-memoire=/run/grenos-console/reveil-avant
-mkdir -p /run/grenos-console
-touch "$memoire"
+while :; do
+  case "$d" in
+    /sys/devices/*) ;;
+    *) exit 0 ;;
+  esac
+  [ -e "$d/idVendor" ] && break
+  d=${d%/*}
+done
+# Ne sait pas réveiller : l'attribut n'existe pas, et ses parents non plus
+# n'ont pas à changer.
+[ -e "$d/power/wakeup" ] || exit 0
 
-d=$chemin
-while [ "$d" != /sys/devices ] && [ "$d" != / ] && [ -n "$d" ]; do
+memoire=/run/grenos-console/reveil-avant
+manettes=/run/grenos-console/reveil-manettes
+mkdir -p /run/grenos-console
+touch "$memoire" "$manettes"
+
+read -r vendeur < "$d/idVendor"
+read -r produit < "$d/idProduct"
+ligne="$vendeur:$produit $d"
+grep -qxF "$ligne" "$manettes" || printf '%s\n' "$ligne" >> "$manettes"
+
+while [ "$d" != /sys/devices ] && [ -n "$d" ]; do
   f=$d/power/wakeup
   if [ -w "$f" ]; then
-    v=$(cat "$f" 2>/dev/null || true)
+    v=
+    read -r v < "$f" 2>/dev/null || true
     if [ "$v" = enabled ] || [ "$v" = disabled ]; then
       grep -qF "$f " "$memoire" || printf '%s %s\n' "$f" "$v" >> "$memoire"
       [ "$v" = enabled ] || echo enabled > "$f" || true
     fi
   fi
-  d=$(dirname "$d")
+  d=${d%/*}
 done
 exit 0
