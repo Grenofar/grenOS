@@ -105,7 +105,7 @@
     const coche = (ok, texte) => el("li", `${ok ? "✓" : "✗"} ${texte}`);
     c.append(el("ul.jx-pas",
       coche(a.secure_boot, "Secure Boot allumé (BIOS)"),
-      coche(a.tpm, "TPM 2.0 présent (BIOS)"),
+      coche(a.tpm, "TPM 2.0 allumé (BIOS : « Intel Platform Trust Technology » ou « PTT » chez Intel, « fTPM » chez AMD)"),
       coche(a.iommu_bios, "IOMMU allumé (BIOS : « VT-d » chez Intel, « AMD-Vi » ou « IOMMU » chez AMD)"),
       coche(a.service, "Service d'Easy Anti-Cheat"),
       coche(a.demarrage && !a.redemarrer, "Réglages de démarrage pris en compte"),
@@ -134,7 +134,14 @@
         : rangee(bouton("Installer le lanceur Epic", "principal", () => poser("Lanceur Epic Games", "apt", "epic-games-launcher")),
           el("span.note", "Le lanceur officiel d'Epic : Fortnite ne passe l'anti-triche que par lui.")));
     }
-    if (bios && a.service && a.demarrage) c.append(el("p.note", "Sans ce qui manque dans le BIOS, l'anti-triche refusera de démarrer : aucun réglage de grenOS ne peut le remplacer."));
+    if (bios && a.service && a.demarrage) {
+      if (!a.secure_boot) c.append(el("p.note", a.sans_cles
+        ? "Le BIOS de ce PC n'a aucune clé Secure Boot. Dedans : éteins « CSM », choisis « Install Default Secure Boot Keys » (les clés d'usine), puis allume Secure Boot."
+        : "Si Secure Boot refuse de s'allumer dans le BIOS : éteins d'abord « CSM » (l'ancien mode de démarrage)."));
+      c.append(el("p.note", "Sans ce qui manque dans le BIOS, l'anti-triche refusera de démarrer : aucun réglage de grenOS ne peut le remplacer."),
+        rangee(bouton("Redémarrer dans le BIOS", "principal", redemarrerBios),
+          el("span.note", "Enregistre ton travail : le PC redémarre tout de suite. Dans le BIOS, F10 enregistre et repart.")));
+    }
     // Le remède quand il se ferme au chargement, sans devoir l'ouvrir.
     if (v.fortnite_mode === "dx12" || v.fortnite_mode === "performance") {
       const perf = v.fortnite_mode === "performance";
@@ -148,6 +155,14 @@
   async function modeFortnite(mode) {
     try { dire(await api.appeler("jeux_fortnite_mode", { mode })); } catch (e) { dire(String(e)); }
     charger();
+  }
+
+  async function redemarrerBios() {
+    try { await api.appeler("jeux_redemarrer_bios"); }
+    catch (e) {
+      dire(String(e) === "annule" ? "Rien n'a été changé : la demande de mot de passe a été fermée."
+        : "Ce PC ne sait pas entrer tout seul dans son BIOS : redémarre et appuie sur Suppr ou F2 dès le premier écran.");
+    }
   }
 
   async function preparerFortnite() {

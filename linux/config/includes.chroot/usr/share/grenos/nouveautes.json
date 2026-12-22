@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-22-fortnite-prevenir",
+      "date": "2026-12-22",
+      "genre": "correctif",
+      "titre": "Fortnite : grenOS te dit ce qui manque avant le premier lancement",
+      "texte": "Installé par le lanceur Epic sans passer par la page Jeux, Fortnite s'arrêtait sur un message en anglais de son anti-triche (« kexec_load_disabled »). Dès que le jeu est installé, une notification ouvre maintenant Jeux, où « Préparer Fortnite » pose les réglages. S'il manque quelque chose dans le BIOS, la page dit quoi, avec les noms utilisés par Intel et AMD, et un bouton redémarre directement dedans."
+    },
+    {
       "id": "2026-12-22-console-sans-bureau",
       "date": "2026-12-22",
       "genre": "nouveaute",

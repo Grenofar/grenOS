@@ -29,6 +29,7 @@
 #     grenos-anti-triche etat      où en est la machine (clé=valeur), sans root
 #     grenos-anti-triche preparer  le service et le démarrage (root)
 #     grenos-anti-triche retirer   tout enlever (root)
+#     grenos-anti-triche bios      redémarrer dans les réglages du BIOS (root)
 #
 # Rien ne sert à contourner quoi que ce soit : c'est exactement ce que
 # l'éditeur demande, et ce qu'il dit de retirer pour revenir en arrière.
@@ -44,6 +45,12 @@ oui_non() { if "$@"; then echo oui; else echo non; fi; }
 secure_boot() {
     # La variable EFI SecureBoot : 4 octets d'attributs, puis 1 si actif.
     f=$(ls /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null | head -n1)
+    [ -n "$f" ] && [ "$(od -An -t u1 -j4 -N1 "$f" 2>/dev/null | tr -d ' ')" = 1 ]
+}
+# Le BIOS n'a aucune clé (« Setup Mode ») : Secure Boot refuse alors de
+# s'allumer tant qu'on n'a pas installé celles d'usine.
+sans_cles() {
+    f=$(ls /sys/firmware/efi/efivars/SetupMode-* 2>/dev/null | head -n1)
     [ -n "$f" ] && [ "$(od -An -t u1 -j4 -N1 "$f" 2>/dev/null | tr -d ' ')" = 1 ]
 }
 tpm() { [ -e /sys/class/tpm/tpm0 ]; }
@@ -72,6 +79,7 @@ demarrage() { [ -f "$DEMARRAGE" ]; }
 
 etat() {
     echo "secure_boot=$(oui_non secure_boot)"
+    echo "sans_cles=$(oui_non sans_cles)"
     echo "tpm=$(oui_non tpm)"
     echo "iommu_bios=$(oui_non iommu_bios)"
     echo "iommu=$(oui_non iommu_actif)"
@@ -148,9 +156,15 @@ retirer() {
     if [ -f "$DEMARRAGE" ]; then rm -f "$DEMARRAGE"; update-grub; fi
 }
 
+bios() {
+    [ "$(id -u)" = 0 ] || { echo "grenos-anti-triche : à lancer en root" >&2; exit 1; }
+    systemctl reboot --firmware-setup
+}
+
 case "${1:-etat}" in
     etat) etat ;;
     preparer) preparer ;;
     retirer) retirer ;;
-    *) echo "usage : grenos-anti-triche etat|preparer|retirer" >&2; exit 2 ;;
+    bios) bios ;;
+    *) echo "usage : grenos-anti-triche etat|preparer|retirer|bios" >&2; exit 2 ;;
 esac
