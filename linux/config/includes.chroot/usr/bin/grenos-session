@@ -412,6 +412,14 @@ if [ -x /usr/lib/grenos/grenos-sober-manettes ]; then
     nice -n 10 /usr/lib/grenos/grenos-sober-manettes &
 fi
 
+# FORTNITE PRÉVIENT AVANT DE REFUSER (22 décembre). Son anti-triche veut des
+# réglages de démarrage et un BIOS réglé : dès que le lanceur Epic l'a
+# installé, une notification dit ce qui manque et ouvre Jeux. Il s'arrête
+# quand tout est prêt.
+if [ -z "$SESSION_CONSOLE" ] && [ -x /usr/lib/grenos/grenos-fortnite-prevenir ]; then
+    nice -n 10 /usr/lib/grenos/grenos-fortnite-prevenir &
+fi
+
 # LES ÉCRANS DES VOITURES DE BEAMNG.DRIVE S'AFFICHENT (4 décembre). Son
 # Chromium intégré tombait dans le conteneur de Steam : « NO TEXTURE » sur le
 # volant, écrans gris. Une option de lancement le fait partir hors du

@@ -142,6 +142,10 @@ jobs:
       # demarrage ne servait qu'au demarrage suivant ; on redemarre une fois.
       - name: Un pilote mis a jour sert tout de suite, 11 cas
         run: sh linux/tools/essai-pilotes-a-charger.sh
+      # 22 decembre : Fortnite installe sans passer par Jeux s arretait sur un
+      # message en anglais de son anti-triche ; grenOS previent avant.
+      - name: Fortnite previent de ce qui manque, 11 cas
+        run: sh linux/tools/essai-fortnite-prevenir.sh
       # 28 novembre : Verr Num allume a la connexion et dans la session,
       # jamais sur un portable, et toujours 0 (LightDM).
       - name: Verr Num allume tout seul, 7 cas

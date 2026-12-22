@@ -1,0 +1,75 @@
+#!/bin/sh
+# grenos-fortnite-prevenir : dire ce qui manque à Fortnite AVANT qu'il refuse
+# de démarrer (22 décembre 2026).
+#
+# Son anti-triche demande des réglages de démarrage et un BIOS réglé. grenOS
+# sait les poser (Jeux › « Préparer Fortnite »), mais rien n'y menait : qui
+# installe le lanceur Epic et clique sur « Jouer » ne voyait qu'une fenêtre en
+# anglais, « This game requires sysctl.kernel.kexec_load_disabled… », puis plus
+# rien. Vu sur un PC avec une Radeon : le jeu, la carte et le pilote allaient
+# très bien, personne n'avait ouvert la page Jeux.
+#
+# Lancé par grenos-session. Il attend que le lanceur Epic ait fini d'installer
+# Fortnite, puis dit UNE fois ce qui manque ; il reparle seulement si ce qui
+# manque a changé (le démarrage est posé, il reste le BIOS). Il s'arrête quand
+# tout est prêt. Il ne règle rien lui-même : c'est la personne qui clique.
+#
+#   grenos-fortnite-prevenir             la veille de la session
+#   grenos-fortnite-prevenir --une-fois  une lecture : ce qui manque, sans boucle
+set -u
+
+grep -qw 'boot=live' "${GRENOS_CMDLINE:-/proc/cmdline}" 2>/dev/null && exit 0
+
+JOURNAL="$HOME/.local/share/com.epicgames.eglv2/installations.jsonl"
+VU="$HOME/.config/grenos/fortnite-manque-vu"
+ETAT=${GRENOS_ANTI_TRICHE:-/usr/lib/grenos/grenos-anti-triche}
+
+# Le journal d'Epic : une ligne par changement, la dernière dit où on en est.
+installe() {
+    ligne=$(grep -E '"artifactId" *: *"Fortnite"' "$JOURNAL" 2>/dev/null | tail -n 1)
+    [ -n "$ligne" ] || return 1
+    echo "$ligne" | grep -Eq '"removed" *: *true' && return 1
+    echo "$ligne" | grep -Eq '"complete" *: *true'
+}
+
+# preparer | redemarrer | bios … | pret, ou rien si l'état ne se lit pas.
+manque() {
+    e=$("$ETAT" etat 2>/dev/null) || return 0
+    a() { echo "$e" | grep -qx "$1"; }
+    a 'service=.*' || return 0
+    if a service=non || a demarrage=non; then echo preparer; return 0; fi
+    if a cle_grenos=oui && a cle_utile=non && a cle_retrait=non; then echo preparer; return 0; fi
+    bios=""
+    a secure_boot=non && bios="$bios secure_boot"
+    a tpm=non && bios="$bios tpm"
+    a iommu_bios=non && bios="$bios iommu"
+    if [ -n "$bios" ]; then echo "bios$bios"; return 0; fi
+    if a redemarrer=oui; then echo redemarrer; return 0; fi
+    echo pret
+}
+
+prevenir() { # titre, texte
+    reponse=$(notify-send --app-name=grenOS --icon=grenos-jeux --action=ouvrir="Ouvrir Jeux" --action=plus-tard="Plus tard" "$1" "$2" 2>/dev/null)
+    if [ "$reponse" = ouvrir ]; then setsid grenos-ui jeux >/dev/null 2>&1 & fi
+}
+
+passe() {
+    installe || { echo absent; return 0; }
+    m=$(manque)
+    [ -n "$m" ] || { echo illisible; return 0; }
+    if [ "$m" != "$(cat "$VU" 2>/dev/null)" ]; then
+        # La marque AVANT : notify-send attend la réponse, et une session
+        # fermée entre-temps ne doit pas faire répéter la notification.
+        mkdir -p "$(dirname "$VU")" && echo "$m" > "$VU"
+        case "$m" in
+            preparer) prevenir "Fortnite n'est pas encore prêt" \
+                "Son anti-triche demande des réglages de démarrage. Dans Jeux, « Préparer Fortnite » les pose pour toi ; il faudra ensuite redémarrer." ;;
+            bios*) prevenir "Fortnite : il reste le BIOS" \
+                "Les réglages de grenOS sont posés. Jeux te montre ce qu'il faut encore allumer dans le BIOS de ton PC, et t'y emmène." ;;
+        esac
+    fi
+    echo "$m"
+}
+
+if [ "${1:-}" = --une-fois ]; then passe; exit 0; fi
+while [ "$(passe)" != pret ]; do sleep 20; done

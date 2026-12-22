@@ -545,6 +545,7 @@ fn main() {
             jeux::jeux_poser_fortnite,
             jeux::jeux_preparer_fortnite,
             jeux::jeux_fortnite_mode,
+            jeux::jeux_redemarrer_bios,
             jeux::jeux_ouvrir,
             grenplace::grenplace_catalogue,
             grenplace::grenplace_retards,

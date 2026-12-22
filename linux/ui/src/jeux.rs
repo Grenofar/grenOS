@@ -65,6 +65,18 @@ pub async fn jeux_preparer_fortnite() -> Result<Value, String> {
     pont::appeler("jeux_vue", json!({})).map(|v| v["anti_triche"].clone())
 }
 
+/// Redémarrer droit dans les réglages du BIOS, pour allumer ce que
+/// l'anti-triche demande (mot de passe demandé par polkit).
+#[tauri::command]
+pub async fn jeux_redemarrer_bios() -> Result<(), String> {
+    let sortie = tauri::async_runtime::spawn_blocking(|| {
+        std::process::Command::new("pkexec").args(["/usr/lib/grenos/grenos-anti-triche", "bios"]).output()
+    }).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    if sortie.status.success() { return Ok(()); }
+    dire(&format!("fortnite : entree dans le BIOS refusee ({})", sortie.status.code().unwrap_or(-1)));
+    Err(if matches!(sortie.status.code(), Some(126 | 127)) { "annule".into() } else { String::from_utf8_lossy(&sortie.stderr).trim().to_string() })
+}
+
 /// Le mode de rendu de Fortnite, changé sans ouvrir le jeu (grenos-fortnite) :
 /// en DirectX 12, il peut se fermer avant qu'on atteigne ses réglages.
 #[tauri::command]
