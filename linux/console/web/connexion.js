@@ -62,7 +62,7 @@
     clavier.fermer(true);
     courant = compte;
     clavier.ouvrir({
-      titre: `Mot de passe de ${compte.affiche}`, indice: refus || "Ton mot de passe", alerte: !!refus, max: 128, secret: true,
+      titre: `Mot de passe de ${compte.affiche}`, indice: refus || "Ton mot de passe", alerte: !!refus, max: 128, secret: true, sansGuide: true,
       surValider: (mot) => envoyer("connexion_essayer", { compte: compte.nom, mot }),
       surFermer: choisir,
     });
@@ -112,7 +112,7 @@
     dire(texte);
     clavier.fermer(true);
     clavier.ouvrir({
-      titre: texte, indice, max: 128, secret: true,
+      titre: texte, indice, max: 128, secret: true, sansGuide: true,
       surValider: (mot) => envoyer("connexion_repondre", { mot }),
       surFermer: choisir,
     });

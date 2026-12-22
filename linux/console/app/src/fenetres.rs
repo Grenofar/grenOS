@@ -225,6 +225,34 @@ impl Ecran {
         unsafe { (self.x.XMoveWindow)(self.d, f, x, y); (self.x.XFlush)(self.d); }
     }
 
+    /// « Montrer le bureau » (Win+D) est-il en cours ?
+    fn bureau_montre(&self) -> bool { self.propriete(self.racine, "_NET_SHOWING_DESKTOP").2.first() == Some(&1) }
+
+    /// Dormir jusqu'à ce qu'on montre le bureau, puis remettre toutes les
+    /// fenêtres si `annuler` le veut. Ne rend la main que si l'écran est perdu.
+    pub fn garder_du_bureau(&self, annuler: impl Fn() -> bool) {
+        let guette = self.atome("_NET_SHOWING_DESKTOP");
+        // SAFETY : notre connexion, à ce seul fil ; on n'écoute que les
+        // propriétés de la fenêtre racine.
+        unsafe {
+            (self.x.XSelectInput)(self.d, self.racine, xlib::PropertyChangeMask);
+            let mut e: xlib::XEvent = std::mem::zeroed();
+            loop {
+                if self.bureau_montre() && annuler() { self.message(self.racine, "_NET_SHOWING_DESKTOP", [0; 5]); }
+                loop {
+                    (self.x.XNextEvent)(self.d, &mut e);
+                    if e.get_type() == xlib::PropertyNotify && e.property.atom == guette { break; }
+                }
+            }
+        }
+    }
+
+    /// Placer une fenêtre et lui donner sa taille.
+    pub fn poser(&self, f: c_ulong, x: i32, y: i32, l: i32, h: i32) {
+        // SAFETY : une demande au gestionnaire de fenêtres, sur notre connexion.
+        unsafe { (self.x.XMoveResizeWindow)(self.d, f, x, y, l.max(1) as u32, h.max(1) as u32); (self.x.XFlush)(self.d); }
+    }
+
     /// Lui demander de se fermer, comme sa croix.
     pub fn fermer(&self, f: c_ulong) { self.message(f, "_NET_CLOSE_WINDOW", [0, 2, 0, 0, 0]); }
 
