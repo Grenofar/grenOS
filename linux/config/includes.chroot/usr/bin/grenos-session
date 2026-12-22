@@ -472,6 +472,15 @@ if [ -x /usr/lib/grenos/grenos-prechauffer ]; then
     /usr/lib/grenos/grenos-prechauffer >/dev/null 2>&1 &
 fi
 
+# grenOS Console, au démarrage — SEULEMENT si la personne l'a installée
+# (paquet grenos-console, depuis Paramètres) ET l'a choisi (Réglages de la
+# Console ou Paramètres : « Au démarrage : grenOS Console »). Sinon, rien.
+# Le bureau s'ouvre quand même dessous : le bouton Xbox ou « Bureau grenOS »
+# y mènent, la Console reste ouverte.
+if [ -x /usr/bin/grenos-console ] && [ "$(cat "$CONFIG/demarrage" 2>/dev/null)" = console ]; then
+    (sleep 2; exec /usr/bin/grenos-console) >/dev/null 2>&1 &
+fi
+
 # Les coins arrondis des fenetres (barre de titre comprise). Sans compositeur,
 # un coin ne s'arrondit qu'en retirant ses pixels a la fenetre : grenos-coins
 # pose ce masque sur chaque cadre d'openbox. Lance avant openbox, il attend

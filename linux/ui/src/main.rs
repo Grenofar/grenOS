@@ -32,6 +32,7 @@ mod bienvenue;
 mod lance;
 mod maj;
 mod materiel;
+mod mode_jeu;
 mod installation;
 mod installer;
 mod perf;
@@ -466,6 +467,11 @@ fn main() {
             perf::perf_demarrage,
             perf::perf_regler_demarrage,
             perf::perf_mode_jeu,
+            mode_jeu::mode_jeu_etat,
+            mode_jeu::mode_jeu_installer,
+            mode_jeu::mode_jeu_desinstaller,
+            mode_jeu::mode_jeu_demarrage,
+            mode_jeu::mode_jeu_ouvrir,
             lance::lance_vue,
             lance::lance_jouer,
             lance::lance_steam_installer,

@@ -1,0 +1,16 @@
+#!/bin/sh
+# grenos-console : après le retrait. dpkg a déjà enlevé les fichiers du
+# paquet (règle udev, assistant, action polkit, pages). Il reste ce que le
+# paquet a créé en marchant : on l'enlève, pour que le PC soit comme avant.
+set -e
+case "$1" in
+  remove|purge)
+    rm -rf /run/grenos-console
+    udevadm control --reload-rules 2>/dev/null || true
+    ;;
+esac
+if [ "$1" = purge ]; then
+  # Le réglage « réveil coupé », s'il a été posé.
+  rm -rf /etc/grenos-console
+fi
+exit 0

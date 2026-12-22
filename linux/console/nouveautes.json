@@ -1,0 +1,17 @@
+{
+  "lisez-moi": "Les nouveautés de grenOS Console, la plus récente en premier. À part de celles de grenOS : une mise à jour de la Console est un paquet à elle (grenos-console), publié seul. Ajouter une entrée EN TÊTE avec la nouvelle version de VERSION. Écrit pour la personne.",
+  "nouveautes": [
+    {
+      "version": "0.2.0",
+      "date": "2026-12-21",
+      "titre": "Une vraie console : jeu en cours, bouton Xbox, amis, guide de départ",
+      "texte": "La Console devient une application : elle s'installe depuis Paramètres et se met à jour à part de grenOS. Un jeu quitté reste ouvert, le bouton Xbox te ramène à la Console depuis un jeu ou le bureau, et la Console demande avant de fermer un jeu pour en lancer un autre. Nouveau : la Bibliothèque par catégories, une Boutique en vitrine, des Réglages rangés, tes amis Steam et ce à quoi ils jouent, le bureau grenOS à un bouton, le choix de démarrer sur la Console, et un guide de départ."
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-21",
+      "titre": "Première version de grenOS Console",
+      "texte": "Le mode jeu de grenOS : tes jeux en grandes tuiles, tout à la manette, un clavier virtuel en français, la mise en veille, et le réveil du PC par la manette."
+    }
+  ]
+}

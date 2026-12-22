@@ -1,0 +1,38 @@
+#!/bin/sh
+# grenOS Console — autoriser une manette USB à réveiller le PC en veille.
+#
+#   reveil-parents /sys/devices/pci0000:00/0000:00:14.0/usb1/1-3
+#
+# Appelé par la règle udev 90-grenos-console-reveil.rules (root). Remonte de
+# la manette jusqu'au contrôleur USB et écrit « enabled » dans chaque
+# power/wakeup trouvé : sans ça, le signal s'arrête au premier concentrateur.
+# La valeur d'avant est notée UNE fois par fichier dans
+# /run/grenos-console/reveil-avant (en mémoire : vidé à l'arrêt), pour que
+# la désinstallation ou « Désactiver » remette exactement l'état d'avant.
+set -eu
+
+chemin=${1:-}
+case "$chemin" in
+  /sys/devices/*) ;;
+  *) exit 0 ;;
+esac
+# Coupé par la personne dans la Console.
+[ -e /etc/grenos-console/reveil-coupe ] && exit 0
+
+memoire=/run/grenos-console/reveil-avant
+mkdir -p /run/grenos-console
+touch "$memoire"
+
+d=$chemin
+while [ "$d" != /sys/devices ] && [ "$d" != / ] && [ -n "$d" ]; do
+  f=$d/power/wakeup
+  if [ -w "$f" ]; then
+    v=$(cat "$f" 2>/dev/null || true)
+    if [ "$v" = enabled ] || [ "$v" = disabled ]; then
+      grep -qF "$f " "$memoire" || printf '%s %s\n' "$f" "$v" >> "$memoire"
+      [ "$v" = enabled ] || echo enabled > "$f" || true
+    fi
+  fi
+  d=$(dirname "$d")
+done
+exit 0

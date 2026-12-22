@@ -53,6 +53,15 @@
         return a.reponses.compte + "@grenos";
       }
       case "apparence": return { theme: "nuit", accent: "violet", effets: "equilibres" };
+      // Paramètres → Mode jeu : « ?console » pour la voir installée.
+      case "mode_jeu_etat": return { installe: location.search.includes("console"), version: location.search.includes("console") ? "0.2.0" : null,
+        disponible: a && a.enLigne ? "0.2.0" : null, demarrage: "grenos", message: null };
+      case "mode_jeu_installer": {
+        const e = (window.APERCU_ECOUTE || {})["mode-jeu"];
+        let part = 0;
+        const m = setInterval(() => { part += 20; e && e({ part, texte: part < 100 ? `Téléchargement ${part} %` : "grenOS Console 0.2.0 est installée.", fin: part >= 100, bien: true }); if (part >= 100) clearInterval(m); }, 300);
+        return null;
+      }
       case "maj_etat": return { disponibles: 37, flatpak: 3, date: "2026-11-17 08:12", telechargee: true, arme: false, mode: "automatiques", dernier_resultat: "ok 12", en_cours: false,
         paquets: ["linux-image-amd64", "firefox-esr", "libwebkit2gtk-4.1-0", "grenos-desktop", "mesa-vulkan-drivers", "openssl", "systemd", "pipewire"],
         nouveautes_a_venir: [

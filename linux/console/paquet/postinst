@@ -1,0 +1,9 @@
+#!/bin/sh
+# grenos-console : après l'installation. Rien ne démarre tout seul : pas de
+# service, pas de démarrage automatique. On applique seulement la règle
+# « réveil par la manette » à la manette déjà branchée.
+set -e
+if [ "$1" = configure ]; then
+  /usr/lib/grenos-console/grenos-console-reveil activer || true
+fi
+exit 0

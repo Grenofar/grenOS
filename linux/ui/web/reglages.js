@@ -1,4 +1,4 @@
-// Les Réglages : douze pages dans un volet, et rien qui demande de connaître
+// Les Réglages : treize pages dans un volet, et rien qui demande de connaître
 // Linux. Toutes se remplissent dès l'ouverture, une par une (la page visible
 // d'abord) : la fenêtre s'affiche tout de suite, et les lignes que la CI
 // attend de chaque page arrivent quand même.
@@ -8,7 +8,7 @@
   const PAGES = [
     ["apparence", "Apparence", "palette"], ["ecran", "Écran", "bureau"], ["son", "Son", "son"],
     ["reseau", "Réseau", "wifi"], ["compte", "Compte", "compte"], ["heure", "Heure et date", "sablier"],
-    ["applications", "Applications", "paquet"], ["maj", "Mises à jour", "maj"], ["composants", "Mise à jour composant", "cpu"],
+    ["applications", "Applications", "paquet"], ["modejeu", "Mode jeu", "manette"], ["maj", "Mises à jour", "maj"], ["composants", "Mise à jour composant", "cpu"],
     ["securite", "Sécurité", "bouclier"], ["materiel", "Matériel", "ram"], ["partitions", "Partitions", "disque"],
   ];
   const D = { pages: {} };
@@ -97,6 +97,7 @@
   const CONSTRUIRE = {
     partitions: () => pagePartitions(),
     applications: () => pageApplications(),
+    modejeu: () => pageModeJeu(),
     async apparence() {
       const a = await api.appeler("apparence");
       const dire = el("p.note");
@@ -693,6 +694,75 @@
         note("Elles font partie de grenOS : le bureau, la barre ou l'installation en dépendent. Elles se mettent à jour avec le système, mais ne se désinstallent pas.")) : null,
       carte(ligne("Installer d'autres applications", bouton("Ouvrir GrenPlace", "", () => ouvrirProgramme("grenplace"))),
         note("Un clic droit sur une application du menu Démarrer propose aussi « Désinstaller… »."))];
+  }
+
+  // MODE JEU (21 décembre). Grenofar : « le truc pour passer de grenOS à
+  // grenOS Console ». La Console n'est PAS dans grenOS : ce bouton la
+  // télécharge depuis la page GitHub de grenOS, et seulement quand on clique.
+  // Désinstaller remet le PC comme avant (mode_jeu.rs).
+  async function pageModeJeu() {
+    const corps = el("div.rg-modejeu");
+    const dire = el("p.note.rg-note");
+    const barre = el("i", { style: "width:2%" });
+    const progres = el("div.progression", barre);
+    progres.hidden = true;
+    let ecoute = false;
+    const suivre = () => {
+      if (ecoute) return;
+      ecoute = true;
+      api.ecouter("mode-jeu", (a) => {
+        progres.hidden = a.fin;
+        barre.style.width = `${Math.max(2, a.part)}%`;
+        dire.textContent = a.texte;
+        if (a.fin) { toast(a.texte); dessiner(); }
+      });
+    };
+    const installer = async () => {
+      suivre();
+      progres.hidden = false;
+      dire.textContent = "Préparation…";
+      try { await api.appeler("mode_jeu_installer"); } catch (e) { dire.textContent = String(e); progres.hidden = true; }
+    };
+    async function dessiner(enLigne = false) {
+      const e = await api.appeler("mode_jeu_etat", { enLigne });
+      if (!e.installe) {
+        corps.replaceChildren(
+          carte(ligne("grenOS Console", bouton("Installer grenOS Console", "principal", installer)),
+            note("Une deuxième interface, façon console de salon : tes jeux en grand, tout à la manette (et au clavier), un clavier virtuel, tes amis Steam, le navigateur, la veille et le réveil par la manette. Le bureau grenOS reste à un bouton."),
+            note("Rien n'est installé tant que tu ne cliques pas : elle se télécharge depuis la page GitHub de grenOS (environ 2 Mo), et « Désinstaller » remet le PC exactement comme avant."),
+            progres, dire));
+        return;
+      }
+      const demarrage = choix([["grenos", "Le bureau grenOS"], ["console", "grenOS Console"]], e.demarrage, async (v) => {
+        try { await api.appeler("mode_jeu_demarrage", { choix: v }); toast(v === "console" ? "Au prochain démarrage : grenOS Console." : "Au prochain démarrage : le bureau grenOS."); }
+        catch (x) { dire.textContent = String(x); }
+      });
+      const zoneRetrait = el("div.rg-app-confirmer", { hidden: true });
+      const retirer = bouton("Désinstaller", "", () => {
+        zoneRetrait.hidden = !zoneRetrait.hidden;
+        const go = bouton("Désinstaller grenOS Console", "danger", async () => {
+          go.disabled = true;
+          dire.textContent = "Désinstallation… le mot de passe administrateur peut être demandé.";
+          try { const r = await api.appeler("mode_jeu_desinstaller"); toast(r); dire.textContent = r; dessiner(); }
+          catch (x) { dire.textContent = String(x); go.disabled = false; }
+        });
+        zoneRetrait.replaceChildren(el("p.rg-note", el("b", "Désinstaller grenOS Console ?"), " ",
+          "Tout part : l'application, la règle de réveil par la manette, le choix de démarrage et ce qu'elle a gardé dans ton dossier. Tes jeux ne bougent pas."),
+          el("div.rg-rangee", go, bouton("Annuler", "discret", () => { zoneRetrait.hidden = true; })));
+      });
+      const maj = e.disponible && e.version && e.disponible !== e.version
+        ? bouton(`Mettre à jour (${e.disponible})`, "principal", installer)
+        : bouton("Chercher une mise à jour", "", async () => { dire.textContent = "Je demande à GitHub…"; await dessiner(true); });
+      corps.replaceChildren(
+        carte(ligne("Passer à grenOS Console", bouton("Ouvrir grenOS Console", "principal", () => api.appeler("mode_jeu_ouvrir").catch((x) => { dire.textContent = String(x); }))),
+          note("Le bureau grenOS reste ouvert dessous : dans la Console, la tuile « Bureau grenOS » ou le bouton Xbox te ramènent ici.")),
+        carte(ligne("Au démarrage du PC, ouvrir", demarrage), note("Le même choix est dans les Réglages de la Console.")),
+        carte(ligne(`Version ${e.version}`, maj), note(e.message || "Ses mises à jour arrivent à part de celles de grenOS, depuis GitHub."), progres, dire),
+        carte(ligne("Retirer grenOS Console", retirer), zoneRetrait));
+      if (enLigne && e.disponible && e.disponible === e.version) dire.textContent = "grenOS Console est à jour.";
+    }
+    await dessiner();
+    return [titre("Mode jeu", "grenOS Console : tes jeux à la manette, comme sur une console."), corps];
   }
 
   async function garnir(cle) {
