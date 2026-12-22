@@ -22,15 +22,20 @@ mod steam_compte;
 
 mod amis;
 mod applis;
+mod chargement;
+mod connexion;
 mod console;
+mod fenetres;
 mod manette;
 mod navigateur;
 mod pointeur;
+mod suivi;
 mod systeme;
 
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU8, Ordering};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 fn prise() -> PathBuf {
@@ -49,19 +54,31 @@ fn deja_ouverte() -> bool {
     }
 }
 
-/// Faire revenir la Console (cachée pendant un jeu ou le bureau). Sous
-/// Openbox, une fenêtre plein écran cachée puis remontrée peut rester
+/// Comment la Console est à l'écran : cachée, en grand, ou en volet
+/// par-dessus le jeu.
+pub const CACHEE: u8 = 0;
+pub const PLEINE: u8 = 1;
+pub const VOLET: u8 = 2;
+static FORME: AtomicU8 = AtomicU8::new(PLEINE);
+
+pub fn forme() -> u8 { FORME.load(Ordering::SeqCst) }
+
+/// Faire revenir la Console (cachée pendant un jeu ou le bureau), en grand.
+/// Sous Openbox, une fenêtre plein écran cachée puis remontrée peut rester
 /// derrière ou hors écran : on la remet en plein écran et au premier plan,
 /// et on le redemande un instant plus tard.
 pub fn montrer(app: &tauri::AppHandle) {
     // La manette pilote de nouveau la Console, plus une souris.
-    applis::MODE_SOURIS.store(false, std::sync::atomic::Ordering::SeqCst);
+    applis::MODE_SOURIS.store(false, Ordering::SeqCst);
     pointeur::fermer_clavier(app);
     let Some(f) = app.get_webview_window("console") else {
         systeme::dire("montrer : pas de fenêtre");
         return;
     };
+    let avant = FORME.swap(PLEINE, Ordering::SeqCst);
     systeme::dire("montrer");
+    suivi::console_revenue();
+    if avant == VOLET { hors_gestionnaire(&f, false); }
     let _ = f.unminimize();
     let _ = f.show();
     let _ = f.set_always_on_top(true);
@@ -72,21 +89,93 @@ pub fn montrer(app: &tauri::AppHandle) {
         std::thread::sleep(std::time::Duration::from_millis(400));
         let app3 = app2.clone();
         let _ = app2.run_on_main_thread(move || {
+            if forme() != PLEINE { return; }
             if let Some(f) = app3.get_webview_window("console") {
                 let _ = f.set_focus();
-                // Au premier plan le temps de revenir, pas au-dessus de tout ensuite.
-                let _ = f.set_always_on_top(false);
+                // Au premier plan le temps de revenir, pas au-dessus de tout
+                // ensuite — sauf pendant un chargement (suivi.rs).
+                if !suivi::en_attente() { let _ = f.set_always_on_top(false); }
             }
         });
     });
 }
 
+/// La même chose, depuis n'importe quel fil.
+pub fn montrer_bientot(app: &tauri::AppHandle) {
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || montrer(&app2));
+}
+
+/// Le volet du bouton Xbox, PAR-DESSUS le jeu et sans lui prendre le focus :
+/// beaucoup de jeux en plein écran se réduisent dès qu'ils le perdent
+/// (Rocket League, War Robots), et on ne voyait plus que le vide. Une fenêtre
+/// hors du gestionnaire (« override-redirect ») passe au-dessus d'un plein
+/// écran, et le jeu ne sait pas qu'elle est là. La manette, elle, est
+/// réservée au volet tant qu'il est ouvert (manette::tenir).
+pub fn montrer_volet(app: &tauri::AppHandle) {
+    applis::MODE_SOURIS.store(false, Ordering::SeqCst);
+    pointeur::fermer_clavier(app);
+    let Some(f) = app.get_webview_window("console") else { return };
+    if FORME.swap(VOLET, Ordering::SeqCst) == VOLET { return; }
+    manette::tenir(true);
+    systeme::dire("volet");
+    hors_gestionnaire(&f, true);
+}
+
+/// Sortir la fenêtre du gestionnaire de fenêtres (et la montrer), ou l'y
+/// rendre (elle reste cachée : `montrer` la remet en plein écran).
+fn hors_gestionnaire(f: &tauri::WebviewWindow, oui: bool) {
+    use gtk::prelude::*;
+    let Ok(g) = f.gtk_window() else { return };
+    g.hide();
+    let Some(x) = g.window() else { return };
+    x.set_override_redirect(oui);
+    g.set_accept_focus(!oui);
+    if !oui { x.shape_combine_region(None, 0, 0); return; }
+    let zone = suivi::ecran_du_jeu().and_then(|(px, py)| {
+        let d = gtk::gdk::Display::default()?;
+        d.monitor_at_point(px, py)
+    }).or_else(|| gtk::gdk::Display::default().and_then(|d| d.monitor_at_window(&x))).map(|m| m.geometry());
+    if let Some(z) = zone {
+        g.resize(z.width(), z.height());
+        g.move_(z.x(), z.y());
+        x.move_resize(z.x(), z.y(), z.width(), z.height());
+    }
+    g.show();
+    if let Some(z) = zone { x.move_resize(z.x(), z.y(), z.width(), z.height()); }
+    x.raise();
+}
+
+/// Sans compositeur, rien n'est transparent : le milieu du volet cacherait le
+/// jeu. La page dit où sont ses deux panneaux, et la fenêtre prend leur forme.
+#[tauri::command]
+fn console_volet_forme(app: tauri::AppHandle, panneaux: Vec<(i32, i32, i32, i32)>) {
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        use gtk::prelude::*;
+        if forme() != VOLET { return; }
+        let Some(x) = app2.get_webview_window("console").and_then(|f| f.gtk_window().ok()).and_then(|g| g.window()) else { return };
+        if x.display().default_screen().is_composited() || panneaux.is_empty() { return; }
+        let r = gtk::cairo::Region::create();
+        for (a, b, l, h) in panneaux { let _ = r.union_rectangle(&gtk::cairo::RectangleInt::new(a, b, l, h)); }
+        x.shape_combine_region(Some(&r), 0, 0);
+    });
+}
+
+/// La page quitte le volet pour la Console entière.
+#[tauri::command]
+fn console_montrer(app: tauri::AppHandle) { montrer_bientot(&app); }
+
 /// Cacher la Console : le jeu ou le bureau est dessous, elle reste ouverte.
 pub fn cacher(app: &tauri::AppHandle) {
-    applis::MODE_SOURIS.store(false, std::sync::atomic::Ordering::SeqCst);
-    if let Some(f) = app.get_webview_window("console") {
-        let _ = f.hide();
-    }
+    applis::MODE_SOURIS.store(false, Ordering::SeqCst);
+    let avant = FORME.swap(CACHEE, Ordering::SeqCst);
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(f) = app2.get_webview_window("console") {
+            if avant == VOLET { hors_gestionnaire(&f, false); } else { let _ = f.hide(); }
+        }
+    });
 }
 
 fn ecouter_prise(app: tauri::AppHandle) {
@@ -106,10 +195,29 @@ fn ecouter_prise(app: tauri::AppHandle) {
     });
 }
 
+fn attendre_gestionnaire() {
+    let Some(e) = fenetres::Ecran::ouvrir() else { return };
+    for _ in 0..200 {
+        if e.gestionnaire() { return; }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    systeme::dire("pas de gestionnaire de fenêtres après dix secondes");
+}
+
 fn main() {
+    match std::env::args().nth(1).as_deref() {
+        // L'écran de connexion à la manette (LightDM le lance, avant toute session).
+        Some("--connexion") => return connexion::ouvrir(),
+        // Le chargement, entre la connexion et la Console.
+        Some("--chargement") => return chargement::ouvrir(),
+        _ => {}
+    }
     if deja_ouverte() {
         return;
     }
+    // En session Console, on arrive avant le gestionnaire de fenêtres : sans
+    // lui, pas de plein écran.
+    if suivi::en_session() { attendre_gestionnaire(); }
     tauri::Builder::default()
         .setup(|app| {
             let fenetre = WebviewWindowBuilder::new(app, "console", WebviewUrl::App("index.html".into()))
@@ -125,6 +233,8 @@ fn main() {
             pointeur::demarrer(app.handle().clone());
             manette::ecouter(app.handle().clone());
             console::surveiller_jeu(app.handle().clone());
+            suivi::surveiller(app.handle().clone());
+            console::garde_de_la_page();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -144,6 +254,7 @@ fn main() {
             console::console_demarrage,
             console::console_jeu_ouvert,
             console::console_suivre,
+            console::console_oublier,
             console::console_fermer_jeu,
             console::installer,
             amis::console_amis,
@@ -167,6 +278,14 @@ fn main() {
             pointeur::console_souris_vitesse,
             console::console_eteindre,
             console::console_journal,
+            console::console_prete,
+            console_montrer,
+            console_volet_forme,
+            suivi::console_arriere,
+            suivi::console_arriere_voir,
+            suivi::console_arriere_fermer,
+            suivi::console_lanceur,
+            suivi::console_attente_voir,
         ])
         .run(tauri::generate_context!())
         .expect("grenOS Console n'a pas pu démarrer");

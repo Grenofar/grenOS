@@ -150,14 +150,20 @@ pub async fn mode_jeu_desinstaller() -> Result<String, String> {
 #[tauri::command]
 pub fn mode_jeu_demarrage(choix: String) -> Result<(), String> {
     let f = fichier_demarrage();
-    match choix.as_str() {
+    let fait = match choix.as_str() {
         "console" => {
             fs::create_dir_all(f.parent().unwrap()).map_err(|e| e.to_string())?;
             fs::write(&f, "console\n").map_err(|e| e.to_string())
         }
         "grenos" => { let _ = fs::remove_file(&f); Ok(()) }
         _ => Err("choix inconnu".into()),
+    };
+    // La Console a son écran de connexion, à la manette : il va avec ce choix.
+    const CONNEXION: &str = "/usr/lib/grenos-console/connexion-choix";
+    if fait.is_ok() && Path::new(CONNEXION).is_file() {
+        crate::systeme::detacher("pkexec", &[CONNEXION, if choix == "console" { "activer" } else { "desactiver" }])?;
     }
+    fait
 }
 
 /// Passer à la Console, maintenant.

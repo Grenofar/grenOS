@@ -6,4 +6,8 @@ case "$1" in
   remove|upgrade|deconfigure)
     /usr/lib/grenos-console/grenos-console-reveil restaurer || true ;;
 esac
+# Retirée pour de bon : l'écran de connexion de grenOS revient.
+if [ "$1" = remove ]; then
+  /usr/lib/grenos-console/connexion-choix desactiver || true
+fi
 exit 0

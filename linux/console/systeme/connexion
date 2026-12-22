@@ -1,0 +1,14 @@
+#!/bin/sh
+# grenOS Console — l'écran de connexion à la manette, lancé par LightDM.
+#
+# LA RÈGLE : on doit toujours pouvoir se connecter. Si celui de la Console ne
+# s'ouvre pas ou s'arrête, celui de grenOS prend sa place aussitôt.
+#
+# LightDM arrête l'écran de connexion par SIGTERM une fois la session ouverte :
+# on le transmet, sinon la Console resterait sur l'écran de la session.
+/usr/bin/grenos-console --connexion &
+enfant=$!
+trap 'kill -TERM "$enfant" 2>/dev/null; exit 0' TERM INT HUP
+wait "$enfant"
+trap - TERM INT HUP
+exec /usr/sbin/lightdm-gtk-greeter

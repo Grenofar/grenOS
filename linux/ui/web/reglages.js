@@ -755,8 +755,8 @@
         : bouton("Chercher une mise à jour", "", async () => { dire.textContent = "Je demande à GitHub…"; await dessiner(true); });
       corps.replaceChildren(
         carte(ligne("Passer à grenOS Console", bouton("Ouvrir grenOS Console", "principal", () => api.appeler("mode_jeu_ouvrir").catch((x) => { dire.textContent = String(x); }))),
-          note("Le bureau grenOS reste ouvert dessous : dans la Console, la tuile « Bureau grenOS » ou le bouton Xbox te ramènent ici.")),
-        carte(ligne("Au démarrage du PC, ouvrir", demarrage), note("Le même choix est dans les Réglages de la Console.")),
+          note("Dans la Console, « Revenir sur grenOS » te ramène au bureau.")),
+        carte(ligne("Au démarrage du PC, ouvrir", demarrage), note("Avec la Console, le mot de passe se tape à la manette et le bureau ne s'ouvre pas. Le même choix est dans ses Réglages.")),
         carte(ligne(`Version ${e.version}`, maj), note(e.message || "Ses mises à jour arrivent à part de celles de grenOS, depuis GitHub."), progres, dire),
         carte(ligne("Retirer grenOS Console", retirer), zoneRetrait));
       if (enLigne && e.disponible && e.disponible === e.version) dire.textContent = "grenOS Console est à jour.";

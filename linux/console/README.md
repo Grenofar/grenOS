@@ -5,7 +5,7 @@ jeux en grandes tuiles, tout à la manette (et aussi au clavier et à la
 souris), un clavier virtuel AZERTY avec les accents français, tes amis Steam, la
 mise en veille, le réveil par la manette, et le bureau grenOS à un bouton.
 
-**État : version 0.3.** `app/` est l'application (Rust, Tauri,
+**État : version 0.4.** `app/` est l'application (Rust, Tauri,
 comme `linux/ui`) ; `web/` ses pages. Dans un simple navigateur
 (`apercu.py`), les mêmes pages tournent en **maquette** : lancements,
 installations, veille et désinstallation y sont simulés.
@@ -15,7 +15,7 @@ installations, veille et désinstallation y sont simulés.
 - grenOS de base ne contient **rien** de la Console, sauf la carte « Mode
   jeu » de Paramètres (`linux/ui/src/mode_jeu.rs` et la page « Mode jeu » de `reglages.js`) :
   un bouton, et le code qui va chercher le paquet ; et, dans
-  `grenos-session`, la ligne qui ouvre la Console au démarrage **si** elle
+  `grenos-session`, ce qui ouvre la Console à la place du bureau **si** elle
   est installée **et** que la personne l'a choisi.
 - Rien de ce dossier n'entre dans `linux/config/includes.chroot`, dans le
   paquet `grenos-desktop` ou dans l'ISO.
@@ -35,9 +35,9 @@ installations, veille et désinstallation y sont simulés.
 | grenOS installé, Console pas installée | rien |
 | Paramètres → « Installer grenOS Console » | téléchargement depuis `github.com/Grenofar/grenOS/releases/download/…` dans `~/.cache/grenos/console/`, somme SHA-256 vérifiée, `apt-get install ./…deb`, puis le `.deb` téléchargé est effacé |
 | Paquet installé | les fichiers de la liste ci-dessous ; la règle de réveil s'applique à la manette déjà branchée. **Aucun service, aucun démarrage automatique** : la Console ne tourne que quand on l'ouvre (menu, ou au démarrage si on l'a choisi) |
-| Réglages → Démarrage → « grenOS Console » | `~/.config/grenos/demarrage` contient `console` ; `grenos-session` ouvre la Console au démarrage, le bureau reste dessous |
+| Réglages → Démarrage → « grenOS Console » | `~/.config/grenos/demarrage` contient `console` ; `grenos-session` ouvre la Console **à la place** du bureau ; l'écran de connexion devient celui de la Console (`connexion-choix activer`). Revenir à « Bureau » remet l'écran de connexion de grenOS |
 | Réglages → couper « Réveil par la manette » | `/etc/grenos-console/reveil-coupe`, et les ports USB reprennent leur réglage d'avant |
-| Paramètres → « Désinstaller » | `apt-get purge grenos-console` : les ports USB reprennent leur réglage d'avant (prerm), dpkg retire les fichiers, le postrm efface `/run/grenos-console` et `/etc/grenos-console` ; puis `~/.local/share/fr.grenos.console`, `~/.cache/fr.grenos.console`, `~/.cache/grenos/console`, `~/.config/grenos-console` (la clé Steam) et `~/.config/grenos/demarrage` sont effacés |
+| Paramètres → « Désinstaller » | `apt-get purge grenos-console` : les ports USB reprennent leur réglage d'avant et l'écran de connexion de grenOS revient (prerm), dpkg retire les fichiers, le postrm efface `/run/grenos-console` et `/etc/grenos-console` ; puis `~/.local/share/fr.grenos.console`, `~/.cache/fr.grenos.console`, `~/.cache/grenos/console`, `~/.config/grenos-console` (la clé Steam) et `~/.config/grenos/demarrage` sont effacés |
 
 Les fichiers du paquet (`paquet/construire.sh`) :
 
@@ -47,23 +47,60 @@ Les fichiers du paquet (`paquet/construire.sh`) :
 /usr/share/icons/hicolor/512x512/apps/grenos-console.png
 /usr/lib/grenos-console/reveil-parents                appelé par la règle udev
 /usr/lib/grenos-console/grenos-console-reveil         le réglage, par pkexec
+/usr/lib/grenos-console/session, bureau               la session sans bureau
+/usr/lib/grenos-console/connexion, connexion-choix    la connexion à la manette
+/usr/share/xgreeters/grenos-console-connexion.desktop
 /usr/lib/udev/rules.d/90-grenos-console-reveil.rules
 /usr/share/polkit-1/actions/fr.grenos.console.policy
 /usr/share/doc/grenos-console/README.md
 ```
 
+## Démarrer sur la Console : pas de bureau
+
+1. **La connexion** (`app/src/connexion.rs`, `web/connexion.*`) : un écran de
+   connexion LightDM, au clavier virtuel ou au vrai clavier. S'il ne s'ouvre
+   pas, ou s'arrête, `systeme/connexion` lance celui de grenOS
+   (`lightdm-gtk-greeter`) : on peut toujours se connecter.
+2. **Le chargement** (`app/src/chargement.rs`) : `grenos-session` le pose tout
+   de suite ; la Console l'enlève quand sa page est dessinée.
+3. **La Console** : `systeme/session` la tient ouverte. Tombée, elle revient ;
+   tombée trois fois de suite, ou quittée, le bureau s'ouvre.
+4. **« Revenir sur grenOS »** : `systeme/bureau ouvrir` lance le fond, la barre
+   et la touche Windows. Le bouton Xbox les referme ; les applications ouvertes
+   depuis le bureau continuent.
+
+Une Console d'avant la 0.4 n'a pas `systeme/session` : `grenos-session` garde
+alors le bureau dessous, comme avant.
+
+## Un seul chargement, puis le jeu
+
+`app/src/suivi.rs` regarde les fenêtres (`fenetres.rs`). Après « Jouer », la
+Console garde le chargement devant tout jusqu'à la fenêtre du jeu. Steam, Epic
+et Heroic sont réduits dès qu'ils s'ouvrent, sauf s'ils demandent de se
+connecter, ou si on les a ouverts exprès. Au bout de 20 s, « Voir ce qu'il
+attend » (X) les montre.
+
+- **En arrière-plan** (menu ☰ et volet) : ce qui est ouvert, à voir (A) ou à
+  fermer (X). Un lanceur dont le jeu a besoin est marqué « Pour ton jeu ».
+- **Le volet** (bouton Xbox pendant un jeu) est une fenêtre hors gestionnaire
+  (override-redirect) qui ne prend pas le focus : le jeu ne sait pas qu'elle est
+  là et reste affiché. La manette lui est réservée (EVIOCGRAB) tant qu'elle est
+  ouverte.
+- **Un jeu qui se réduit tout seul** en perdant le focus est remis à l'écran,
+  sans lui rendre le focus (trois fois en dix secondes au plus).
+
 ## Jeu en cours, bouton Xbox, bureau
 
 - Un jeu lancé depuis la Console la cache : le jeu a l'écran. Le **bouton
-  Xbox** la fait revenir, **sans fermer le jeu** (`app/src/manette.rs` lit
+  Xbox** ouvre le volet par-dessus, **sans fermer le jeu** (`app/src/manette.rs` lit
   le bouton dans `/dev/input`, même quand le jeu a le focus).
 - Lancer un autre jeu alors qu'un jeu est ouvert : la Console **demande**
   (« Fermer X et lancer Y », « Revenir à X », « Annuler »). Fermer : le
   groupe de processus du jeu Steam, les processus du jeu Epic ou Heroic
   (reconnus à son dossier), ou `flatpak kill`.
 - Un jeu quitté depuis son propre menu : la Console revient d'elle-même.
-- « Bureau grenOS » (une tuile de l'accueil, le menu ☰, les Réglages) : la
-  Console se cache, le bureau et ses applications sont dessous ; le bouton
+- « Revenir sur grenOS » (une tuile de l'accueil, le menu ☰, le volet, les
+  Réglages) : la Console se cache et le bureau est là ; le bouton
   Xbox ou « grenOS Console » dans le menu la rappellent.
 - Une seule Console à la fois (prise Unix dans `$XDG_RUNTIME_DIR`).
 
@@ -180,7 +217,8 @@ Menu valide, B ferme. Au vrai clavier, on tape directement.
   inclus tels quels, `console.rs` (version, mise à jour, désinstaller,
   réveil, veille, bureau, démarrage, jeu ouvert), `manette.rs` (le bouton
   Xbox), `amis.rs` (Steam).
-- `systeme/` — la règle udev, ses deux assistants et l'action polkit.
+- `systeme/` — la règle udev, ses deux assistants, la session, le bureau à la
+  demande, l'écran de connexion et les actions polkit.
 - `paquet/` — `control`, `postinst`, `prerm`, `postrm`, `construire.sh`.
 - `parametres/carte-mode-jeu.js` — la carte de Paramètres, et le cahier des
   charges des commandes Rust `console_etat`, `console_installer`,
@@ -200,8 +238,8 @@ GrenLaunch.
 ## Essayer l'application sur un PC grenOS
 
 ```bash
-sh linux/console/paquet/construire.sh 0.3.1 /tmp/console
-sudo apt install /tmp/console/grenos-console_0.3.1_amd64.deb
+sh linux/console/paquet/construire.sh 0.4.0 /tmp/console
+sudo apt install /tmp/console/grenos-console_0.4.0_amd64.deb
 ```
 
 Puis « grenOS Console » dans le menu des applications. Pour tout retirer :

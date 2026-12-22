@@ -158,11 +158,12 @@ pub fn console_quitter(app: tauri::AppHandle) {
     app.exit(0);
 }
 
-/// Le bureau grenOS est sous la Console : on la cache, elle reste ouverte.
+/// Revenir sur grenOS. En session Console, le bureau n'est pas là : on l'ouvre
+/// (suivi.rs). Sinon il est dessous. La Console, elle, reste ouverte.
 /// Le bouton Xbox (manette.rs) ou « grenOS Console » dans le menu la rappellent.
 #[tauri::command]
-pub fn console_bureau(app: tauri::AppHandle) -> Geste {
-    crate::cacher(&app);
+pub async fn console_bureau(app: tauri::AppHandle) -> Geste {
+    crate::suivi::ouvrir_bureau(&app);
     Geste { geste: "bureau".into() }
 }
 
@@ -179,6 +180,37 @@ pub fn console_eteindre() -> Result<Geste, String> {
     Ok(Geste { geste: "systemctl poweroff".into() })
 }
 
+/// L'écran de connexion à la manette, ou celui de grenOS (droits système).
+fn connexion_manette(oui: bool) {
+    const AIDE: &str = "/usr/lib/grenos-console/connexion-choix";
+    if !Path::new(AIDE).is_file() { return; }
+    let ok = Command::new("pkexec").args([AIDE, if oui { "activer" } else { "desactiver" }]).stdin(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
+    dire(&format!("connexion à la manette : {} ({})", if oui { "oui" } else { "non" }, if ok { "fait" } else { "refusé" }));
+}
+
+static PRETE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// La page est dessinée : le chargement du démarrage peut s'effacer.
+#[tauri::command]
+pub fn console_prete() {
+    PRETE.store(true, std::sync::atomic::Ordering::SeqCst);
+    let _ = Command::new("pkill").args(["-TERM", "-u", &sortie("id", &["-u"]).trim().to_string(), "-f", "^/usr/bin/grenos-console --chargement"]).status();
+}
+
+/// En session Console, rien n'est dessous : une page qui ne se dessine pas
+/// serait un écran vide. On s'arrête alors en échec, et la session (paquet,
+/// systeme/session) relance la Console, puis ouvre le bureau.
+pub fn garde_de_la_page() {
+    if !crate::suivi::en_session() { return; }
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(40));
+        if !PRETE.load(std::sync::atomic::Ordering::SeqCst) {
+            dire("la page ne s'est pas dessinée en 40 s : on s'arrête");
+            std::process::exit(3);
+        }
+    });
+}
+
 #[derive(Serialize)]
 pub struct Demarrage { choix: String }
 
@@ -186,7 +218,7 @@ pub struct Demarrage { choix: String }
 /// n'existe que si la personne choisit la Console ; grenos-session le lit
 /// (et ne fait rien si la Console n'est pas installée).
 #[tauri::command]
-pub fn console_demarrage(choix: Option<String>) -> Result<Demarrage, String> {
+pub async fn console_demarrage(choix: Option<String>) -> Result<Demarrage, String> {
     let chemin = maison().join(".config/grenos/demarrage");
     match choix.as_deref() {
         Some("console") => {
@@ -198,6 +230,8 @@ pub fn console_demarrage(choix: Option<String>) -> Result<Demarrage, String> {
         None => {}
     }
     let console = fs::read_to_string(&chemin).map(|t| t.trim() == "console").unwrap_or(false);
+    // L'écran de connexion à la manette va avec ce choix.
+    if let Some(c) = &choix { connexion_manette(c == "console"); }
     Ok(Demarrage { choix: if console { "console" } else { "grenos" }.into() })
 }
 
@@ -309,9 +343,17 @@ static SUIVI: Mutex<Option<Suivi>> = Mutex::new(None);
 
 /// La page dit quel jeu elle vient de lancer ; on le regarde vivre.
 #[tauri::command]
-pub fn console_suivre(origine: String, id: String) {
+pub fn console_suivre(app: tauri::AppHandle, origine: String, id: String) {
     crate::applis::oublier_fenetre_du_jeu();
+    crate::suivi::attendre_jeu(&app, &origine, &id);
     *SUIVI.lock().unwrap() = Some(Suivi { jeu: JeuOuvert { origine, id }, vu: false });
+}
+
+/// Le lancement a échoué : on n'attend plus rien.
+#[tauri::command]
+pub fn console_oublier() {
+    *SUIVI.lock().unwrap() = None;
+    crate::suivi::oublier();
 }
 
 /// Un jeu quitté depuis son propre menu : la Console revient d'elle-même et
@@ -329,8 +371,10 @@ pub fn surveiller_jeu(app: tauri::AppHandle) {
         if suivi.vu {
             *garde = None;
             drop(garde);
+            crate::suivi::oublier();
             let _ = app.emit("console-jeu-ferme", ());
-            crate::montrer(&app);
+            // Parti sur le bureau, on y reste ; sinon la Console revient.
+            if !crate::suivi::BUREAU.load(std::sync::atomic::Ordering::SeqCst) { crate::montrer_bientot(&app); }
         }
     });
 }
@@ -341,7 +385,7 @@ pub fn surveiller_jeu(app: tauri::AppHandle) {
 /// rester. Flatpak : `flatpak kill`.
 #[tauri::command]
 pub async fn console_fermer_jeu(origine: String, id: String) -> Result<Geste, String> {
-    *SUIVI.lock().unwrap() = None;
+    console_oublier();
     match origine.as_str() {
         "steam" => {
             let pid = jeux_qui_tournent().into_iter().find(|(j, _)| j.origine == "steam" && j.id == id).and_then(|(_, p)| p.first().copied());

@@ -145,7 +145,7 @@
     D.aide.hidden = false;
     const lignes = [["a", (n && n.dataset.aide) || "Choisir"]];
     if (couches.length || onglet !== "accueil") lignes.push(["b", "Retour"]);
-    if (n && n._fiche) lignes.push(["x", "Détails"]);
+    if (n && n._fiche) lignes.push(["x", n.dataset.x || "Détails"]);
     if (!couches.length) lignes.push(["y", "Rechercher"], ["lb", ""], ["rb", "Onglets"]);
     lignes.push(["vue", "Amis"], ["menu", "Menu"]);
     if (ouvert) lignes.push(["guide", "Revenir au jeu"]);
@@ -268,29 +268,64 @@
       if (!await fermerJeu({ demander: false })) return;
     }
     try {
+      // Avant de lancer : Rust note les fenêtres déjà là, pour reconnaître celle du jeu.
+      await pont.appeler("console_suivre", { origine, id }).catch(() => {});
       const r = await pont.appeler("lance_jouer", { origine, id });
       retenir(origine, id);
       ouvert = { origine, id, nom, appid: appid || (origine === "steam" ? id : null), depuis: Date.now() };
-      pont.appeler("console_suivre", { origine, id }).catch(() => {});
       majBarre();
       lancement(nom, r && r.geste, ouvert.appid);
-    } catch (e) { toast(String(e.message || e)); }
+    } catch (e) { pont.appeler("console_oublier", {}).catch(() => {}); toast(String(e.message || e)); }
   }
 
-  /** L'écran « Lancement de … », puis le jeu (simulé dans la maquette). */
-  function lancement(nom, geste, appid) {
+  /** Le chargement : « Lancement de … », « Ouverture de … ». Il reste tant que
+   *  Rust n'a pas vu la fenêtre attendue (suivi.rs) — Steam et Epic travaillent
+   *  derrière, on ne les voit pas. */
+  let attente = null; // { noeud, note, jeu }
+  function charger(titre, { appid, geste: g, jeu = false } = {}) {
     while (couches.length) fermerCouche(couches[couches.length - 1].noeud);
+    document.body.classList.remove("superpose");
+    const note = el("div.lancement-note", { "aria-live": "polite" });
     const n = el("div.couche.lancement", { style: appid ? `--art:url("${art.heros(appid)}")` : "" },
       el("div.lancement-centre",
         el("div.roue"),
-        el("h2", `Lancement de ${nom}…`),
-        pont.SIMULE && geste ? el("p.geste", el("span", "Simulé — grenOS ferait : "), el("code", geste)) : null));
+        el("h2", titre), note,
+        pont.SIMULE && g ? el("p.geste", el("span", "Simulé — grenOS ferait : "), el("code", g)) : null));
     const c = ouvrirCouche(n, { focus: false });
     c.sansAide = true;
+    c.attente = true;
+    attente = { noeud: n, note, jeu };
     majAide();
-    entree.vibrer(120, 0.5);
-    setTimeout(() => { fermerCouche(n); dessiner(); enJeu(); }, pont.SIMULE ? 2600 : 2000);
   }
+
+  function conseil(texte) {
+    attente.note.replaceChildren(el("p", texte),
+      el("div.lancement-gestes", el("span", picto("x"), "Voir ce qu'il attend"), el("span", picto("b"), "Attendre depuis l'accueil")));
+  }
+
+  /** Le chargement s'efface. */
+  function charge() {
+    if (!attente) return;
+    fermerCouche(attente.noeud);
+    attente = null;
+    dessiner();
+  }
+
+  function lancement(nom, geste, appid) {
+    charger(`Lancement de ${nom}…`, { appid, geste, jeu: true });
+    entree.vibrer(120, 0.5);
+    if (pont.SIMULE) setTimeout(() => { charge(); enJeu(); }, 2600);
+  }
+
+  /** Ce que Rust voit pendant qu'on attend une fenêtre (suivi.rs). */
+  pont.ecouter("console-attente", ({ etat, nom }) => {
+    if (etat === "ouverture") charger(`Ouverture de ${nom}…`);
+    else if (etat === "suite") { if (ouvert) charger(`Lancement de ${ouvert.nom}…`, { appid: ouvert.appid, jeu: true }); }
+    else if (etat === "pret") { if (ouvert && attente && attente.jeu) ouvert.depuis = Date.now(); charge(); }
+    else if (etat === "reponse" && attente && attente.jeu) conseil("Il attend une réponse avant de lancer le jeu.");
+    else if (etat === "echec") { charge(); toast("Rien ne s'est ouvert. Réessaie."); }
+    else if (etat === "lent" && attente && attente.jeu) conseil("C'est plus long que d'habitude : une mise à jour, ou un premier lancement.");
+  });
 
   /** Le jeu a l'écran. Dans grenOS, la fenêtre de la Console se cache :
    *  le jeu est dessous. Le bouton Xbox la fait revenir, sans fermer le jeu. */
@@ -345,8 +380,10 @@
         el("nav.volet-menu", { "data-groupe": "volet-menu" },
           entreeVolet("v-reprendre", "jouer", ouvert ? `Reprendre ${ouvert.nom}` : "Reprendre", () => fermerVolet(true), "Reprendre"),
           entreeVolet("v-menu", "maison", "Menu principal", () => fermerVolet(false)),
+          entreeVolet("v-arriere", "grille", "En arrière-plan", () => { fermerVolet(false); panneauArriere(); }),
           entreeVolet("v-amis", "amis", "Tous mes amis", () => { fermerVolet(false); panneauAmis(); }),
           ouvert ? entreeVolet("v-fermer", "croix", `Fermer ${ouvert.nom}`, async () => { fermerVolet(false); await fermerJeu(); }) : null,
+          entreeVolet("v-bureau", "bureau", "Revenir sur grenOS", () => { fermerVolet(false); bureau(); }),
           entreeVolet("v-veille", "lune", "Mettre en veille", () => { fermerVolet(false); veille(); })),
         discordNoeud,
         el("div.volet-applis", { "data-groupe": "volet-applis" },
@@ -385,6 +422,8 @@
     c.basculer = () => { droite = droite === "amis" ? "discord" : "amis"; remplirDroite(); if (!document.body.contains(focus2.actuel)) focus2.poser(n.querySelector('[data-cle="v-reprendre"]'), { defiler: false }); if (droite === "discord") chargerDiscord().then(remplirDroite); };
     focus2.poser(n.querySelector('[data-cle="v-reprendre"]'), { defiler: false });
     majAide();
+    // Sans compositeur, la fenêtre prend la forme des deux panneaux.
+    if (!pont.SIMULE) requestAnimationFrame(() => pont.appeler("console_volet_forme", { panneaux: [...n.querySelectorAll("aside")].map((a) => a.getBoundingClientRect()).map((r) => [r.x, r.y, r.width, r.height].map((v) => Math.round(v * devicePixelRatio))) }).catch(() => {}));
     const voirDiscord = () => pont.appeler("console_discord_ici", {}).then(remplirDiscord).catch(() => {});
     voirDiscord();
     const suivre = setInterval(() => { if (document.body.contains(n)) voirDiscord(); else clearInterval(suivre); }, 3000);
@@ -411,7 +450,9 @@
       if (!pont.SIMULE) pont.appeler("console_cacher", {}).catch(() => {});
       return;
     }
-    // Le menu principal : dans la maquette, on quitte aussi l'écran du jeu.
+    // Le menu principal : la fenêtre redevient entière, et prend le focus.
+    if (!pont.SIMULE) pont.appeler("console_montrer", {}).catch(() => {});
+    // Dans la maquette, on quitte aussi l'écran du jeu.
     while (couches.length) fermerCouche(couches[couches.length - 1].noeud);
     onglet = "accueil";
     dessiner(ouvert ? "heros-reprendre" : null);
@@ -456,13 +497,14 @@
   function bureau() {
     while (couches.length) fermerCouche(couches[couches.length - 1].noeud);
     const chargement = el("div.couche.chargement-bureau",
-      el("div.lancement-centre", el("div.roue"), el("h2", "Chargement du bureau…"), el("p.geste", "Tes applications grenOS. Le bouton Xbox te ramène ici.")));
+      el("div.lancement-centre", el("div.roue"), el("h2", "Retour sur grenOS…"), el("p.geste", "Le stick déplace un petit rond, A clique. Le bouton Xbox te ramène ici.")));
     const c = ouvrirCouche(chargement, { focus: false });
     c.sansAide = true;
     majAide();
     setTimeout(async () => {
-      fermerCouche(chargement);
+      // Le bureau d'abord, puis on s'efface : jamais d'écran vide entre les deux.
       const r = await pont.appeler("console_bureau", {}).catch(() => null);
+      fermerCouche(chargement);
       if (!pont.SIMULE) return;
       const APPS = [["Fichiers", "dossier"], ["GrenPlace", "sac"], ["GrenLaunch", "manette"], ["Navigateur", "globe"], ["Paramètres", "reglages"], ["Terminal", "terminal"]];
       const n = el("div.couche.bureau-simule",
@@ -499,6 +541,8 @@
 
   async function steamInstaller(appid, nom) {
     try {
+      // Steam demande où l'installer : on le montre, avec le petit rond.
+      await pont.appeler("console_lanceur", { cle: "steam", ouvrir: false });
       const r = await pont.appeler("lance_steam_installer", { appid: Number(appid) });
       toast(`Steam s'ouvre sur l'installation de ${nom}. Le jeu apparaîtra ici dès qu'il sera prêt.`, r && r.geste);
     } catch (e) { toast(String(e.message || e)); }
@@ -506,7 +550,7 @@
 
   async function ouvrirPlateforme(plateforme, message) {
     try {
-      const r = await pont.appeler("lance_ouvrir", { plateforme });
+      const r = await pont.appeler("console_lanceur", { cle: plateforme, ouvrir: true });
       toast(message, r && r.geste);
     } catch (e) { toast(String(e.message || e)); }
   }
@@ -602,9 +646,9 @@
 
   /** Le « jeu » qui ramène au bureau grenOS, avec ses applications. */
   function tuileBureau() {
-    return tuile({ cle: "bureau", nom: "Bureau grenOS", sous: "Tes applications", couleurs: ["#0b1020", "#1e3a8a"], forme: "portrait", aide: "Aller au bureau",
+    return tuile({ cle: "bureau", nom: "Revenir sur grenOS", sous: "Le bureau, tes applications", couleurs: ["#0b1020", "#1e3a8a"], forme: "portrait", aide: "Aller au bureau",
       classe: "speciale", faire: bureau,
-      face: el("div.jaquette.face-bureau", el("div.mini-bureau", el("i"), el("i"), el("i"), el("i")), icone("bureau"), el("span.titre-jaquette", "Bureau grenOS")) });
+      face: el("div.jaquette.face-bureau", el("div.mini-bureau", el("i"), el("i"), el("i"), el("i")), icone("bureau"), el("span.titre-jaquette", "Revenir sur grenOS")) });
   }
 
   /** Le navigateur : le web à la manette. */
@@ -666,7 +710,7 @@
     const suggestions = vue.jeux.filter((j) => !j.installe && j.etat !== "indisponible" && j.steam).filter((_, i) => i % 9 === 3).slice(0, 5);
     return [
       carteReprendre(),
-      rangee("Mes jeux", [tuileBureau(), ...recents, tuileLien("tout-biblio", "Toute la bibliothèque", `${vue.bibliotheque.length} jeux`, "grille", () => allerA("bibliotheque"))], "mes-jeux"),
+      rangee("Mes jeux", [...recents, tuileLien("tout-biblio", "Toute la bibliothèque", `${vue.bibliotheque.length} jeux`, "grille", () => allerA("bibliotheque")), tuileBureau()], "mes-jeux"),
       rangeeApplications(),
       rangeeAmis(),
       rangee("Pour toi", [...suggestions.map((j) => tuileCatalogue(j)), tuileLien("vers-boutique", "Ouvrir la Boutique", `${vue.jeux.filter((j) => j.etat !== "indisponible").length} jeux`, "sac", () => allerA("boutique"), "paysage")], "pour-toi", "dans la Boutique"),
@@ -1015,9 +1059,9 @@
         el("h2", "Démarrage et bureau"),
         el("p.chapeau", "Ce que le PC ouvre quand tu l'allumes. Le même choix est dans Paramètres de grenOS."),
         ligneReglage({ cle: "dem-grenos", titre: "Le bureau grenOS", texte: "Comme d'habitude : tes applications, la barre des tâches. La Console s'ouvre quand tu veux.", coche: demarrage !== "console", aide: "Choisir", faire: () => choisirDemarrage("grenos") }),
-        ligneReglage({ cle: "dem-console", titre: "grenOS Console", texte: "Directement tes jeux, à la manette, comme une console. Le bureau reste à un bouton.", coche: demarrage === "console", aide: "Choisir", faire: () => choisirDemarrage("console") }),
+        ligneReglage({ cle: "dem-console", titre: "grenOS Console", texte: "Directement tes jeux, comme une console : le mot de passe se tape à la manette, et le bureau ne s'ouvre que si tu choisis « Revenir sur grenOS ».", coche: demarrage === "console", aide: "Choisir", faire: () => choisirDemarrage("console") }),
         el("div.separateur"),
-        ligneReglage({ cle: "bureau-maintenant", titre: "Aller au bureau maintenant", texte: "La Console reste ouverte : le bouton Xbox te ramène ici.", droite: icone("bureau"), aide: "Aller au bureau", faire: bureau }),
+        ligneReglage({ cle: "bureau-maintenant", titre: "Revenir sur grenOS maintenant", texte: "La Console reste ouverte : le bouton Xbox te ramène ici.", droite: icone("bureau"), aide: "Aller au bureau", faire: bureau }),
         ligneReglage({ cle: "veille", titre: "Mettre en veille", texte: reveil.actif ? "Une touche de la manette réveillera le PC." : "Le bouton du boîtier réveillera le PC.", droite: icone("lune"), aide: "Mettre en veille", faire: veille }),
       ];
     }
@@ -1543,13 +1587,61 @@
         ouvert ? entreeMenu("m-fermer", "croix", `Fermer ${ouvert.nom}`, () => { fermerCouche(n); fermerJeu(); }) : null,
         entreeMenu("m-accueil", "maison", "Accueil", () => allerA("accueil")),
         entreeMenu("m-amis", "amis", "Amis", () => { fermerCouche(n); panneauAmis(); }),
+        entreeMenu("m-arriere", "grille", "En arrière-plan", () => { fermerCouche(n); panneauArriere(); }),
         entreeMenu("m-chercher", "loupe", "Rechercher", () => { fermerCouche(n); recherche(); }),
-        entreeMenu("m-bureau", "bureau", "Bureau grenOS", () => { fermerCouche(n); bureau(); }),
+        entreeMenu("m-bureau", "bureau", "Revenir sur grenOS", () => { fermerCouche(n); bureau(); }),
         entreeMenu("m-web", "globe", "Navigateur", () => { fermerCouche(n); navigateur(); }),
         entreeMenu("m-veille", "lune", "Mettre en veille", () => { fermerCouche(n); veille(); }),
         entreeMenu("m-eteindre", "eteindre", "Éteindre", () => { fermerCouche(n); eteindre(); })));
     n.addEventListener("click", (e) => { if (e.target === n) fermerCouche(n); });
     ouvrirCouche(n);
+  }
+
+  // ------------------------------------------------------ en arrière-plan
+  // Steam, Epic, Heroic restent ouverts pour les jeux, sans se montrer ; les
+  // applications aussi. Ici on les voit tous, on y va, ou on les ferme.
+  const LETTRES_ARRIERE = { steam: "#1b6fb3", epic: "#4b5563", heroic: "#7c3aed" };
+  function panneauArriere() {
+    if (couches.some((c) => c.noeud.classList.contains("panneau-arriere"))) return;
+    const panneau = el("div.panneau-lateral.defile");
+    const n = el("div.couche.panneau-arriere", { role: "dialog", "aria-label": "En arrière-plan" }, panneau);
+    const enFermeture = new Set();
+    let liste = null;
+    const fermer = async (a) => {
+      if (enFermeture.has(a.cle)) return;
+      if (a.jeu && ouvert) {
+        const choix = await dialogue({ titre: `Fermer ${a.nom} ?`, texte: `${ouvert.nom} passe par ${a.nom} : le jeu se fermera sans doute avec lui.`, boutons: [["annuler", "Annuler", "principal"], ["fermer", `Fermer ${a.nom}`, "danger"]] });
+        if (choix !== "fermer") return;
+      }
+      enFermeture.add(a.cle);
+      remplir();
+      try { await pont.appeler("console_arriere_fermer", { cle: a.cle }); toast(`${a.nom} : fermé.`); }
+      catch (e) { toast(String(e.message || e)); }
+      enFermeture.delete(a.cle);
+      charger2();
+    };
+    const voir = (a) => pont.appeler("console_arriere_voir", { cle: a.cle }).then(() => { if (pont.SIMULE) navigateurSimule(a.nom); else fermerCouche(n); }).catch((e) => toast(String(e.message || e)));
+    const ligne = (a) => {
+      const b = el("button.ligne-ami", { type: "button", "data-f": "", "data-cle": `ar-${a.cle}`, "data-aide": "Voir", "data-x": "Fermer", onclick: () => voir(a) },
+        el("span.avatar", { style: `background:${LETTRES_ARRIERE[a.cle] || couleursDe(a.nom)[1]}`, "aria-hidden": "true" }, a.nom.slice(0, 1).toUpperCase()),
+        el("div", el("b", a.nom), el("small", enFermeture.has(a.cle) ? "Fermeture…" : a.detail)),
+        a.jeu ? el("span.marque-plateforme", "Pour ton jeu") : null);
+      b._fiche = () => fermer(a);
+      return b;
+    };
+    const remplir = () => {
+      const garde = focus2.actuel && n.contains(focus2.actuel) ? focus2.actuel.dataset.cle : null;
+      panneau.replaceChildren(
+        el("div.panneau-tete", el("h2", "En arrière-plan"), el("small", "Ouvert sans gêner tes jeux")),
+        ...(liste === null ? [el("p.indice-grand", "Un instant…")] : liste.length ? liste.map(ligne) : [el("p.indice-grand", "Rien d'autre n'est ouvert.")]),
+        ...(liste && liste.length ? [el("div.arriere-aide", el("span", picto("a"), "Voir"), el("span", picto("x"), "Fermer"), el("span", picto("b"), "Retour"))] : []));
+      if (couches.length && couches[couches.length - 1].noeud === n) focus2.retrouver(garde);
+    };
+    const charger2 = async () => { liste = await pont.appeler("console_arriere", {}).catch(() => []); if (document.body.contains(n)) remplir(); };
+    n.addEventListener("click", (e) => { if (e.target === n) fermerCouche(n); });
+    ouvrirCouche(n, { focus: false });
+    remplir();
+    charger2();
   }
 
   // --------------------------------------------------------------- toasts
@@ -1637,6 +1729,7 @@
           if (haut.superpose) fermerVolet(true);
           else if (haut.tuto) haut.retourArriere();
           else if (haut.annuler) haut.annuler();
+          else if (haut.attente && attente && attente.jeu && attente.note.children.length) { charge(); toast("Le jeu s'ouvrira tout seul dès qu'il sera prêt."); }
           else if (haut.noeud.classList.contains("lancement") || haut.noeud.classList.contains("chargement-bureau")) { /* on attend */ }
           else if (haut.enJeu || haut.bureau) { /* B appartient au jeu ou au bureau : seul le bouton Xbox revient */ }
           else fermerCouche(haut.noeud);
@@ -1644,6 +1737,10 @@
         else entree.vibrer(40, 0.2);
         return true;
       case "x":
+        if (haut && haut.attente) {
+          if (attente && attente.jeu && attente.note.children.length) pont.appeler("console_attente_voir", {}).catch((e) => toast(String(e.message || e)));
+          return true;
+        }
         if (focus2.actuel && focus2.actuel._fiche) focus2.actuel._fiche();
         return true;
       case "y":
@@ -1730,8 +1827,9 @@
   // Dans grenOS : le bouton Xbox, lu par Rust même quand un jeu a l'écran.
   // Rust a fait revenir la Console (bouton Xbox pendant un jeu ou sur le
   // bureau) : le volet si un jeu est ouvert, l'accueil sinon.
-  pont.ecouter("console-revenue", async () => {
+  pont.ecouter("console-revenue", async (volet) => {
     dernierRetour = Date.now();
+    if (attente) return; // le chargement est toujours là
     // Le jeu lancé ailleurs (Steam, GrenLaunch), ou oublié par la page : on
     // demande à Rust ce qui tourne, et on le retrouve dans la bibliothèque.
     if (!ouvert) {
@@ -1741,14 +1839,28 @@
     }
     journal(`revenue : ${ouvert ? "volet sur " + ouvert.nom : "accueil (aucun jeu ouvert)"}`);
     chargerApplications().then(() => { if (!ouvert && !couches.length && onglet === "accueil") dessiner(); });
-    if (ouvert) superposer();
+    // `volet` : Rust a posé la fenêtre par-dessus le jeu, sans lui prendre le
+    // focus. Sinon (une application avait l'écran) : la Console entière.
+    if (volet) superposer();
     // Sans jeu : on retrouve la Console là où on l'avait laissée.
     else document.body.classList.remove("superpose");
   });
   // Les autres boutons, quand WebKit ne voit pas la manette lui-même.
   pont.ecouter("console-geste", (nom) => { if (!entree.manettes.length) entree.injecter(nom); });
+  // La manette est réservée à la Console (un jeu ou Steam tourne) : WebKit ne
+  // la voit plus, Rust donne tous les gestes.
+  pont.ecouter("console-geste-direct", (nom) => entree.injecter(nom));
+  pont.ecouter("console-endormie", (oui) => entree.endormir(oui));
   // Un jeu fermé de lui-même (on a quitté depuis son menu).
-  pont.ecouter("console-jeu-ferme", () => { ouvert = null; majBarre(); if (!couches.length) dessiner(); });
+  pont.ecouter("console-jeu-ferme", () => {
+    ouvert = null;
+    const c = couches.find((x) => x.superpose);
+    if (c) fermerCouche(c.noeud);
+    document.body.classList.remove("superpose");
+    charge();
+    majBarre();
+    if (!couches.length) dessiner();
+  });
 
   (async function () {
     cadre();
@@ -1775,6 +1887,8 @@
     dessiner();
     focus2.premier(D.page);
     tutoriel();
+    // Deux images plus tard, la page est vraiment à l'écran.
+    requestAnimationFrame(() => requestAnimationFrame(() => pont.appeler("console_prete", {}).catch(() => {})));
     // Dans grenOS, comme GrenLaunch : relire la bibliothèque toutes les dix
     // secondes, pour voir arriver ce que Steam ou Heroic installent ; les
     // amis toutes les minutes, seulement tant que la Console est à l'écran.

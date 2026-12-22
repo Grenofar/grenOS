@@ -1,0 +1,20 @@
+/* L'écran de connexion à la manette. Sans transparence ni flou : il est
+ * dessiné sans carte graphique (connexion.rs). */
+body { background: radial-gradient(70% 60% at 50% 0%, #1e1b4b, #05060a 75%); }
+.connexion { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; padding-top: 9vh; gap: calc(var(--u) * 1.1); }
+.connexion .heure-grande { font: 600 calc(var(--u) * 4.4)/1 var(--titres); }
+.connexion .date { color: var(--texte-2); font-size: 1.1em; }
+.comptes { display: flex; gap: calc(var(--u) * 1.6); margin-top: calc(var(--u) * 1.4); }
+.compte { display: grid; justify-items: center; gap: .7em; padding: 1em 1.4em; border-radius: calc(var(--u) * 1); font-weight: 600; }
+.compte .rond { width: calc(var(--u) * 5.6); height: calc(var(--u) * 5.6); border-radius: 50%; display: grid; place-items: center; font: 600 calc(var(--u) * 2.4) var(--titres); background: linear-gradient(140deg, #6d28d9, #0891b2); }
+.compte small { color: var(--texte-2); font-weight: 400; }
+.compte.f { background: var(--surface-2); box-shadow: var(--lueur); }
+.connexion .mot { min-height: 1.5em; font-size: 1.1em; color: var(--texte-2); text-align: center; }
+.connexion .mot.refus { color: var(--danger); font-weight: 600; }
+.alimentation { display: flex; gap: 1em; position: fixed; right: var(--marge); top: var(--marge); }
+.alimentation button { display: flex; align-items: center; gap: .6em; padding: .7em 1.1em; border-radius: 999px; background: var(--surface-2); font-weight: 600; }
+.alimentation button.f { box-shadow: var(--lueur); }
+.connexion-aide { position: fixed; left: 0; right: 0; bottom: calc(var(--u) * 1.6); display: flex; gap: 1.6em; justify-content: center; color: var(--texte-2); }
+.connexion-aide span { display: inline-flex; align-items: center; gap: .5em; }
+.ouverture { position: fixed; inset: 0; z-index: 60; background: #05060a; display: grid; place-items: center; }
+.clavier-panneau { backdrop-filter: none; background: #10131c; }

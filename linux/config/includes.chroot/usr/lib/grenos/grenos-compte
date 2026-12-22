@@ -32,6 +32,12 @@ fi
 
 mkdir -p /etc/lightdm/lightdm.conf.d
 
+# L'écran de connexion déjà choisi reste (celui de la Console, à la manette,
+# 22 décembre) : ces fichiers sont réécrits en entier plus bas. S'il n'existe
+# plus sur le disque, celui de grenOS.
+ACCUEIL=$(sed -n 's/^greeter-session=//p' "$AUTO" 2>/dev/null | tail -n 1)
+[ -n "$ACCUEIL" ] && [ -e "/usr/share/xgreeters/$ACCUEIL.desktop" ] || ACCUEIL=lightdm-gtk-greeter
+
 case "$ACTION" in
 definir)
     # Le mot de passe n'apparaît ni dans la ligne de commande, ni dans un
@@ -51,7 +57,7 @@ definir)
         cat > "$FICHIER" <<EOF
 [Seat:*]
 user-session=grenos
-greeter-session=lightdm-gtk-greeter
+greeter-session=$ACCUEIL
 greeter-hide-users=false
 EOF
     done
@@ -69,7 +75,7 @@ autologin-user=$COMPTE
 autologin-user-timeout=0
 autologin-session=grenos
 user-session=grenos
-greeter-session=lightdm-gtk-greeter
+greeter-session=$ACCUEIL
 greeter-hide-users=false
 EOF
     done

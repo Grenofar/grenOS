@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=grenOS Console
+Comment=Se connecter à la manette
+Exec=/usr/lib/grenos-console/connexion
+Type=Application

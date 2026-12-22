@@ -1,0 +1,35 @@
+#!/bin/sh
+# grenOS Console — choisir l'écran de connexion (droits système).
+#
+#   pkexec /usr/lib/grenos-console/connexion-choix activer | desactiver
+#
+# On passe par « lightdm-greeter », l'alternative de Debian : LightDM la relit
+# à chaque ouverture. La Console désinstallée, elle retombe toute seule sur
+# l'écran de grenOS, même sans redémarrer. Le choix n'accepte que ces deux
+# mots, et ne touche qu'à la ligne « greeter-session ».
+set -eu
+
+lien=/usr/share/xgreeters/lightdm-greeter.desktop
+notre=/usr/share/xgreeters/grenos-console-connexion.desktop
+
+ecrire() {
+  for f in /etc/lightdm/lightdm.conf /etc/lightdm/lightdm.conf.d/60-grenos.conf; do
+    [ -f "$f" ] || continue
+    grep -q '^greeter-session=' "$f" || continue
+    sed -i "s/^greeter-session=.*/greeter-session=$1/" "$f"
+  done
+}
+
+case "${1:-}" in
+  activer)
+    [ -f "$notre" ] || { echo "la Console n'est pas installée" >&2; exit 1; }
+    update-alternatives --install "$lien" lightdm-greeter "$notre" 80 >/dev/null
+    ecrire lightdm-greeter
+    ;;
+  desactiver)
+    # L'alternative d'abord : elle marche même si la suite échoue.
+    update-alternatives --remove lightdm-greeter "$notre" >/dev/null 2>&1 || true
+    ecrire lightdm-gtk-greeter
+    ;;
+  *) echo "usage : $0 activer|desactiver" >&2; exit 2 ;;
+esac
