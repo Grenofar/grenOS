@@ -1,0 +1,10 @@
+[Unit]
+Description=grenOS Serveur : chercher les mises à jour une fois par jour
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=6h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

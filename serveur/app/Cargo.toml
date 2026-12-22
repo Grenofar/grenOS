@@ -1,0 +1,22 @@
+[package]
+name = "grenserveurs"
+version = "0.1.0"
+edition = "2021"
+description = "GrenServeurs : gérer ses serveurs, ou faire de ce PC un serveur"
+license = "GPL-3.0-or-later"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+grenserveur = { path = "../outils" }
+# `custom-protocol` : les pages sont dans le programme, sans serveur.
+tauri = { version = "2", features = ["custom-protocol"] }
+tauri-plugin-dialog = "2"
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

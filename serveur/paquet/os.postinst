@@ -1,0 +1,38 @@
+#!/bin/sh
+# grenos-serveur : ce qui fait d'une Debian minimale un grenOS Serveur.
+set -e
+[ "$1" = configure ] || exit 0
+: > /etc/grenos-serveur/os
+mkdir -p /srv/stockage /var/lib/grenos-serveur
+# Le nom du système. base-files garde le sien : une dérivation, pour qu'une
+# mise à jour de Debian ne le remplace pas.
+version=$(dpkg-query -W -f='${Version}' grenos-serveur 2>/dev/null || echo)
+if [ ! -e /usr/lib/os-release.debian ]; then
+  # --no-rename : /usr/lib/os-release ne disparaît jamais, même un instant.
+  cp /usr/lib/os-release /usr/lib/os-release.debian
+  dpkg-divert --package grenos-serveur --add --no-rename --divert /usr/lib/os-release.debian /usr/lib/os-release >/dev/null
+fi
+sed -e "s/^PRETTY_NAME=.*/PRETTY_NAME=\"grenOS Serveur $version\"/" -e 's/^NAME=.*/NAME="grenOS Serveur"/' \
+  /usr/lib/os-release.debian > /usr/lib/os-release
+cp /usr/share/grenos-serveur/issue /etc/issue
+cp /usr/share/grenos-serveur/motd /etc/motd
+# root ouvre l'invite de grenOS même hors d'une session complète.
+grep -qs grenos-serveur /root/.bashrc || echo '[ -f /etc/profile.d/grenos-serveur.sh ] && . /etc/profile.d/grenos-serveur.sh' >> /root/.bashrc
+if [ -d /usr/lib/systemd/system ] && command -v systemctl >/dev/null; then
+  # Seulement à la première installation : un service que la personne a
+  # coupé ne revient pas à chaque mise à jour.
+  if [ -z "$2" ]; then
+    systemctl enable grenos-ssh.socket grenos-bouton.service grenos-serveur-maj.timer grenos-heure.timer >/dev/null 2>&1 || true
+    # Ce dont un serveur sans écran ni bureau n'a pas besoin. logind demande
+    # dbus ; le bouton d'arrêt est à grenos-bouton. apt-daily est remplacé
+    # par notre vérification. getty-static ouvrirait cinq écrans de
+    # connexion de plus, faute de logind.
+    systemctl mask systemd-logind.service getty-static.service systemd-timesyncd.service apt-daily.timer apt-daily-upgrade.timer \
+      dpkg-db-backup.timer e2scrub_all.timer e2scrub_reap.service >/dev/null 2>&1 || true
+  fi
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    [ -n "$2" ] || systemctl start grenos-ssh.socket || true
+  fi
+fi
+exit 0

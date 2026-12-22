@@ -1,0 +1,223 @@
+# grenOS Serveur et GrenServeurs : la TROISIÈME chaîne de grenOS.
+#
+#   linux.yml     grenOS            depot-apt        versions linux-…
+#   console.yml   grenOS Console    console-v…
+#   serveur.yml   grenOS Serveur    depot-serveur    version « serveur »
+#
+# Tout est dans serveur/, que linux.yml ne regarde pas : une mise à jour du
+# serveur ne refait pas grenOS, et l'inverse non plus.
+#
+# Sur une branche : construire et PROUVER (l'OS installé dans une machine
+# virtuelle, l'image dans un vrai Docker, l'application sur un vrai Windows).
+# Sur main : la même chose, puis publier si serveur/VERSION a changé.
+name: serveur
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "serveur/**"
+      - ".github/workflows/serveur.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: serveur-${{ github.ref }}
+  # Sur main, une publication commencée va au bout.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  paquets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Version
+        id: version
+        run: |
+          v=$(tr -d '[:space:]' < serveur/VERSION)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          V=$v python3 -c 'import json, os; n = json.load(open("serveur/nouveautes.json"))["nouveautes"][0]["version"]; assert n == os.environ["V"], f"nouveautes.json commence par {n}"'
+      - name: Relire
+        run: |
+          for f in serveur/app/web/*.js; do node --check "$f"; done
+          for f in serveur/paquet/*.sh serveur/paquet/os.p* serveur/paquet/app.* serveur/systeme/os/heure serveur/systeme/os/profil.sh serveur/image/*.sh; do sh -n "$f"; done
+          bash -n serveur/image/installateur
+          python3 -m py_compile serveur/image/*.py
+      - uses: actions/cache@v4
+        with:
+          path: |
+            serveur/outils/target
+            serveur/app/target
+            cargo
+          key: serveur-trixie-${{ hashFiles('serveur/*/Cargo.lock') }}-${{ hashFiles('serveur/**/*.rs') }}
+          restore-keys: serveur-trixie-${{ hashFiles('serveur/*/Cargo.lock') }}-
+      # Dans Debian trixie, le système des machines : ses bibliothèques, et ses
+      # noms de paquets.
+      - name: Essayer, compiler, vérifier le catalogue
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work/serveur -e CARGO_TERM_COLOR=never -e CARGO_HOME=/work/cargo rust:1-trixie sh -ec '
+            apt-get update -qq
+            python3 -c "import json; print(*{p for a in json.load(open(\"catalogue.json\"))[\"applications\"] for p in a[\"paquets\"]})" | tr " " "\n" | while read -r p; do
+              apt-cache show --no-all-versions "$p" >/dev/null 2>&1 || { echo "catalogue : $p n est pas dans Debian trixie"; exit 1; }
+            done
+            apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev build-essential pkg-config >/dev/null
+            cd outils && cargo test --locked && cargo build --locked --release
+            cd ../app && cargo build --locked --release
+          '
+          sudo chown -R "$(id -u):$(id -g)" serveur cargo
+          GRENSERVEURS_BINAIRE=$PWD/serveur/app/target/release/grenserveurs sh serveur/paquet/construire.sh dist
+          cp serveur/outils/target/release/grenserveur dist/
+          for f in dist/*.deb; do echo "== $f"; dpkg-deb --info "$f"; dpkg-deb --contents "$f"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquets
+          path: dist/
+
+  image:
+    needs: paquets
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.paquets.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquets
+          path: dist
+      - name: L'ISO et l'image Docker
+        run: |
+          docker run --rm --privileged -v "$PWD:/work" -w /work debian:trixie sh -ec '
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends mmdebstrap squashfs-tools xorriso mtools dosfstools grub-pc-bin grub-common python3 ca-certificates debian-archive-keyring >/dev/null
+            MODE=root sh serveur/image/construire.sh dist images
+          '
+          sudo chown -R "$(id -u):$(id -g)" images
+          chmod +x dist/grenserveur
+          ls -l images
+      - name: Un vrai Docker
+        run: sh serveur/image/essai-docker.sh "images/grenos-serveur-$VERSION-docker.tar.gz" "$PWD/dist/grenserveur"
+      - name: De vraies installations (BIOS et UEFI)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf >/dev/null
+          sudo chmod 666 /dev/kvm
+          iso="images/grenos-serveur-$VERSION-amd64.iso"
+          python3 serveur/image/essai.py "$iso" dist/grenserveur --application "dist/grenserveurs_${VERSION}_amd64.deb" > bios.txt 2>&1 & a=$!
+          python3 serveur/image/essai.py "$iso" dist/grenserveur --uefi --rapide > uefi.txt 2>&1 & b=$!
+          bien=0; wait $a || bien=1; wait $b || bien=1
+          cat bios.txt; echo "=== UEFI"; cat uefi.txt
+          exit $bien
+      - uses: actions/upload-artifact@v4
+        with:
+          name: images
+          path: images/
+          compression-level: 0
+          retention-days: 7
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            serveur\outils\target
+            serveur\app\target
+            ~\.cargo\registry
+          key: serveur-windows-${{ hashFiles('serveur/*/Cargo.lock') }}-${{ hashFiles('serveur/**/*.rs') }}
+          restore-keys: serveur-windows-${{ hashFiles('serveur/*/Cargo.lock') }}-
+      - name: Compiler
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          # Le moteur C de Microsoft dans l'exe : rien à installer d'abord.
+          $env:RUSTFLAGS = '-C target-feature=+crt-static'
+          Push-Location serveur\outils; cargo test --locked; cargo build --locked --release; Pop-Location
+          $env:GRENSERVEUR_EXE = (Resolve-Path serveur\outils\target\release\grenserveur.exe).Path
+          Push-Location serveur\app; cargo build --locked --release; Pop-Location
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item serveur\app\target\release\grenserveurs.exe dist\GrenServeurs.exe
+          Get-ChildItem dist
+      - name: Un vrai Windows devient un serveur, et se gere
+        shell: pwsh
+        run: ./serveur/windows/essai.ps1 serveur\outils\target\release\grenserveur.exe dist\GrenServeurs.exe "$PWD\fenetre.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-fenetre
+          path: fenetre.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/
+
+  publier:
+    needs: [paquets, image, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.paquets.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Cette version est-elle nouvelle ?
+        id: neuf
+        run: |
+          if gh release view depot-serveur --json assets -q '.assets[].name' 2>/dev/null | grep -qx "grenos-serveur_${VERSION}_amd64.deb"; then
+            echo "$VERSION est déjà publiée : changer serveur/VERSION pour une mise à jour."
+            echo "neuf=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "neuf=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.neuf.outputs.neuf == 'true'
+        with:
+          path: recu
+      - name: Les téléchargements
+        if: steps.neuf.outputs.neuf == 'true'
+        run: |
+          mkdir -p t
+          cp "recu/images/grenos-serveur-$VERSION-amd64.iso" t/grenos-serveur.iso
+          cp "recu/images/grenos-serveur-$VERSION-docker.tar.gz" t/grenos-serveur-docker.tar.gz
+          cp "recu/paquets/grenserveurs_${VERSION}_amd64.deb" t/grenserveurs.deb
+          cp recu/windows/GrenServeurs.exe t/
+          (cd t && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          python3 -c 'import json; n = json.load(open("serveur/nouveautes.json"))["nouveautes"][0]; print("## " + n["titre"] + "\n\n" + n["texte"] + "\n\n- `grenos-serveur.iso` : le système, à mettre sur une clé USB\n- `grenos-serveur-docker.tar.gz` : le même, pour Docker (`docker load`)\n- `GrenServeurs.exe` : l’application pour Windows\n- `grenserveurs.deb` : la même pour grenOS, déjà dans GrenPlace\n\nCe n’est pas grenOS : grenOS et la Console ne changent pas.")' > notes.md
+          # Des noms qui ne changent pas : les liens du site restent bons.
+          gh release view serveur >/dev/null 2>&1 || gh release create serveur --prerelease --latest=false --title "grenOS Serveur" --notes "En cours de publication."
+          gh release upload serveur t/* --clobber
+          gh release edit serveur --title "grenOS Serveur $VERSION" --notes-file notes.md
+      # En dernier : dès que l'index change, les serveurs voient la mise à jour.
+      # La clé n'existe que dans cette étape, sur main.
+      - name: Le dépôt APT de grenOS Serveur
+        if: steps.neuf.outputs.neuf == 'true'
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          [ -n "$APT_SIGNING_KEY" ] || { echo "::error::Pas de secret APT_SIGNING_KEY"; exit 1; }
+          umask 077; printf '%s\n' "$APT_SIGNING_KEY" > "$RUNNER_TEMP/cle.asc"
+          APT_SECRET_KEY="$RUNNER_TEMP/cle.asc" CLE_VRAIE=1 sh serveur/paquet/depot.sh depot recu/paquets/*.deb
+          rm -f "$RUNNER_TEMP/cle.asc"
+          gh release view depot-serveur >/dev/null 2>&1 || gh release create depot-serveur --prerelease --latest=false --title "Dépôt APT de grenOS Serveur" --notes "Lu par apt sur les serveurs et par GrenPlace. Pour télécharger grenOS Serveur, voir la version « serveur »."
+          gh release upload depot-serveur depot/*.deb depot/nouveautes.json --clobber
+          gh release upload depot-serveur depot/Packages depot/Packages.gz depot/Release depot/Release.gpg depot/InRelease --clobber

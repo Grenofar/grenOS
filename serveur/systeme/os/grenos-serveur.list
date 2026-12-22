@@ -1,0 +1,1 @@
+deb [arch=amd64 signed-by=/usr/share/grenos-serveur/grenos-apt.gpg] https://github.com/Grenofar/grenOS/releases/download/depot-serveur ./

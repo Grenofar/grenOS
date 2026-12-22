@@ -1,0 +1,11 @@
+[Unit]
+Description=grenOS Serveur : une connexion SSH
+CollectMode=inactive-or-failed
+
+[Service]
+# -s : aucun mot de passe, les clés seulement. -j -k : pas de tunnels.
+ExecStart=-/usr/sbin/dropbear -i -E -s -j -k -m -K 30 -T 3 -r /etc/grenos-serveur/cle_hote -D /etc/grenos-serveur
+StandardInput=socket
+StandardError=journal
+# Une mise à jour en route finit son travail même si le PC se déconnecte.
+KillMode=process

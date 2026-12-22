@@ -1,0 +1,10 @@
+[Unit]
+Description=grenOS Serveur : le bouton d'arrêt de la machine
+ConditionVirtualization=!container
+
+[Service]
+ExecStart=/usr/bin/grenserveur bouton
+Slice=system.slice
+
+[Install]
+WantedBy=multi-user.target

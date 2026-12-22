@@ -1,0 +1,9 @@
+#!/bin/sh
+# Retirer grenos-serveur rend à Debian son nom de système.
+set -e
+if [ "$1" = remove ] && [ -e /usr/lib/os-release.debian ]; then
+  mv -f /usr/lib/os-release.debian /usr/lib/os-release
+  dpkg-divert --package grenos-serveur --remove --no-rename /usr/lib/os-release >/dev/null
+fi
+[ "$1" = purge ] && rm -rf /etc/grenos-serveur /var/lib/grenos-serveur
+exit 0

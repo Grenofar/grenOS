@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=GrenServeurs
+Comment=Gérer tes serveurs, ou faire de ce PC un serveur
+Comment[en]=Manage your servers, or turn this PC into one
+Exec=grenserveurs
+Icon=grenserveurs
+Categories=System;Network;
+Keywords=serveur;server;ssh;

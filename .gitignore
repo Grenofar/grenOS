@@ -36,6 +36,9 @@ Cargo.lock
 # Et le créateur de clé (21 novembre) : le .exe publié doit être celui du
 # commit, pas celui des dépendances du jour.
 !createur/Cargo.lock
+# grenOS Serveur et GrenServeurs (22 décembre) : même raison.
+!serveur/outils/Cargo.lock
+!serveur/app/Cargo.lock
 *.iso
 *.img
 *.bin
@@ -117,6 +120,7 @@ linux/config/includes.chroot/etc/grenos/date-construction
 
 # Les schémas générés par tauri-build à chaque compilation du créateur.
 createur/gen/
+serveur/app/gen/
 linux/config/includes.chroot/usr/bin/grenos-disposer-ecrans
 linux/config/includes.chroot/usr/lib/grenos/grenos-terminal-texte
 linux/config/includes.chroot/usr/lib/grenos/grenos-materiel

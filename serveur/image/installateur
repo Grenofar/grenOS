@@ -1,0 +1,181 @@
+#!/bin/bash
+# L'installateur de grenOS Serveur : du texte, cinq questions, une minute.
+# Il tourne sur la clé USB, à l'écran ou sur un port série.
+set -u
+export LC_ALL=C.UTF-8
+M=$'\e[95m' B=$'\e[94m' R=$'\e[91m' V=$'\e[92m' G=$'\e[37m' Z=$'\e[0m'
+fr=1
+t() { if [ $fr = 1 ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+titre() { printf '\n%s● %s%s\n' "$M" "$1" "$Z"; }
+erreur() { printf '%s✗ %s%s\n' "$R" "$1" "$Z"; }
+quitter() {
+  erreur "$1"
+  printf '%s\n' "$(t 'Type “installateur” to start again, or “poweroff”.' 'Tape « installateur » pour recommencer, ou « poweroff ».')"
+  exit 1
+}
+
+clear 2>/dev/null
+printf '%s\n' "$M      ▄▄" "   ▄████  ▄▄" "$B   ██████████" "    ▀███████▀   ${Z}grenOS Serveur$B" "$V       ██" "       ██$Z"
+
+titre "Langue / Language"
+printf '  1  Français (clavier AZERTY)\n  2  English (US keyboard)\n  3  Autre clavier / other keyboard\n'
+read -rp "  [1] " c
+clavier=fr
+case "${c:-1}" in
+  2) fr=0; clavier=us ;;
+  3) read -rp "  be ch ca de es it pt gb us : " clavier
+     [[ $clavier =~ ^[a-z]{2}$ ]] || clavier=us
+     read -rp "  Français ? [O/n] " c; [[ $c =~ ^[nN] ]] && fr=0 ;;
+esac
+sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"$clavier\"/" /etc/default/keyboard
+setupcon -k --force >/dev/null 2>&1 || true
+
+titre "$(t 'Name of this server' 'Nom de ce serveur')"
+while :; do
+  read -rp "  [serveur] " nom; nom=${nom:-serveur}
+  [[ $nom =~ ^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$ ]] && break
+  erreur "$(t 'Lowercase letters, digits and dashes.' 'Des minuscules, des chiffres et des tirets.')"
+done
+
+titre "$(t 'Password' 'Mot de passe')"
+t '  For this screen only: over the network, the server accepts keys, never a password.' '  Pour cet écran seulement : par le réseau, le serveur accepte des clés, jamais un mot de passe.'; echo
+while :; do
+  read -rsp "  $(t 'Password: ' 'Mot de passe : ')" mdp; echo
+  read -rsp "  $(t 'Again: ' 'Encore une fois : ')" mdp2; echo
+  if [ "$mdp" != "$mdp2" ]; then erreur "$(t 'They differ.' 'Ils sont différents.')"
+  elif [ ${#mdp} -lt 6 ]; then erreur "$(t 'Six characters at least.' 'Six signes au moins.')"
+  else break; fi
+done
+
+titre "$(t 'Disk' 'Disque')"
+# La clé sur laquelle on a démarré n'est jamais proposée.
+source=$(findmnt -no SOURCE /run/live/medium 2>/dev/null || true)
+parent=$(lsblk -no PKNAME "$source" 2>/dev/null | head -n1)
+disques=()
+while read -r d octets type ro; do
+  [ "$type" = disk ] && [ "$ro" = 0 ] || continue
+  n=${d#/dev/}
+  [ "$n" = "$parent" ] || [ "$d" = "$source" ] && continue
+  case "$n" in zram*|loop*|fd*|sr*) continue ;; esac
+  [ "$octets" -ge 2000000000 ] || continue
+  disques+=("$d")
+  printf '  %d  %-14s %6s  %s\n' "${#disques[@]}" "$d" "$(numfmt --to=si "$octets")" "$(lsblk -dno MODEL "$d")"
+  lsblk -lno NAME,FSTYPE,LABEL "$d" | awk -v g="$G" -v z="$Z" 'NR>1 && $2 {printf "        %s%s%s\n", g, $0, z}'
+done < <(lsblk -dbpnlo NAME,SIZE,TYPE,RO)
+[ ${#disques[@]} -gt 0 ] || quitter "$(t 'No disk of 2 GB or more was found.' "Aucun disque d'au moins 2 Go n'a été trouvé.")"
+while :; do
+  read -rp "  [1] " i; i=${i:-1}
+  [[ $i =~ ^[0-9]+$ ]] && [ "$i" -ge 1 ] && [ "$i" -le ${#disques[@]} ] && break
+done
+disque=${disques[$((i - 1))]}
+mot=$(t ERASE EFFACER)
+printf '\n  %s%s %s%s\n' "$R" "$(t 'EVERYTHING on this disk will be erased:' 'TOUT ce disque sera effacé :')" "$disque" "$Z"
+read -rp "  $(t 'Type' 'Tape') $mot : " c
+[ "$c" = "$mot" ] || quitter "$(t 'Nothing was changed.' "Rien n'a été changé.")"
+
+journal=/tmp/installation.log; : > "$journal"
+faire() { # texte, commande…
+  printf '  %-34s' "$1"; shift
+  if "$@" >> "$journal" 2>&1; then printf '%s✓%s\n' "$V" "$Z"; else printf '%s✗%s\n' "$R" "$Z"; tail -n 8 "$journal"; quitter "$(t 'Installation stopped.' "L'installation s'est arrêtée.")"; fi
+}
+cible=/mnt/cible
+uefi=0; [ -d /sys/firmware/efi ] && uefi=1
+
+decouper() {
+  set -e
+  swapoff -a || true
+  wipefs -aq "$disque"
+  # Trois partitions, toujours les mêmes : le disque démarre sur un vieux BIOS
+  # comme sur un UEFI, même déplacé d'une machine à l'autre.
+  sfdisk --quiet --wipe always "$disque" <<'S'
+label: gpt
+size=1MiB, type=21686148-6449-6E6F-744E-656564454649
+size=64MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B
+type=0FC63DAF-8483-4772-8E79-3D69D8477DE4
+S
+  udevadm settle
+  sleep 1
+}
+formater() {
+  set -e
+  mapfile -t p < <(lsblk -lnpo NAME,TYPE "$disque" | awk '$2=="part"{print $1}')
+  mkfs.vfat -F 32 -n EFI "${p[1]}"
+  # -m 1 : un pour cent de réserve au lieu de cinq.
+  mkfs.ext4 -Fq -m 1 -L grenos "${p[2]}"
+  mkdir -p $cible
+  mount -o noatime "${p[2]}" $cible
+  mkdir -p $cible/boot/efi
+  mount "${p[1]}" $cible/boot/efi
+}
+copier() {
+  set -e
+  unsquashfs -f -q -n -d $cible /run/live/medium/live/filesystem.squashfs
+}
+regler() {
+  set -e
+  mapfile -t p < <(lsblk -lnpo NAME,TYPE "$disque" | awk '$2=="part"{print $1}')
+  printf 'UUID=%s / ext4 noatime,errors=remount-ro 0 1\nUUID=%s /boot/efi vfat umask=0077 0 1\n' \
+    "$(blkid -s UUID -o value "${p[2]}")" "$(blkid -s UUID -o value "${p[1]}")" > $cible/etc/fstab
+  # Un petit fichier d'échange : sur 512 Mo de mémoire, une mise à jour passe
+  # au lieu d'être tuée.
+  if [ "$(blockdev --getsize64 "$disque")" -ge 6000000000 ]; then
+    fallocate -l 512M $cible/swapfile && chmod 600 $cible/swapfile && mkswap -q $cible/swapfile
+    echo '/swapfile none swap sw 0 0' >> $cible/etc/fstab
+  fi
+  echo "$nom" > $cible/etc/hostname
+  printf '127.0.0.1 localhost\n127.0.1.1 %s\n::1 localhost ip6-localhost ip6-loopback\n' "$nom" > $cible/etc/hosts
+  [ $fr = 1 ] && echo fr > $cible/etc/grenos-serveur/langue || echo en > $cible/etc/grenos-serveur/langue
+  cp /etc/default/keyboard $cible/etc/default/keyboard
+  printf 'root:%s\n' "$mdp" | chroot $cible chpasswd -c YESCRYPT 2>/dev/null || printf 'root:%s\n' "$mdp" | chroot $cible chpasswd
+  : > $cible/etc/machine-id
+  rm -f $cible/etc/systemd/system/multi-user.target.wants/grenos-installateur.service $cible/etc/systemd/system/grenos-installateur.service $cible/usr/local/sbin/installateur
+}
+demarrage() {
+  set -e
+  for d in dev dev/pts proc sys run; do mount --bind /$d $cible/$d; done
+  [ $uefi = 1 ] && mount --bind /sys/firmware/efi/efivars $cible/sys/firmware/efi/efivars || true
+  export DEBIAN_FRONTEND=noninteractive
+  # Ce qui ne sert qu'à la clé USB.
+  chroot $cible apt-get purge -y live-boot live-boot-initramfs-tools squashfs-tools
+  # Un port série dans la commande de démarrage : on l'a installé par là, il
+  # se gère par là.
+  serie=$(grep -o 'console=ttyS[0-9]*[^ ]*' /proc/cmdline | tail -n1 || true)
+  cat > $cible/etc/default/grub <<S
+GRUB_DEFAULT=0
+GRUB_TIMEOUT=1
+GRUB_DISTRIBUTOR="grenOS Serveur"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3"
+GRUB_CMDLINE_LINUX="${serie:+console=tty0 $serie}"
+GRUB_TERMINAL=console
+GRUB_DISABLE_OS_PROBER=true
+GRUB_DISABLE_SUBMENU=true
+S
+  # Seulement les pilotes de CETTE machine dans l'image de démarrage.
+  mkdir -p $cible/etc/initramfs-tools/conf.d
+  printf 'MODULES=dep\nCOMPRESS=zstd\n' > $cible/etc/initramfs-tools/conf.d/grenos-serveur
+  chroot $cible update-initramfs -u -k all
+  chroot $cible grub-install --target=i386-pc --recheck "$disque"
+  if [ $uefi = 1 ]; then
+    chroot $cible grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=grenos --force-extra-removable
+  else
+    chroot $cible grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=grenos --force-extra-removable --no-nvram
+  fi
+  chroot $cible update-grub
+}
+finir() {
+  sync
+  umount -R $cible
+}
+
+titre "$(t 'Installing' 'Installation')"
+faire "$(t 'Preparing the disk' 'Préparer le disque')" decouper
+faire "$(t 'Formatting' 'Formater')" formater
+faire "$(t 'Copying the system' 'Copier le système')" copier
+faire "$(t 'Your settings' 'Tes réglages')" regler
+faire "$(t 'Making it bootable' 'Le rendre démarrable')" demarrage
+faire "$(t 'Finishing' 'Terminer')" finir
+
+printf '\n%s✓ %s%s\n' "$V" "$(t 'grenOS Server is installed.' 'grenOS Serveur est installé.')" "$Z"
+printf '  %s\n' "$(t 'After the restart, log in as root and type: gren link' "Après le redémarrage, connecte-toi avec « root » et tape : gren relier")"
+read -rp "  $(t 'Remove the USB stick, then press Enter to restart. ' 'Retire la clé USB, puis Entrée pour redémarrer. ')" _
+systemctl reboot --force

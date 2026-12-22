@@ -1,0 +1,14 @@
+#!/bin/sh
+# Met la machine à l'heure, puis s'en va : systemd-timesyncd resterait en
+# mémoire toute l'année pour une question posée quatre fois par jour. Il dit
+# lui-même quand c'est fait (le fichier « synchronized »).
+/usr/lib/systemd/systemd-timesyncd &
+p=$!
+i=0
+while [ $i -lt 90 ] && [ ! -e /run/systemd/timesync/synchronized ] && kill -0 $p 2>/dev/null; do
+  sleep 1
+  i=$((i + 1))
+done
+kill $p 2>/dev/null
+wait $p
+exit 0
