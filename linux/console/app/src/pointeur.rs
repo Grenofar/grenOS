@@ -1,0 +1,620 @@
+//! La manette comme souris et comme clavier, dans les applications ouvertes
+//! depuis la Console (navigateur, Spotify, Discord, Steam…).
+//!
+//! * Le CURSEUR : un petit rond qui remplace la flèche. Il s'agrandit sur ce
+//!   qui se clique, montre des flèches quand on fait défiler, se referme quand
+//!   on clique. Dessiné par GTK dans une fenêtre minuscule que la souris
+//!   traverse. Une vraie souris bouge ? La flèche habituelle revient.
+//! * Le PETIT CLAVIER : un clic dans un champ de texte l'ouvre, en bas de
+//!   l'écran, sans prendre le focus — chaque lettre va droit dans le champ.
+//!
+//! Tout passe par le serveur X (XTest pour bouger, cliquer et taper ; XFixes
+//! pour savoir quelle forme a la flèche : une main, une barre de texte…). Un
+//! seul fil s'en occupe, et il dort quand la Console n'a rien ouvert.
+
+use crate::applis::MODE_SOURIS;
+use crate::systeme::dire;
+use gtk::prelude::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ffi::{CStr, CString};
+use std::os::raw::{c_int, c_ulong};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use x11_dl::{xcursor, xfixes, xlib, xtest};
+
+/// Les sticks : gauche x, gauche y, LT, droit x, droit y, RT (manette.rs).
+pub static STICKS: Mutex<[i32; 6]> = Mutex::new([0; 6]);
+/// Le petit clavier est-il affiché ?
+pub static CLAVIER: AtomicBool = AtomicBool::new(false);
+/// La vitesse de la souris, en pour cent (Réglages → Affichage et confort).
+static VITESSE: AtomicU32 = AtomicU32::new(100);
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Forme { Repos, Cliquable, Texte }
+
+#[derive(Clone, Copy)]
+struct Vue {
+    x: i32,
+    y: i32,
+    forme: Forme,
+    /// Sens du défilement en cours : (droite, bas), et jusqu'à quand le montrer.
+    defile: (i32, i32),
+    defile_fin: Option<Instant>,
+    appuye: bool,
+    /// C'est la manette qui tient la souris (et pas une vraie souris).
+    manette: bool,
+}
+
+static VUE: Mutex<Vue> = Mutex::new(Vue { x: 0, y: 0, forme: Forme::Repos, defile: (0, 0), defile_fin: None, appuye: false, manette: false });
+
+pub enum Ordre {
+    /// Un bouton de la manette (code evdev), appuyé ou relâché.
+    Bouton(u16, bool),
+    Croix(&'static str),
+    Texte(String),
+    Touche(String),
+}
+
+static ENVOI: OnceLock<Mutex<Sender<Ordre>>> = OnceLock::new();
+
+pub fn envoyer(o: Ordre) {
+    if let Some(e) = ENVOI.get() {
+        let _ = e.lock().unwrap().send(o);
+    }
+}
+
+// ------------------------------------------------------------ serveur X
+
+struct X {
+    x: xlib::Xlib,
+    test: xtest::Xf86vmode,
+    fixes: xfixes::Xlib,
+    curseurs: Option<xcursor::Xcursor>,
+    d: *mut xlib::Display,
+    racine: c_ulong,
+    /// Les flèches du thème qu'on sait nommer : empreinte → forme.
+    connues: HashMap<u64, Forme>,
+    cachee: bool,
+    /// Une touche du clavier sans lettre, prêtée aux caractères absents.
+    libre: Option<u8>,
+}
+
+fn empreinte(l: usize, h: usize, pixels: impl Iterator<Item = u32>) -> u64 {
+    let mut e: u64 = 0xcbf2_9ce4_8422_2325;
+    for v in [l as u32, h as u32].into_iter().chain(pixels) {
+        e = (e ^ v as u64).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    e
+}
+
+/// Une barre de texte se reconnaît à sa silhouette : haute, étroite, pleine
+/// au milieu. Pour les applications qui dessinent leurs flèches elles-mêmes.
+fn silhouette_texte(l: usize, h: usize, opaque: impl Fn(usize, usize) -> bool) -> bool {
+    let (mut g, mut d, mut haut, mut bas) = (l, 0, h, 0);
+    for y in 0..h {
+        for x in 0..l {
+            if opaque(x, y) { g = g.min(x); d = d.max(x); haut = haut.min(y); bas = bas.max(y); }
+        }
+    }
+    if g > d || haut > bas { return false; }
+    let (large, grand) = (d - g + 1, bas - haut + 1);
+    let milieu = g + large / 2;
+    let plein = (haut..=bas).filter(|y| opaque(milieu, *y) || (milieu > 0 && opaque(milieu - 1, *y))).count();
+    grand >= 12 && large * 2 <= grand && plein * 10 >= grand * 8
+}
+
+fn forme_nommee(nom: &str) -> Option<Forme> {
+    match nom {
+        "text" | "xterm" | "ibeam" | "vertical-text" => Some(Forme::Texte),
+        "pointer" | "hand" | "hand1" | "hand2" | "pointing_hand" => Some(Forme::Cliquable),
+        "" => None,
+        _ => Some(Forme::Repos),
+    }
+}
+
+impl X {
+    fn ouvrir() -> Option<X> {
+        let x = xlib::Xlib::open().ok()?;
+        let test = xtest::Xf86vmode::open().ok()?;
+        let fixes = xfixes::Xlib::open().ok()?;
+        let curseurs = xcursor::Xcursor::open().ok();
+        // SAFETY : une connexion à soi, employée par ce seul fil.
+        unsafe {
+            let d = (x.XOpenDisplay)(std::ptr::null());
+            if d.is_null() { return None; }
+            let racine = (x.XDefaultRootWindow)(d);
+            let mut moi = X { x, test, fixes, curseurs, d, racine, connues: HashMap::new(), cachee: false, libre: None };
+            moi.apprendre();
+            Some(moi)
+        }
+    }
+
+    /// Les flèches du thème, aux tailles courantes : on les reconnaîtra même
+    /// quand l'application ne dit pas leur nom.
+    fn apprendre(&mut self) {
+        let Some(c) = &self.curseurs else { return };
+        // SAFETY : les images rendues par Xcursor sont lues puis détruites.
+        unsafe {
+            let theme = (c.XcursorGetTheme)(self.d);
+            let taille = (c.XcursorGetDefaultSize)(self.d);
+            for (nom, forme) in [("text", Forme::Texte), ("xterm", Forme::Texte), ("ibeam", Forme::Texte),
+                                 ("pointer", Forme::Cliquable), ("hand2", Forme::Cliquable), ("hand1", Forme::Cliquable), ("pointing_hand", Forme::Cliquable)] {
+                let nom = CString::new(nom).unwrap();
+                for t in [taille, 24, 32, 48, 64] {
+                    let i = (c.XcursorLibraryLoadImage)(nom.as_ptr(), theme, t);
+                    if i.is_null() { continue; }
+                    let (l, h) = ((*i).width as usize, (*i).height as usize);
+                    let p = std::slice::from_raw_parts((*i).pixels, l * h);
+                    self.connues.insert(empreinte(l, h, p.iter().copied()), forme);
+                    (c.XcursorImageDestroy)(i);
+                }
+            }
+        }
+    }
+
+    fn position(&self) -> (i32, i32) {
+        let (mut r, mut e) = (0, 0);
+        let (mut x, mut y, mut a, mut b): (c_int, c_int, c_int, c_int) = (0, 0, 0, 0);
+        let mut m = 0;
+        // SAFETY : simple lecture de la position de la souris.
+        unsafe { (self.x.XQueryPointer)(self.d, self.racine, &mut r, &mut e, &mut x, &mut y, &mut a, &mut b, &mut m); }
+        (x, y)
+    }
+
+    fn forme(&self) -> Forme {
+        // SAFETY : l'image rendue par XFixes est lue, puis libérée par XFree.
+        unsafe {
+            let i = (self.fixes.XFixesGetCursorImage)(self.d);
+            if i.is_null() { return Forme::Repos; }
+            let nom = if (*i).name.is_null() { String::new() } else { CStr::from_ptr((*i).name).to_string_lossy().into_owned() };
+            let forme = forme_nommee(&nom).unwrap_or_else(|| {
+                let (l, h) = ((*i).width as usize, (*i).height as usize);
+                // Un « unsigned long » par pixel : 32 bits utiles.
+                let p = std::slice::from_raw_parts((*i).pixels, l * h);
+                if let Some(f) = self.connues.get(&empreinte(l, h, p.iter().map(|v| *v as u32))) { return *f; }
+                if silhouette_texte(l, h, |x, y| (p[y * l + x] >> 24) & 0xff > 100) { Forme::Texte } else { Forme::Repos }
+            });
+            (self.x.XFree)(i as *mut _);
+            forme
+        }
+    }
+
+    fn bouger(&self, dx: i32, dy: i32) {
+        // SAFETY : événements synthétiques sur notre connexion.
+        unsafe { (self.test.XTestFakeRelativeMotionEvent)(self.d, 0, dx, dy, 0); (self.x.XFlush)(self.d); }
+    }
+
+    fn souris(&self, bouton: u32, appuye: bool) {
+        // SAFETY : idem.
+        unsafe { (self.test.XTestFakeButtonEvent)(self.d, bouton, appuye as c_int, 0); (self.x.XFlush)(self.d); }
+    }
+
+    fn cran(&self, bouton: u32) { self.souris(bouton, true); self.souris(bouton, false); }
+
+    fn cacher(&mut self, oui: bool) {
+        if oui == self.cachee { return; }
+        self.cachee = oui;
+        // SAFETY : si la Console s'arrête, le serveur X rend la flèche tout seul.
+        unsafe {
+            if oui { (self.fixes.XFixesHideCursor)(self.d, self.racine); } else { (self.fixes.XFixesShowCursor)(self.d, self.racine); }
+            (self.x.XFlush)(self.d);
+        }
+    }
+
+    fn code(&self, symbole: c_ulong) -> u8 {
+        // SAFETY : lecture de la table du clavier.
+        unsafe { (self.x.XKeysymToKeycode)(self.d, symbole) }
+    }
+
+    fn presser(&self, code: u8, appuye: bool) {
+        if code == 0 { return; }
+        // SAFETY : événement synthétique.
+        unsafe { (self.test.XTestFakeKeyEvent)(self.d, code as u32, appuye as c_int, 0); }
+    }
+
+    fn accord(&self, avec: &[c_ulong], symbole: c_ulong) {
+        for m in avec { self.presser(self.code(*m), true); }
+        let c = self.code(symbole);
+        self.presser(c, true);
+        self.presser(c, false);
+        for m in avec.iter().rev() { self.presser(self.code(*m), false); }
+        // SAFETY : on attend que le serveur ait tout pris.
+        unsafe { (self.x.XSync)(self.d, 0); }
+    }
+
+    /// (groupe actif, Verr. Maj enfoncée). Lu dans un tampon à soi : la
+    /// structure déclarée par x11-dl n'a pas l'ordre ni la taille de la vraie.
+    fn etat_clavier(&self) -> (i32, bool) {
+        let mut t = [0u64; 8];
+        // SAFETY : 64 octets, la vraie structure en fait moins de 24.
+        let o = unsafe {
+            (self.x.XkbGetState)(self.d, 0x0100, t.as_mut_ptr() as *mut _);
+            std::slice::from_raw_parts(t.as_ptr() as *const u8, 16)
+        };
+        (o[0] as i32, o[9] & 2 != 0)
+    }
+
+    /// Où est ce caractère sur le clavier de la personne : (touche, niveau).
+    /// Niveau : 1 avec Maj, 2 avec AltGr, 3 avec les deux.
+    fn trouver(&self, c: char, groupe: i32) -> Option<(u8, i32)> {
+        let symboles = symboles_de(c);
+        let (min, max) = self.bornes();
+        (min..=max).flat_map(|code| (0..4).map(move |n| (code as u8, n)))
+            // SAFETY : lecture de la table du clavier.
+            .find(|(code, n)| symboles.contains(&unsafe { (self.x.XkbKeycodeToKeysym)(self.d, *code, groupe, *n) }))
+    }
+
+    fn bornes(&self) -> (c_int, c_int) {
+        let (mut min, mut max) = (0, 0);
+        // SAFETY : lecture des bornes du clavier.
+        unsafe { (self.x.XDisplayKeycodes)(self.d, &mut min, &mut max); }
+        (min, max)
+    }
+
+    /// Taper un caractère, quelle que soit la disposition (AZERTY, é, œ, «).
+    fn taper(&mut self, c: char) {
+        let (groupe, verr_maj) = self.etat_clavier();
+        let Some((code, niveau)) = self.trouver(c, groupe) else { return self.taper_emprunte(symboles_de(c)[0]) };
+        // Verr. Maj inverse les lettres : on le compense.
+        let maj = (niveau & 1 == 1) != (verr_maj && c.is_alphabetic());
+        let mut avec = vec![];
+        if maj { avec.push(SHIFT); }
+        if niveau & 2 == 2 { avec.push(ALTGR); }
+        for m in &avec { self.presser(self.code(*m), true); }
+        self.presser(code, true);
+        self.presser(code, false);
+        for m in avec.iter().rev() { self.presser(self.code(*m), false); }
+        // SAFETY : on attend que le serveur ait tout pris.
+        unsafe { (self.x.XSync)(self.d, 0); }
+    }
+
+    /// Un caractère que ce clavier n'a pas : on le prête un instant à une
+    /// touche vide, comme le fait xdotool.
+    fn taper_emprunte(&mut self, symbole: c_ulong) {
+        let (min, max) = self.bornes();
+        if self.libre.is_none() {
+            self.libre = (min..=max).rev().find(|code| (0..4).all(|n| unsafe { (self.x.XkbKeycodeToKeysym)(self.d, *code as u8, 0, n) } == 0)).map(|c| c as u8);
+        }
+        let Some(code) = self.libre else { return };
+        // SAFETY : on ne touche qu'à une touche sans symbole, et on la rend vide.
+        unsafe {
+            let mut s = [symbole, symbole];
+            (self.x.XChangeKeyboardMapping)(self.d, code as c_int, 2, s.as_mut_ptr(), 1);
+            (self.x.XSync)(self.d, 0);
+            std::thread::sleep(Duration::from_millis(40));
+            self.presser(code, true);
+            self.presser(code, false);
+            (self.x.XSync)(self.d, 0);
+            std::thread::sleep(Duration::from_millis(40));
+            let mut vide = [0, 0];
+            (self.x.XChangeKeyboardMapping)(self.d, code as c_int, 2, vide.as_mut_ptr(), 1);
+            (self.x.XSync)(self.d, 0);
+        }
+    }
+}
+
+const SHIFT: c_ulong = 0xffe1;
+const CTRL: c_ulong = 0xffe3;
+const ALT: c_ulong = 0xffe9;
+const ALTGR: c_ulong = 0xfe03;
+
+/// Les « keysym » d'un caractère : l'ancien nom s'il en a un, puis l'Unicode.
+fn symboles_de(c: char) -> Vec<c_ulong> {
+    let u = c as c_ulong;
+    if u < 0x100 { return vec![u]; }
+    let ancien = match c { '€' => Some(0x20ac), 'œ' => Some(0x13bd), 'Œ' => Some(0x13bc), 'Ÿ' => Some(0x13be), _ => None };
+    ancien.into_iter().chain([0x0100_0000 | u]).collect()
+}
+
+fn touche_nommee(nom: &str) -> Option<c_ulong> {
+    Some(match nom {
+        "haut" => 0xff52, "bas" => 0xff54, "gauche" => 0xff51, "droite" => 0xff53,
+        "entree" => 0xff0d, "effacer" => 0xff08, "echap" => 0xff1b,
+        _ => return None,
+    })
+}
+
+// ------------------------------------------------------------ le fil
+
+fn norme(v: i32) -> f64 {
+    let x = v as f64 / 32768.0;
+    // La zone morte, puis une course qui repart de zéro : pas de saut.
+    if x.abs() < 0.16 { 0.0 } else { (x.abs() - 0.16) / 0.84 * x.signum() }
+}
+
+pub fn demarrer(app: tauri::AppHandle) {
+    let (envoi, reception) = channel();
+    let _ = ENVOI.set(Mutex::new(envoi));
+    std::thread::spawn(move || {
+        let mut x: Option<X> = None;
+        let (mut reste_x, mut reste_y, mut cran_x, mut cran_y) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+        let (mut dernier, mut bouge_le) = ((0, 0), Instant::now());
+        let mut tour = 0u32;
+        let mut texte_vise = false;
+        loop {
+            let actif = MODE_SOURIS.load(Ordering::SeqCst);
+            let ordre = match reception.recv_timeout(Duration::from_millis(if actif { 12 } else { 250 })) {
+                Ok(o) => Some(o),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => return,
+            };
+            if !actif {
+                if let Some(x) = &mut x {
+                    if VUE.lock().unwrap().appuye { x.souris(1, false); }
+                    x.cacher(false);
+                }
+                let mut v = VUE.lock().unwrap();
+                v.manette = false;
+                v.appuye = false;
+                continue;
+            }
+            if x.is_none() { x = X::ouvrir(); }
+            let Some(x) = &mut x else { dire("pointeur : pas de serveur X"); std::thread::sleep(Duration::from_secs(2)); continue };
+
+            if let Some(o) = ordre {
+                match o {
+                    Ordre::Bouton(0x130, bas) if crate::navigateur::tele(&app) => if bas { x.accord(&[], touche_nommee("entree").unwrap()) },
+                    Ordre::Bouton(0x130, bas) => {
+                        if bas { texte_vise = x.forme() == Forme::Texte; }
+                        x.souris(1, bas);
+                        VUE.lock().unwrap().appuye = bas;
+                        // Un clic dans un champ de texte : le petit clavier.
+                        if !bas && texte_vise { ouvrir_clavier(&app); }
+                    }
+                    Ordre::Bouton(0x131, true) => {
+                        if !crate::navigateur::page_precedente(&app) { x.accord(&[ALT], touche_nommee("gauche").unwrap()); }
+                    }
+                    Ordre::Bouton(0x133, true) => x.cran(3),
+                    Ordre::Bouton(0x134, true) => ouvrir_clavier(&app),
+                    Ordre::Bouton(0x136, true) => x.accord(&[CTRL, SHIFT], 0xff09),
+                    Ordre::Bouton(0x137, true) => x.accord(&[CTRL], 0xff09),
+                    Ordre::Bouton(0x13b, true) => x.accord(&[], touche_nommee("entree").unwrap()),
+                    Ordre::Bouton(..) => {}
+                    Ordre::Croix(sens) => if let Some(t) = touche_nommee(sens) { x.accord(&[], t) },
+                    Ordre::Texte(t) => for c in t.chars().take(200) { x.taper(c) },
+                    Ordre::Touche(t) => if let Some(s) = touche_nommee(&t) { x.accord(&[], s) },
+                }
+            }
+
+            let s = *STICKS.lock().unwrap();
+            // Le petit clavier prend le stick gauche ; le droit fait toujours défiler.
+            let (jx, jy) = if CLAVIER.load(Ordering::SeqCst) { (0.0, 0.0) } else { (norme(s[0]), norme(s[1])) };
+            let (dx, dy) = (norme(s[3]), norme(s[4]));
+            let v = VITESSE.load(Ordering::Relaxed) as f64 / 100.0;
+            // Doux au centre pour viser, rapide au bout pour traverser l'écran.
+            let elan = (jx * jx + jy * jy).sqrt().min(1.0).powf(1.2) * 17.0 * v;
+            reste_x += jx * elan;
+            reste_y += jy * elan;
+            let (px, py) = (reste_x.trunc(), reste_y.trunc());
+            reste_x -= px;
+            reste_y -= py;
+            let pousse = px != 0.0 || py != 0.0;
+            if pousse { x.bouger(px as i32, py as i32); bouge_le = Instant::now(); }
+
+            cran_y = if dy == 0.0 { 0.0 } else { cran_y + dy * dy.abs() * 0.30 };
+            cran_x = if dx == 0.0 { 0.0 } else { cran_x + dx * dx.abs() * 0.30 };
+            while cran_y.abs() >= 1.0 { x.cran(if cran_y > 0.0 { 5 } else { 4 }); cran_y -= cran_y.signum(); }
+            while cran_x.abs() >= 1.0 { x.cran(if cran_x > 0.0 { 7 } else { 6 }); cran_x -= cran_x.signum(); }
+
+            tour = tour.wrapping_add(1);
+            let position = x.position();
+            let forme = (tour % 6 == 0).then(|| x.forme());
+            let mut vue = VUE.lock().unwrap();
+            // La souris a bougé sans la manette : une vraie souris. On lui rend sa flèche.
+            if position != dernier && bouge_le.elapsed() > Duration::from_millis(250) { vue.manette = false; }
+            if pousse || dx != 0.0 || dy != 0.0 || vue.appuye { vue.manette = true; }
+            dernier = position;
+            (vue.x, vue.y) = position;
+            if let Some(f) = forme { vue.forme = f; }
+            if dx.abs().max(dy.abs()) > 0.0 {
+                vue.defile = if dy.abs() >= dx.abs() { (0, dy.signum() as i32) } else { (dx.signum() as i32, 0) };
+                vue.defile_fin = Some(Instant::now() + Duration::from_millis(220));
+            }
+            let cacher = vue.manette;
+            drop(vue);
+            x.cacher(cacher);
+        }
+    });
+}
+
+// ------------------------------------------------- le rond, à l'écran
+
+const TAILLE: i32 = 76;
+
+thread_local! { static ROND: RefCell<Option<gtk::Window>> = const { RefCell::new(None) }; }
+
+/// Prêt à dessiner le rond (appelé une fois, au premier programme ouvert).
+pub fn montrer(app: &tauri::AppHandle) {
+    let _ = app.run_on_main_thread(|| ROND.with(|r| {
+        if r.borrow().is_some() { return; }
+        let f = gtk::Window::new(gtk::WindowType::Popup);
+        f.set_app_paintable(true);
+        f.set_default_size(TAILLE, TAILLE);
+        f.set_accept_focus(false);
+        if let Some(v) = gtk::prelude::WidgetExt::screen(&f).and_then(|s| s.rgba_visual()) { f.set_visual(Some(&v)); }
+        // La souris passe à travers : on clique ce qui est dessous.
+        f.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
+        f.connect_draw(|_, c| { dessiner(c); gtk::glib::Propagation::Stop });
+        let fenetre = f.clone();
+        let mut fermeture = 0.0f64;
+        gtk::glib::timeout_add_local(Duration::from_millis(16), move || {
+            let v = *VUE.lock().unwrap();
+            if !(v.manette && MODE_SOURIS.load(Ordering::SeqCst)) {
+                if fenetre.is_visible() { fenetre.hide(); }
+                return gtk::glib::ControlFlow::Continue;
+            }
+            let e = fenetre.scale_factor().max(1);
+            fenetre.move_(v.x / e - TAILLE / 2, v.y / e - TAILLE / 2);
+            if !fenetre.is_visible() { fenetre.show(); }
+            // Le clic se referme et se rouvre en douceur.
+            let but = if v.appuye { 1.0 } else { 0.0 };
+            fermeture += (but - fermeture) * 0.35;
+            FERMETURE.with(|x| x.set(fermeture));
+            fenetre.queue_draw();
+            gtk::glib::ControlFlow::Continue
+        });
+        *r.borrow_mut() = Some(f);
+    }));
+}
+
+thread_local! { static FERMETURE: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) }; }
+
+fn dessiner(c: &gtk::cairo::Context) {
+    use std::f64::consts::PI;
+    let v = *VUE.lock().unwrap();
+    let ferme = FERMETURE.with(|x| x.get());
+    let m = TAILLE as f64 / 2.0;
+    c.set_operator(gtk::cairo::Operator::Source);
+    c.set_source_rgba(0.0, 0.0, 0.0, 0.0);
+    let _ = c.paint();
+    c.set_operator(gtk::cairo::Operator::Over);
+    let defile = v.defile_fin.is_some_and(|f| f > Instant::now());
+    let rayon = (if defile { 22.0 } else if v.forme == Forme::Cliquable { 19.0 } else { 14.0 }) - ferme * 5.0;
+    // Un liseré sombre autour du trait clair : lisible sur du blanc comme sur du noir.
+    c.arc(m, m, rayon, 0.0, 2.0 * PI);
+    c.set_source_rgba(0.49, 0.83, 0.99, if v.forme == Forme::Cliquable || v.appuye { 0.34 } else { 0.16 });
+    let _ = c.fill_preserve();
+    c.set_source_rgba(0.02, 0.03, 0.06, 0.75);
+    c.set_line_width(6.0);
+    let _ = c.stroke_preserve();
+    c.set_source_rgba(1.0, 1.0, 1.0, 1.0);
+    c.set_line_width(3.0);
+    let _ = c.stroke();
+    // Au milieu : une flèche double qui dit le sens, une barre de texte, ou le point visé.
+    let traits = |dessin: &dyn Fn()| {
+        c.set_line_cap(gtk::cairo::LineCap::Round);
+        c.set_line_join(gtk::cairo::LineJoin::Round);
+        dessin();
+        c.set_source_rgba(0.02, 0.03, 0.06, 0.75);
+        c.set_line_width(6.5);
+        let _ = c.stroke_preserve();
+        c.set_source_rgba(1.0, 1.0, 1.0, 1.0);
+        c.set_line_width(3.0);
+        let _ = c.stroke();
+    };
+    if defile {
+        let (sx, sy) = (v.defile.0 as f64, v.defile.1 as f64);
+        traits(&|| for d in [-3.0, 4.0] {
+            let (bx, by) = (m + sx * d, m + sy * d);
+            c.move_to(bx - sx * 4.0 - sy * 7.0, by - sy * 4.0 - sx * 7.0);
+            c.line_to(bx + sx * 3.0, by + sy * 3.0);
+            c.line_to(bx - sx * 4.0 + sy * 7.0, by - sy * 4.0 + sx * 7.0);
+        });
+    } else if v.forme == Forme::Texte {
+        traits(&|| { c.move_to(m, m - 6.0); c.line_to(m, m + 6.0); });
+    } else {
+        c.arc(m, m, 4.2, 0.0, 2.0 * PI);
+        c.set_source_rgba(0.02, 0.03, 0.06, 0.75);
+        let _ = c.fill();
+        c.arc(m, m, 2.8, 0.0, 2.0 * PI);
+        c.set_source_rgba(1.0, 1.0, 1.0, 1.0);
+        let _ = c.fill();
+    }
+}
+
+// ----------------------------------------------------- le petit clavier
+
+/// Le petit clavier, en bas de l'écran où est la souris (en haut si elle est
+/// en bas) : il ne cache pas ce qu'on écrit, et ne prend jamais le focus.
+fn ouvrir_clavier(app: &tauri::AppHandle) {
+    if CLAVIER.swap(true, Ordering::SeqCst) { return; }
+    let (x, y) = { let v = VUE.lock().unwrap(); (v.x, v.y) };
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let f = match a.get_webview_window("clavier") {
+            Some(f) => f,
+            None => match WebviewWindowBuilder::new(&a, "clavier", WebviewUrl::App("petit-clavier.html".into()))
+                .title("grenOS Console — clavier").decorations(false).transparent(true).always_on_top(true)
+                .skip_taskbar(true).focusable(false).focused(false).resizable(false).visible(false).build() {
+                Ok(f) => f,
+                Err(e) => { dire(&format!("clavier : {e}")); CLAVIER.store(false, Ordering::SeqCst); return; }
+            },
+        };
+        let ecran = f.available_monitors().ok().into_iter().flatten().find(|m| {
+            let (p, t) = (m.position(), m.size());
+            x >= p.x && x < p.x + t.width as i32 && y >= p.y && y < p.y + t.height as i32
+        });
+        if let Some(m) = ecran {
+            let (p, t) = (m.position(), m.size());
+            let l = (t.width as f64 * 0.5).clamp(640.0, 1100.0).min(t.width as f64) as u32;
+            let h = (l as f64 * 0.42) as u32;
+            let _ = f.set_size(tauri::PhysicalSize::new(l, h));
+            let en_haut = y > p.y + (t.height as f64 * 0.55) as i32;
+            let vy = if en_haut { p.y + 24 } else { p.y + t.height as i32 - h as i32 - 24 };
+            let _ = f.set_position(tauri::PhysicalPosition::new(p.x + (t.width as i32 - l as i32) / 2, vy));
+        }
+        let _ = f.show();
+        let _ = a.emit_to("clavier", "clavier-ouvert", ());
+    });
+}
+
+pub fn fermer_clavier(app: &tauri::AppHandle) {
+    if !CLAVIER.swap(false, Ordering::SeqCst) { return; }
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || { if let Some(f) = a.get_webview_window("clavier") { let _ = f.hide(); } });
+}
+
+/// Une lettre (ou un mot) du petit clavier, tapée dans l'application dessous.
+#[tauri::command]
+pub fn console_clavier_texte(texte: String) { envoyer(Ordre::Texte(texte)); }
+
+/// « effacer », « entree », « gauche », « droite ».
+#[tauri::command]
+pub fn console_clavier_touche(touche: String) { envoyer(Ordre::Touche(touche)); }
+
+#[tauri::command]
+pub fn console_clavier_fermer(app: tauri::AppHandle) { fermer_clavier(&app); }
+
+/// La vitesse de la souris, de 40 à 250 %.
+#[tauri::command]
+pub fn console_souris_vitesse(vitesse: u32) { VITESSE.store(vitesse.clamp(40, 250), Ordering::Relaxed); }
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+
+    #[test]
+    fn formes() {
+        assert_eq!(forme_nommee("xterm"), Some(Forme::Texte));
+        assert_eq!(forme_nommee("hand2"), Some(Forme::Cliquable));
+        assert_eq!(forme_nommee("left_ptr"), Some(Forme::Repos));
+        assert_eq!(forme_nommee(""), None);
+    }
+
+    #[test]
+    fn barre_de_texte() {
+        // Une barre avec ses deux petits traits, puis une flèche ordinaire.
+        assert!(silhouette_texte(24, 24, |x, y| (3..21).contains(&y) && (x == 12 || ((y == 3 || y == 20) && (9..16).contains(&x)))));
+        assert!(!silhouette_texte(24, 24, |x, y| y < 18 && x <= y * 2 / 3));
+        assert!(!silhouette_texte(24, 24, |_, _| false));
+    }
+
+    #[test]
+    fn caracteres() {
+        assert_eq!(symboles_de('é'), vec![0xe9]);
+        assert_eq!(symboles_de('œ'), vec![0x13bd, 0x0100_0153]);
+        assert_eq!(symboles_de('ł'), vec![0x0100_0142]);
+    }
+
+    #[test]
+    fn stick() {
+        assert_eq!(norme(3000), 0.0);
+        assert!((norme(32768) - 1.0).abs() < 1e-9);
+        assert!(norme(-20000) < 0.0);
+    }
+    /// Sur un vrai serveur X (`cargo test -- --ignored`) : LIT seulement, ne
+    /// bouge rien et ne tape rien. Le clavier français y a ses lettres.
+    #[test]
+    #[ignore]
+    fn serveur_x() {
+        let x = X::ouvrir().expect("serveur X");
+        let (groupe, maj) = x.etat_clavier();
+        println!("position {:?}, forme {:?}, groupe {groupe}, verr. maj {maj}, flèches connues {}", x.position(), x.forme(), x.connues.len());
+        for c in "aAzéèàçùê19@€,.!?'œ«".chars() { println!("{c} {:?}", x.trouver(c, groupe)); }
+        for c in "azé1@".chars() { assert!(x.trouver(c, groupe).is_some(), "{c}"); }
+    }
+}

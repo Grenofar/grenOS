@@ -108,6 +108,7 @@
     get manettes() { return manettes; },
     /** Faire vibrer, si la manette le sait (Chromium : dual-rumble). */
     vibrer(ms = 60, force = 0.4) {
+      if (document.documentElement.dataset.vibrations === "non") return;
       for (const m of manettes) {
         const v = m.vibrationActuator;
         if (v && v.playEffect) v.playEffect("dual-rumble", { duration: ms, strongMagnitude: force, weakMagnitude: force }).catch(() => {});

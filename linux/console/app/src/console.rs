@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const DEPOT: &str = "Grenofar/grenOS";
@@ -162,13 +162,21 @@ pub fn console_quitter(app: tauri::AppHandle) {
 /// Le bouton Xbox (manette.rs) ou « grenOS Console » dans le menu la rappellent.
 #[tauri::command]
 pub fn console_bureau(app: tauri::AppHandle) -> Geste {
-    if let Some(f) = app.get_webview_window("console") { let _ = f.hide(); }
+    crate::cacher(&app);
     Geste { geste: "bureau".into() }
 }
 
 #[tauri::command]
 pub fn console_cacher(app: tauri::AppHandle) {
-    if let Some(f) = app.get_webview_window("console") { let _ = f.hide(); }
+    crate::cacher(&app);
+    crate::applis::revenir_au_jeu();
+}
+
+/// Éteindre le PC (la page a demandé confirmation).
+#[tauri::command]
+pub fn console_eteindre() -> Result<Geste, String> {
+    Command::new("systemctl").arg("poweroff").spawn().map_err(|e| e.to_string())?;
+    Ok(Geste { geste: "systemctl poweroff".into() })
 }
 
 #[derive(Serialize)]
@@ -251,6 +259,7 @@ static SUIVI: Mutex<Option<Suivi>> = Mutex::new(None);
 /// La page dit quel jeu elle vient de lancer ; on le regarde vivre.
 #[tauri::command]
 pub fn console_suivre(origine: String, id: String) {
+    crate::applis::oublier_fenetre_du_jeu();
     *SUIVI.lock().unwrap() = Some(Suivi { jeu: JeuOuvert { origine, id }, vu: false });
 }
 

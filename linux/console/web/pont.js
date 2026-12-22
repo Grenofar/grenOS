@@ -96,7 +96,9 @@
     catalogue: null,
     flatpaks: new Set(["com.valvesoftware.Steam", "com.heroicgameslauncher.hgl", "org.vinegarhq.Sober", "net.supertuxkart.SuperTuxKart"]),
     epic: false,
-    console: { version: "0.1.0", publiee: "0.1.1" },
+    console: { version: "0.3.0", publiee: "0.3.1" },
+    navigateur: "grenos",
+    muet: false,
     bibliotheque: DEMO_BIBLIOTHEQUE.map((b) => ({ ...b, image: null })),
     compte: DEMO_COMPTE.map((b) => ({ ...b, image: null })),
   };
@@ -266,10 +268,24 @@
       case "console_discord_serveur":
         if (!/^\d{17,20}$/.test(String(a.id || "").trim())) throw new Error("Un identifiant de serveur Discord fait 17 à 20 chiffres (clic droit sur le serveur → Copier l'identifiant).");
         return null;
-      case "console_navigateur":
-        if (!/^https?:\/\/\S+$/.test(a.url || "")) throw new Error("Adresse refusée.");
-        return { geste: `fenêtre « navigateur » plein écran : ${a.url}` };
-      case "console_navigateur_action":
+      case "console_navigateurs": return { choisi: sim.navigateur, liste: [
+        { cle: "grenos", nom: "Navigateur de la Console", installe: true, flatpak: null },
+        { cle: "opera", nom: "Opera", installe: true, flatpak: "com.opera.Opera" },
+        { cle: "firefox", nom: "Firefox", installe: true, flatpak: "org.mozilla.firefox" },
+        ...[["chrome", "Google Chrome", "com.google.Chrome"], ["brave", "Brave", "com.brave.Browser"]].map(([cle, nom, f]) => ({ cle, nom, installe: sim.flatpaks.has(f), flatpak: f }))] };
+      case "console_navigateur_choisir": sim.navigateur = a.cle; return null;
+      case "console_ouvrir_web":
+        if (!/^https:\/\/\S+$/.test(a.url || "")) throw new Error("Adresse refusée.");
+        return null;
+      case "console_applications": return [["spotify", "Spotify", "com.spotify.Client"], ["youtube", "YouTube", null], ["discord", "Discord", "com.discordapp.Discord"], ["twitch", "Twitch", null], ["netflix", "Netflix", null], ["primevideo", "Prime Video", null], ["deezer", "Deezer", "dev.aunetx.deezer"]]
+        .map(([cle, nom, f]) => { const la = cle === "discord" || (f && sim.flatpaks.has(f)); return { cle, nom, installee: true, ouverte: cle === "discord", flatpak: la ? null : f, web: !la }; });
+      case "console_page_ouverte": return false;
+      case "console_application": case "console_steam": case "console_souris_vitesse": case "console_page_reprendre": case "console_page_fermer":
+      case "console_clavier_texte": case "console_clavier_touche": case "console_clavier_fermer":
+        return null;
+      case "console_discord_ici": return { ouvert: true, vocal: true, muet: sim.muet };
+      case "console_discord_micro": sim.muet = !sim.muet; return { ouvert: true, vocal: true, muet: sim.muet };
+      case "console_eteindre": return { geste: "systemctl poweroff" };
       case "console_journal":
         return null;
       case "console_veille":

@@ -1,7 +1,7 @@
 [package]
 name = "grenos-console"
 # Même numéro que linux/console/VERSION (construire.sh le vérifie).
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "grenOS Console : le mode jeu de grenOS, à la manette — paquet à part, installé depuis Paramètres"
 license = "GPL-3.0-or-later"
@@ -18,6 +18,10 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["custom-protocol"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Déjà tirés par Tauri (mêmes versions) : le rond de la souris (GTK, cairo),
+# et parler au serveur X (bouger, cliquer, taper, lire la forme de la flèche).
+gtk = "0.18"
+x11-dl = "2.21"
 
 [profile.release]
 opt-level = "s"
