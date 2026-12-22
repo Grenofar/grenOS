@@ -178,6 +178,15 @@
           e.installation && e.installation({ cle: a.cle, part: 100, ligne: null, texte: `${a.nom} est installé. Il est dans le menu.`, fin: true, bien: true }); })();
         return null;
       }
+      // #preparer:maj, #preparer:redemarrer, #preparer:tourne, #preparer:pascal
+      case "preparer_etat": {
+        const cas = location.hash.split(":")[1] || "maj";
+        const pascal = cas === "pascal";
+        return { carte: pascal ? "NVIDIA GeForce GT 1030" : "NVIDIA GeForce RTX 3060", pilote: "nvidia", nvidia: true, trop_ancienne: false,
+          paquet: pascal ? "nvidia-driver-580" : "nvidia-driver-620-open", a_installer: false, maj_pilote: cas === "maj", retour_possible: cas === "tourne" || cas === "redemarrer",
+          redemarrer: cas === "redemarrer", cle_en_attente: false, sur_cle: false, secure_boot: "actif",
+          materiel: [{ icone: "gpu", nom: "Carte graphique", detail: "", valeur: pascal ? "NVIDIA GeForce GT 1030" : "NVIDIA GeForce RTX 3060" }] };
+      }
       case "jeux_vue": await attendre(500); return { coeurs: 16, memoire: 15.6, carte: "NVIDIA GeForce RTX 3060", pilote: "nouveau", virtuelle: false, vulkan: true, vulkan_detail: "NVIDIA GeForce RTX 3060 (NVK)",
         pilote_paquet: "nvidia-driver", pilote_conseil: "Cette carte est une NVIDIA, et le pilote libre en cours ne sait pas jouer. Le pilote de NVIDIA le sait. Il faut redémarrer après.",
         gamemode_pose: true, gamemode_arme: false, option_steam: "gamemoderun %command%", heroic: "com.heroicgameslauncher.hgl", heroic_pose: false, rocket_prete: false, roblox_pose: true, fortnite_pose: false,
