@@ -5,7 +5,7 @@
 "use strict";
 (function () {
   const { api, el, svg, habiller, aurore, pret, installer } = window.grenos;
-  const COULEURS = { "Jeux": "#7c4df0", "Bureautique": "#2563eb", "Création": "#d9488a", "Internet": "#0ea5a3", "Développement": "#f2820c", "Système": "#5a6880", "Intelligence artificielle": "#16a34a", "Musique et vidéo": "#e11d48" };
+  const COULEURS = { "Jeux": "#7c4df0", "Bureautique": "#2563eb", "Création": "#d9488a", "Internet": "#0ea5a3", "Développement": "#f2820c", "Système": "#5a6880", "Intelligence artificielle": "#16a34a" };
   const D = {};
   let applications = [];
   let origine = "";

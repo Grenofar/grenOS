@@ -225,7 +225,7 @@
     {
       "slug": "vlc",
       "nom": "VLC",
-      "rayon": "Musique et vidéo",
+      "rayon": "Internet",
       "editeur": "VideoLAN",
       "description": "Lit à peu près tout ce qui existe comme vidéo et comme son.",
       "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/org.videolan.VLC.png",
@@ -247,7 +247,7 @@
     {
       "slug": "spotify",
       "nom": "Spotify",
-      "rayon": "Musique et vidéo",
+      "rayon": "Internet",
       "editeur": "Spotify",
       "description": "La musique en ligne.",
       "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/com.spotify.Client.png",
@@ -830,7 +830,7 @@
     {
       "slug": "celluloid",
       "nom": "Celluloid",
-      "rayon": "Musique et vidéo",
+      "rayon": "Internet",
       "editeur": "Celluloid",
       "description": "Un lecteur vidéo léger, quand VLC en fait trop.",
       "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/io.github.celluloid_player.Celluloid.png",
@@ -1237,7 +1237,7 @@
     {
       "slug": "mpv",
       "nom": "mpv",
-      "rayon": "Musique et vidéo",
+      "rayon": "Création",
       "editeur": "mpv",
       "description": "Lecteur vidéo minuscule et très rapide, qui lit tout.",
       "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/io.mpv.Mpv.png",
@@ -2128,7 +2128,7 @@
     {
       "slug": "freetube",
       "nom": "FreeTube",
-      "rayon": "Musique et vidéo",
+      "rayon": "Internet",
       "editeur": "FreeTube Team",
       "description": "Regarder YouTube sans publicité ni pistage.",
       "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/io.freetubeapp.FreeTube.png",
@@ -2139,7 +2139,7 @@
     {
       "slug": "stremio",
       "nom": "Stremio",
-      "rayon": "Musique et vidéo",
+      "rayon": "Internet",
       "editeur": "Stremio",
       "description": "Films, séries et chaînes réunis dans une seule application.",
       "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/com.stremio.Stremio.png",
@@ -2238,7 +2238,7 @@
     {
       "slug": "spotube",
       "nom": "Spotube",
-      "rayon": "Musique et vidéo",
+      "rayon": "Internet",
       "editeur": "Team Spotube",
       "description": "Écouter de la musique en ligne, sans publicité.",
       "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/com.github.KRTirtho.Spotube.png",
@@ -2469,7 +2469,7 @@
     {
       "slug": "amberol",
       "nom": "Amberol",
-      "rayon": "Musique et vidéo",
+      "rayon": "Création",
       "editeur": "Emmanuele Bassi",
       "description": "Lecteur de musique minimaliste : glisser, écouter.",
       "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/io.bassi.Amberol.png",
@@ -2480,7 +2480,7 @@
     {
       "slug": "rhythmbox",
       "nom": "Rhythmbox",
-      "rayon": "Musique et vidéo",
+      "rayon": "Création",
       "editeur": "The Rhythmbox developers",
       "description": "Classer et écouter toute ta musique.",
       "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/org.gnome.Rhythmbox3.png",
@@ -2502,7 +2502,7 @@
     {
       "slug": "elisa",
       "nom": "Elisa",
-      "rayon": "Musique et vidéo",
+      "rayon": "Création",
       "editeur": "KDE",
       "description": "Lecteur de musique et radios en ligne.",
       "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/org.kde.elisa.png",
@@ -2513,7 +2513,7 @@
     {
       "slug": "shortwave",
       "nom": "Shortwave",
-      "rayon": "Musique et vidéo",
+      "rayon": "Création",
       "editeur": "Felix Häcker",
       "description": "Des milliers de radios du monde entier.",
       "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/de.haeckerfelix.Shortwave.png",
@@ -2524,7 +2524,7 @@
     {
       "slug": "podcasts",
       "nom": "Podcasts",
-      "rayon": "Musique et vidéo",
+      "rayon": "Création",
       "editeur": "The Podcasts developers",
       "description": "S'abonner et écouter tes émissions préférées.",
       "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/org.gnome.Podcasts.png",
@@ -3701,7 +3701,7 @@
     {
       "slug": "clapper",
       "nom": "Clapper",
-      "rayon": "Musique et vidéo",
+      "rayon": "Création",
       "editeur": "Rafał Dzięgiel",
       "description": "Lecteur vidéo moderne et épuré.",
       "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/com.github.rafostar.Clapper.png",
@@ -3767,7 +3767,7 @@
     {
       "slug": "gapless",
       "nom": "Gapless",
-      "rayon": "Musique et vidéo",
+      "rayon": "Création",
       "editeur": "Nanling",
       "description": "Lecteur de musique léger et joli.",
       "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/com.github.neithern.g4music.png",
@@ -4610,83 +4610,6 @@
       "source": "flatpak",
       "identifiant": "me.proton.Lumo",
       "site": "https://proton.me/lumo"
-    },
-    {
-      "slug": "youtube-music",
-      "nom": "YouTube Music",
-      "rayon": "Musique et vidéo",
-      "editeur": "YTMDesktop",
-      "description": "YouTube Music dans sa propre fenêtre, avec les touches multimédia du clavier.",
-      "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/app.ytmdesktop.ytmdesktop.png",
-      "source": "flatpak",
-      "identifiant": "app.ytmdesktop.ytmdesktop",
-      "site": "https://ytmdesktop.app"
-    },
-    {
-      "slug": "pipeline",
-      "nom": "Pipeline",
-      "rayon": "Musique et vidéo",
-      "editeur": "Julian Schmidhuber",
-      "description": "Regarder YouTube et PeerTube, avec tes abonnements, sans compte.",
-      "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/de.schmidhuberj.tubefeeder.png",
-      "source": "flatpak",
-      "identifiant": "de.schmidhuberj.tubefeeder",
-      "site": "https://mobile.schmidhuberj.de/pipeline"
-    },
-    {
-      "slug": "deezer",
-      "nom": "Deezer",
-      "rayon": "Musique et vidéo",
-      "editeur": "aunetx",
-      "description": "Deezer dans sa propre fenêtre, sur Linux.",
-      "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/dev.aunetx.deezer.png",
-      "source": "flatpak",
-      "identifiant": "dev.aunetx.deezer",
-      "site": "https://www.deezer.com"
-    },
-    {
-      "slug": "tidal-hifi",
-      "nom": "TIDAL Hi-Fi",
-      "rayon": "Musique et vidéo",
-      "editeur": "Mastermindzh",
-      "description": "TIDAL en haute qualité, dans sa propre fenêtre.",
-      "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/com.mastermindzh.tidal-hifi.png",
-      "source": "flatpak",
-      "identifiant": "com.mastermindzh.tidal-hifi",
-      "site": "https://github.com/Mastermindzh/tidal-hifi"
-    },
-    {
-      "slug": "kodi",
-      "nom": "Kodi",
-      "rayon": "Musique et vidéo",
-      "editeur": "Équipe Kodi",
-      "description": "Films, séries et musique du PC en grand, à la télécommande ou à la manette.",
-      "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/tv.kodi.Kodi.png",
-      "source": "flatpak",
-      "identifiant": "tv.kodi.Kodi",
-      "site": "https://kodi.tv"
-    },
-    {
-      "slug": "plex",
-      "nom": "Plex",
-      "rayon": "Musique et vidéo",
-      "editeur": "Plex",
-      "description": "Tes films et séries, depuis ton serveur Plex.",
-      "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/tv.plex.PlexDesktop.png",
-      "source": "flatpak",
-      "identifiant": "tv.plex.PlexDesktop",
-      "site": "https://www.plex.tv"
-    },
-    {
-      "slug": "jellyfin",
-      "nom": "Jellyfin",
-      "rayon": "Musique et vidéo",
-      "editeur": "Équipe Jellyfin",
-      "description": "Tes films et ta musique, depuis ton serveur Jellyfin.",
-      "logo": "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/org.jellyfin.JellyfinDesktop.png",
-      "source": "flatpak",
-      "identifiant": "org.jellyfin.JellyfinDesktop",
-      "site": "https://jellyfin.org"
     }
   ]
 }

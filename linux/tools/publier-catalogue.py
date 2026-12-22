@@ -63,10 +63,7 @@ RAYONS = {"Jeux", "Bureautique", "Création", "Internet", "Développement", "Sys
           # — vérifié dans les index de trixie et dans l'API de recherche de
           # Flathub, qui ne rend que des CLIENTS d'Ollama. Ce rayon porte donc
           # ce qui existe vraiment et fait tourner un modèle sur la machine.
-          "Intelligence artificielle",
-          # 22 décembre, Grenofar : « ajoute dans GrenPlace YouTube, Spotify ».
-          # Ils se cachaient entre Internet et Création.
-          "Musique et vidéo"}
+          "Intelligence artificielle"}
 
 RETIRES = {
     "gnome-calculator", "cheese", "xsane", "hardinfo",

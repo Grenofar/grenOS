@@ -61,7 +61,7 @@ PREFIXE_LOGO = "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/"
 # ce qui est exactement le point : un rayon neuf est une decision, pas un
 # effet de bord d'une fiche.
 RAYONS = ("Bureautique", "Création", "Développement",
-          "Intelligence artificielle", "Internet", "Jeux", "Musique et vidéo", "Système")
+          "Intelligence artificielle", "Internet", "Jeux", "Système")
 SOURCES = ("apt", "flatpak")
 
 
