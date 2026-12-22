@@ -38,12 +38,12 @@ pub fn jeux() -> Value {
         {"cle": "rocket-league", "nom": "Rocket League", "etat": "marche",
          "note": "Fonctionne sur Linux depuis avril 2026 : Psyonix a activé la version Linux d'Easy Anti-Cheat, parties classées comprises. Mais le jeu n'est plus vendu sur Steam depuis 2020 — il y est resté seulement pour ceux qui l'avaient déjà. Aujourd'hui il est gratuit sur Epic, et c'est par là qu'on l'obtient.",
          "action": "steam", "adresse": "steam://store/252950", "epic": EPIC_ROCKET},
-        // La carte « epic-eac » (grenos-anti-triche, « Préparer Fortnite ») est prête dans
-        // jeux.js ; elle reviendra quand l'anti-triche d'Epic acceptera grenOS
-        // (21 décembre : toutes ses conditions remplies, refus silencieux, signalé).
-        {"cle": "fortnite", "nom": "Fortnite", "etat": "en nuage",
-         "note": "Epic a ouvert une bêta de Fortnite pour Linux en décembre 2026, mais son anti-triche refuse encore grenOS, même sur une machine qui remplit toutes ses conditions (signalé à Epic). En attendant, il se joue en nuage, gratuit, avec Xbox Cloud Gaming et un compte Microsoft — de préférence dans Chromium.",
-         "action": "nuage", "adresse": FORTNITE},
+        // Prouvé le 22 décembre sur la RTX 5060 de Grenofar : le jeu tourne par le
+        // lanceur Epic. En DirectX 12, il lui fallait le pilote 620 (le 580 fermait
+        // le jeu au chargement) ; en mode Performance, le 580 suffisait.
+        {"cle": "fortnite", "nom": "Fortnite", "etat": "marche",
+         "note": "Se joue sur ton PC depuis décembre 2026 (bêta d'Epic), par le lanceur Epic officiel. Son anti-triche exige une machine verrouillée : Secure Boot, TPM 2.0 et IOMMU allumés dans le BIOS, son service, et des réglages de démarrage. grenOS pose le service et les réglages ; le BIOS, toi seul peux le faire.",
+         "action": "epic-eac", "adresse": FORTNITE},
         {"cle": "roblox", "nom": "Roblox", "etat": "marche",
          "note": "Roblox n'a jamais fait de version Linux. Ce qui marche est Sober, du collectif VinegarHQ : ce n'est pas un émulateur ni une machine virtuelle, c'est Roblox porté sur Linux, et il se met à jour tout seul comme le reste. Deux choses à savoir avant de cliquer : il n'est pas édité par Roblox, et il veut une carte capable de Vulkan.",
          "action": "flatpak", "identifiant": ROBLOX, "adresse": "https://sober.vinegarhq.org"},
@@ -80,7 +80,7 @@ pub fn vulkan() -> (bool, String) {
 /// (Kepler et avant). La règle est dans grenos-nvidia-variante.
 pub fn variante_nvidia() -> String {
     sortie_bornee("/usr/lib/grenos/grenos-nvidia-variante", &["paquet"], Duration::from_secs(5))
-        .map(|(_, s)| s.trim().to_string()).unwrap_or_else(|| "nvidia-driver-580-open".into())
+        .map(|(_, s)| s.trim().to_string()).unwrap_or_else(|| "nvidia-driver-620-open".into())
 }
 
 /// Le pilote qu'il faudrait installer, s'il en manque un : (paquet, conseil).
@@ -126,6 +126,11 @@ pub fn poser_fortnite() -> String {
 /// Un Flatpak installé est un dossier : on lit, on ne lance pas.
 pub fn flatpak_pose(identifiant: &str) -> bool {
     [PathBuf::from("/var/lib/flatpak/app"), maison().join(".local/share/flatpak/app")].iter().any(|r| r.join(identifiant).is_dir())
+}
+
+/// Le mode de rendu choisi pour Fortnite : performance, dx12 ou absent.
+pub fn fortnite_mode() -> String {
+    sortie_bornee("grenos-fortnite", &["etat"], Duration::from_secs(3)).map(|(_, s)| s.trim().to_string()).unwrap_or_default()
 }
 
 /// Le lanceur Epic officiel (paquet .deb d'Epic, installé depuis GrenPlace).

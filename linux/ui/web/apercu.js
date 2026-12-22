@@ -107,7 +107,7 @@
             { cle: "lutris", nom: "Lutris", note: "Battle.net, EA, Ubisoft…", identifiant: "net.lutris.Lutris", couleurs: ["#3d1d0a", "#f59e0b"], installe: false }],
           jeux: [
             J("rocket-league", "Rocket League", "Sport · Gratuit", "proton", "heroic", ["#0a2a6b", "#f97316"], { identifiant: "Sugar", steam: 252950, note: "Gratuit sur Epic, donc par Heroic. Easy Anti-Cheat est activé pour Linux : les parties classées marchent." }),
-            J("fortnite", "Fortnite", "Battle royale · Gratuit", "nuage", "nuage", ["#1e1b4b", "#a855f7"], { adresse: "https://www.xbox.com/play" }),
+            J("fortnite", "Fortnite", "Battle royale · Gratuit", "proton", "epic", ["#1e1b4b", "#a855f7"], { identifiant: "fn:4fe75bbc5a674f4f9b356b5c90567da5:Fortnite" }),
             J("roblox", "Roblox", "Bac à sable · Gratuit", "natif", "flatpak", ["#111827", "#e11d48"], { identifiant: "org.vinegarhq.Sober" }),
             J("cs2", "Counter-Strike 2", "Tir tactique · Gratuit", "natif", "steam", ["#1f2937", "#f59e0b"], { steam: 730, installe: true }),
             J("elden-ring", "Elden Ring", "Action-RPG", "proton", "steam", ["#1c1917", "#d4a017"], { steam: 1245620 }),
@@ -177,6 +177,15 @@
         (async () => { for (const p of [10, 35, 70, 100]) { await attendre(400); e.installation && e.installation({ cle: a.cle, part: p, ligne: `Téléchargement ${p} %`, texte: null, fin: false, bien: false }); }
           e.installation && e.installation({ cle: a.cle, part: 100, ligne: null, texte: `${a.nom} est installé. Il est dans le menu.`, fin: true, bien: true }); })();
         return null;
+      }
+      // #preparer:maj, #preparer:redemarrer, #preparer:tourne, #preparer:pascal
+      case "preparer_etat": {
+        const cas = location.hash.split(":")[1] || "maj";
+        const pascal = cas === "pascal";
+        return { carte: pascal ? "NVIDIA GeForce GT 1030" : "NVIDIA GeForce RTX 3060", pilote: "nvidia", nvidia: true, trop_ancienne: false,
+          paquet: pascal ? "nvidia-driver-580" : "nvidia-driver-620-open", a_installer: false, maj_pilote: cas === "maj", retour_possible: cas === "tourne" || cas === "redemarrer",
+          redemarrer: cas === "redemarrer", cle_en_attente: false, sur_cle: false, secure_boot: "actif",
+          materiel: [{ icone: "gpu", nom: "Carte graphique", detail: "", valeur: pascal ? "NVIDIA GeForce GT 1030" : "NVIDIA GeForce RTX 3060" }] };
       }
       case "jeux_vue": await attendre(500); return { coeurs: 16, memoire: 15.6, carte: "NVIDIA GeForce RTX 3060", pilote: "nouveau", virtuelle: false, vulkan: true, vulkan_detail: "NVIDIA GeForce RTX 3060 (NVK)",
         pilote_paquet: "nvidia-driver", pilote_conseil: "Cette carte est une NVIDIA, et le pilote libre en cours ne sait pas jouer. Le pilote de NVIDIA le sait. Il faut redémarrer après.",

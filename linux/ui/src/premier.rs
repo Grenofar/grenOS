@@ -271,7 +271,8 @@ pub fn cartes_nvidia(sysfs: &std::path::Path) -> Vec<(u32, String)> {
 /// (champ Modaliases du 580) :
 ///   - 0x1340 à 0x1dff (Maxwell, Pascal, Volta : GT 1030, GTX 1060…) → le
 ///     module FERMÉ, `nvidia-driver-580` — le « open » ne les connaît pas ;
-///   - 0x1e00 et après (Turing, Ampere, Ada, Blackwell) → `nvidia-driver-580-open` ;
+///   - 0x1e00 et après (Turing, Ampere, Ada, Blackwell) → `nvidia-driver-620-open`
+///     (22 décembre : avec le 580, Fortnite se fermait en DirectX 12) ;
 ///   - avant (Kepler et plus vieux) → aucun : le pilote libre les fait marcher.
 /// Une carte des deux familles dans le même PC : le fermé, qui prend les deux.
 pub fn variante_nvidia(sysfs: &std::path::Path) -> Option<&'static str> {
@@ -279,13 +280,13 @@ pub fn variante_nvidia(sysfs: &std::path::Path) -> Option<&'static str> {
     if ids.iter().any(|&id| (0x1340..0x1e00).contains(&id)) {
         Some("580")
     } else if ids.iter().any(|&id| id >= 0x1e00) {
-        Some("580-open")
+        Some("620-open")
     } else {
         None
     }
 }
 
-/// Le paquet que le bouton installe : `nvidia-driver-580` ou `nvidia-driver-580-open`.
+/// Le paquet que le bouton installe : `nvidia-driver-580` ou `nvidia-driver-620-open`.
 pub fn paquet_nvidia(sysfs: &std::path::Path) -> Option<String> {
     variante_nvidia(sysfs).map(|v| format!("nvidia-driver-{v}"))
 }
@@ -295,7 +296,7 @@ pub struct Infos {
     donnees: Donnees,
     /// Proposer le pilote NVIDIA officiel (écran « pilotes »).
     pilote_nvidia: bool,
-    /// Et lequel : `nvidia-driver-580` (Maxwell à Volta) ou `-580-open`.
+    /// Et lequel : `nvidia-driver-580` (Maxwell à Volta) ou `-620-open`.
     pilote_nvidia_paquet: String,
     materiel: Vec<materiel::Ligne>,
     virtuelle: String,
@@ -618,9 +619,9 @@ mod essais {
         carte("a", "0x10de", "0x030000", "0x1dff");
         assert_eq!(variante_nvidia(&r), Some("580"), "dernière Volta");
         carte("a", "0x10de", "0x030000", "0x1e02");
-        assert_eq!(variante_nvidia(&r), Some("580-open"), "première Turing");
+        assert_eq!(variante_nvidia(&r), Some("620-open"), "première Turing");
         carte("a", "0x10de", "0x030000", "0x2d05");
-        assert_eq!(paquet_nvidia(&r).as_deref(), Some("nvidia-driver-580-open"), "RTX 5060 : open");
+        assert_eq!(paquet_nvidia(&r).as_deref(), Some("nvidia-driver-620-open"), "RTX 5060 : open");
         carte("b", "0x10de", "0x030200", "0x1b80");
         assert_eq!(variante_nvidia(&r), Some("580"), "RTX 5060 + GTX 1080 : le fermé prend les deux");
         retirer("b");
@@ -628,7 +629,7 @@ mod essais {
         assert_eq!(variante_nvidia(&r), None, "GT 730 (Kepler) : plus de pilote de NVIDIA");
         assert!(!pilote_nvidia_a_proposer(&r, "quiet"), "Kepler : aucun bouton");
         carte("b", "0x10de", "0x030000", "0x1e84");
-        assert_eq!(variante_nvidia(&r), Some("580-open"), "Kepler + RTX 2070 : open pour la RTX");
+        assert_eq!(variante_nvidia(&r), Some("620-open"), "Kepler + RTX 2070 : open pour la RTX");
         let _ = std::fs::remove_dir_all(&r);
     }
 

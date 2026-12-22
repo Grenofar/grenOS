@@ -30,13 +30,18 @@ pub struct Etat {
     pilote: String,
     nvidia: bool,
     /// Le paquet qui connaît la carte (26 novembre) : `nvidia-driver-580`
-    /// pour une Maxwell, Pascal ou Volta (GT 1030…), `-580-open` après.
+    /// pour une Maxwell, Pascal ou Volta (GT 1030…), `-620-open` après.
     paquet: String,
     /// Une NVIDIA qu'aucun pilote signé ne connaît plus (Kepler et avant) :
     /// le pilote libre est ce qui la fait marcher, rien à installer.
     trop_ancienne: bool,
     /// Le pilote officiel manque et peut être installé ici.
     a_installer: bool,
+    /// LE 580 TOURNE, LE 620 EST PRÊT (22 décembre) : la carte le prend, et
+    /// la personne n'a pas encore changé. Jamais pour une Pascal ou une AMD.
+    maj_pilote: bool,
+    /// L'ancien pilote est encore de côté : on peut y revenir d'un clic.
+    retour_possible: bool,
     /// Il est installé mais ne tourne pas encore : il faut redémarrer.
     redemarrer: bool,
     /// Une clé de signature attend l'écran bleu (MokManager).
@@ -80,6 +85,23 @@ fn module_nvidia_pose(modules: &Path) -> bool {
     })
 }
 
+/// Le 580 « open » est en place et la carte prend le 620 : la mise à jour se
+/// propose. `paquet` vient de la carte, donc une GT 1030 (580) ne passe pas.
+fn maj_proposable(paquet: &str, tourne: bool, ancien_pose: bool) -> bool {
+    paquet == "nvidia-driver-620-open" && tourne && ancien_pose
+}
+
+/// Le module chargé n'est plus celui des bibliothèques : le nouveau pilote
+/// est posé, il attend le redémarrage.
+fn pilote_a_recharger() -> bool {
+    let charge = fs::read_to_string("/sys/module/nvidia/version").unwrap_or_default();
+    let charge = charge.trim();
+    let pose = sortie("dpkg-query", &["-W", "-f=${db:Status-Abbrev}|${Version}\n", "libnvidia-gl-*"]);
+    let pose = pose.lines().find_map(|l| l.strip_prefix("ii ").and_then(|l| l.strip_prefix('|')))
+        .and_then(|v| v.split('-').next()).unwrap_or("").to_string();
+    !charge.is_empty() && !pose.is_empty() && charge != pose
+}
+
 #[tauri::command]
 pub async fn preparer_etat() -> Etat {
     let materiel = crate::materiel::resume();
@@ -99,7 +121,8 @@ pub async fn preparer_etat() -> Etat {
         || paquet_installe("nvidia-kernel-dkms"))
         && module_nvidia_pose(Path::new("/lib/modules"));
     let ligne = fs::read_to_string("/proc/cmdline").unwrap_or_default();
-    let a_installer = crate::premier::pilote_nvidia_a_proposer(Path::new("/sys"), &ligne) && !pose;
+    let maj_pilote = maj_proposable(&paquet, tourne, paquet_installe("nvidia-driver-580-open"));
+    let a_installer = !maj_pilote && crate::premier::pilote_nvidia_a_proposer(Path::new("/sys"), &ligne) && !pose;
     let cle_en_attente = !sortie("mokutil", &["--list-new"]).trim().is_empty();
     let etat = Etat {
         carte,
@@ -108,7 +131,9 @@ pub async fn preparer_etat() -> Etat {
         trop_ancienne: nvidia && paquet.is_empty(),
         paquet,
         a_installer,
-        redemarrer: nvidia && pose && !tourne,
+        maj_pilote,
+        retour_possible: Path::new("/var/lib/grenos/pilote-precedent/essai").exists(),
+        redemarrer: nvidia && pose && (!tourne || pilote_a_recharger()),
         cle_en_attente,
         sur_cle: sur_cle(),
         secure_boot: crate::premier::secure_boot("/sys/firmware/efi/efivars").into(),
@@ -132,6 +157,20 @@ pub fn preparer_fini() -> Result<(), String> {
     fs::write(reglages.join("materiel-prepare"), "oui\n").map_err(|e| e.to_string())?;
     dire("preparer : raccourci du bureau retire");
     Ok(())
+}
+
+/// Remettre l'ancien pilote (mot de passe demandé par polkit).
+#[tauri::command]
+pub async fn preparer_revenir() -> Result<(), String> {
+    let r = tauri::async_runtime::spawn_blocking(|| {
+        std::process::Command::new("pkexec").args(["/usr/lib/grenos/grenos-pilote-signe", "revenir"]).output()
+    }).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    dire(&format!("preparer : retour a l ancien pilote {}", if r.status.success() { "ok" } else { "echec" }));
+    match r.status.code() {
+        Some(0) => Ok(()),
+        Some(126 | 127) => Err("Rien n'a changé : la demande de mot de passe a été fermée.".into()),
+        _ => Err(String::from_utf8_lossy(&r.stderr).lines().last().unwrap_or("Le retour a échoué.").to_string()),
+    }
 }
 
 /// Redémarrer pour charger le pilote (et passer l'écran bleu de la clé).
@@ -165,6 +204,16 @@ mod essais {
         carte("0000:01:00.1", "0x10de", "0x040300", Some("snd_hda_intel"));
         assert_eq!(cartes_nvidia(&r), vec![String::new()], "la carte, sans pilote ; pas sa sortie son");
         let _ = fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn le_620_ne_se_propose_qu_aux_cartes_qui_le_prennent() {
+        assert!(maj_proposable("nvidia-driver-620-open", true, true), "RTX 5060 en 580-open");
+        assert!(!maj_proposable("nvidia-driver-580", true, false), "GT 1030 : elle garde le 580");
+        assert!(!maj_proposable("nvidia-driver-580", true, true), "GT 1030 avec un vieux 580-open : pas le 620");
+        assert!(!maj_proposable("", false, false), "AMD, Intel, Kepler : rien");
+        assert!(!maj_proposable("nvidia-driver-620-open", true, false), "déjà en 620");
+        assert!(!maj_proposable("nvidia-driver-620-open", false, true), "le 580 ne tourne pas : redémarrer d'abord");
     }
 
     #[test]

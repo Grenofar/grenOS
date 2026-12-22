@@ -93,14 +93,15 @@
    "cle": "fortnite",
    "nom": "Fortnite",
    "genre": "Battle royale · Gratuit",
-   "etat": "nuage",
-   "source": "nuage",
-   "adresse": "https://www.xbox.com/play/games/fortnite/BT5P2X999VH2",
+   "etat": "proton",
+   "source": "epic",
+   "identifiant": "fn:4fe75bbc5a674f4f9b356b5c90567da5:Fortnite",
+   "adresse": "https://store.epicgames.com/p/fortnite",
    "couleurs": [
     "#1e1b4b",
     "#a855f7"
    ],
-   "note": "Epic a ouvert une bêta de Fortnite pour Linux en décembre 2026, mais son anti-triche refuse encore grenOS, même sur une machine qui remplit toutes ses conditions (signalé à Epic). En attendant, il se joue en nuage, gratuit, avec Xbox Cloud Gaming et un compte Microsoft — de préférence dans Chromium."
+   "note": "Se joue sur ton PC depuis décembre 2026 (bêta d'Epic), par le lanceur Epic. L'anti-triche demande Secure Boot, TPM 2.0 et IOMMU allumés dans le BIOS, plus un service et des réglages que grenOS pose pour toi : Jeux › « Préparer Fortnite ». S'il se ferme au chargement, passe-le en mode Performance : grenos.vercel.app/corrfortnite. Sinon, il reste le nuage gratuit de Xbox."
   },
   {
    "cle": "roblox",
