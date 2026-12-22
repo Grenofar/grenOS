@@ -29,12 +29,15 @@ ecrire() { # es31 | sm6
     fi
     cp -p "$INI" "$INI.avant-grenos"
     neuf=$(mktemp "$INI.XXXXXX")
+    # Chaque ligne du programme awk commence par une accolade : sinon
+    # verif-commandes.py prend ses variables pour des commandes du système et
+    # refuse l'image (22 décembre, « dedans » et « ligne »).
     awk -v v="$1" '
         function poser() { if (dedans && !mis) { print "PreferredFeatureLevel=" v fin; mis = 1 } }
-        { ligne = $0; fin = sub(/\r$/, "", ligne) ? "\r" : "" }
-        ligne ~ /^\[/ { poser(); dedans = (ligne == "[D3DRHIPreference]") }
-        dedans && ligne ~ /^PreferredFeatureLevel=/ { if (!mis) { print "PreferredFeatureLevel=" v fin; mis = 1 } next }
-        { print }
+        { ligne = $0; fin = sub(/\r$/, "", ligne) ? "\r" : ""; garder = 1 }
+        { if (ligne ~ /^\[/) { poser(); dedans = (ligne == "[D3DRHIPreference]") } }
+        { if (dedans && ligne ~ /^PreferredFeatureLevel=/) { garder = 0; if (!mis) { print "PreferredFeatureLevel=" v fin; mis = 1 } } }
+        { if (garder) print }
         END { poser(); if (!mis) { print fin; print "[D3DRHIPreference]" fin; print "PreferredFeatureLevel=" v fin } }
     ' "$INI" > "$neuf"
     chmod --reference="$INI" "$neuf" && mv "$neuf" "$INI"
