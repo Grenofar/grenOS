@@ -24,7 +24,7 @@ import urllib.request
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOGUE = os.path.join(RACINE, "linux", "data", "catalogue.json")
-RAYONS = ("Bureautique", "Création", "Développement", "Intelligence artificielle", "Internet", "Jeux", "Système")
+RAYONS = ("Bureautique", "Création", "Développement", "Intelligence artificielle", "Internet", "Jeux", "Musique et vidéo", "Système")
 IDENTIFIANT_SAIN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
 ICONES = "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/"
 

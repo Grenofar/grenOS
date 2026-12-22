@@ -21,9 +21,11 @@ mod lance;
 mod steam_compte;
 
 mod amis;
+mod applis;
 mod console;
 mod manette;
 mod navigateur;
+mod pointeur;
 mod systeme;
 
 use std::io::{Read, Write};
@@ -52,6 +54,9 @@ fn deja_ouverte() -> bool {
 /// derrière ou hors écran : on la remet en plein écran et au premier plan,
 /// et on le redemande un instant plus tard.
 pub fn montrer(app: &tauri::AppHandle) {
+    // La manette pilote de nouveau la Console, plus une souris.
+    applis::MODE_SOURIS.store(false, std::sync::atomic::Ordering::SeqCst);
+    pointeur::fermer_clavier(app);
     let Some(f) = app.get_webview_window("console") else {
         systeme::dire("montrer : pas de fenêtre");
         return;
@@ -74,6 +79,14 @@ pub fn montrer(app: &tauri::AppHandle) {
             }
         });
     });
+}
+
+/// Cacher la Console : le jeu ou le bureau est dessous, elle reste ouverte.
+pub fn cacher(app: &tauri::AppHandle) {
+    applis::MODE_SOURIS.store(false, std::sync::atomic::Ordering::SeqCst);
+    if let Some(f) = app.get_webview_window("console") {
+        let _ = f.hide();
+    }
 }
 
 fn ecouter_prise(app: tauri::AppHandle) {
@@ -109,6 +122,7 @@ fn main() {
                 .build()?;
             let _ = fenetre.set_focus();
             ecouter_prise(app.handle().clone());
+            pointeur::demarrer(app.handle().clone());
             manette::ecouter(app.handle().clone());
             console::surveiller_jeu(app.handle().clone());
             Ok(())
@@ -136,8 +150,22 @@ fn main() {
             amis::console_cle_steam,
             amis::console_discord,
             amis::console_discord_serveur,
-            navigateur::console_navigateur,
-            navigateur::console_navigateur_action,
+            navigateur::console_page_ouverte,
+            navigateur::console_page_reprendre,
+            navigateur::console_page_fermer,
+            applis::console_navigateurs,
+            applis::console_navigateur_choisir,
+            applis::console_ouvrir_web,
+            applis::console_applications,
+            applis::console_application,
+            applis::console_steam,
+            applis::console_discord_ici,
+            applis::console_discord_micro,
+            pointeur::console_clavier_texte,
+            pointeur::console_clavier_touche,
+            pointeur::console_clavier_fermer,
+            pointeur::console_souris_vitesse,
+            console::console_eteindre,
             console::console_journal,
         ])
         .run(tauri::generate_context!())

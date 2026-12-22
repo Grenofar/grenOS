@@ -5,7 +5,7 @@ jeux en grandes tuiles, tout à la manette (et aussi au clavier et à la
 souris), un clavier virtuel AZERTY avec les accents français, tes amis Steam, la
 mise en veille, le réveil par la manette, et le bureau grenOS à un bouton.
 
-**État : version 0.2, à essayer.** `app/` est l'application (Rust, Tauri,
+**État : version 0.3.** `app/` est l'application (Rust, Tauri,
 comme `linux/ui`) ; `web/` ses pages. Dans un simple navigateur
 (`apercu.py`), les mêmes pages tournent en **maquette** : lancements,
 installations, veille et désinstallation y sont simulés.
@@ -13,7 +13,7 @@ installations, veille et désinstallation y sont simulés.
 ## Le principe : zéro impact si on ne l'installe pas
 
 - grenOS de base ne contient **rien** de la Console, sauf la carte « Mode
-  jeu » de Paramètres (`parametres/carte-mode-jeu.js`, pas encore branchée) :
+  jeu » de Paramètres (`linux/ui/src/mode_jeu.rs` et la page « Mode jeu » de `reglages.js`) :
   un bouton, et le code qui va chercher le paquet ; et, dans
   `grenos-session`, la ligne qui ouvre la Console au démarrage **si** elle
   est installée **et** que la personne l'a choisi.
@@ -65,6 +65,37 @@ Les fichiers du paquet (`paquet/construire.sh`) :
   Console se cache, le bureau et ses applications sont dessous ; le bouton
   Xbox ou « grenOS Console » dans le menu la rappellent.
 - Une seule Console à la fois (prise Unix dans `$XDG_RUNTIME_DIR`).
+
+## Les applications, par-dessus le jeu
+
+Spotify, YouTube, Discord, Twitch, Netflix, Prime Video, Deezer et le
+navigateur s'ouvrent sans fermer le jeu (`app/src/applis.rs`). Installée, c'est
+l'application ; sinon, son site dans le navigateur choisi. YouTube ouvre son
+interface de télé, dans la fenêtre de la Console.
+
+- **Le navigateur** : ceux du PC (paquet Debian ou Flatpak), ceux de Flathub
+  à installer d'un bouton, ou celui de la Console (WebKit). Les films
+  protégés (Netflix, Prime Video, Spotify sur le web) demandent un vrai
+  navigateur : la Console le dit au lieu d'ouvrir une page qui ne lit rien.
+- **La souris** (`app/src/pointeur.rs`) : stick gauche, A clique (tenu : on
+  glisse), X clic droit, stick droit défile, B page précédente, LB / RB
+  onglets, croix les flèches, ☰ Entrée. Le rond est une fenêtre GTK que la
+  souris traverse ; XFixes dit la forme de la flèche (main, barre de texte),
+  avec les images du thème pour les applications qui ne la nomment pas. Une
+  vraie souris bouge : la flèche habituelle revient.
+- **Le petit clavier** (`web/petit-clavier.*`) : il s'ouvre sur un clic dans
+  un champ de texte, ou avec Y. Il ne prend jamais le focus ; chaque lettre
+  est tapée par XTest à sa vraie place sur le clavier de la personne.
+- **Discord** : ouvert, en vocal (il écoute le micro), micro coupé ou non —
+  lu dans `pactl`, sans compte ni jeton.
+- **Steam Big Picture** : ses écrans par les liens `steam://` (Big Picture,
+  téléchargements, amis, page d'un jeu, boutique).
+
+## Affichage et confort
+
+Taille du texte et des tuiles, contraste élevé, couleur du cadre, animations,
+vibrations, vitesse de la souris. Les textes secondaires tiennent un contraste
+d'au moins 6:1.
 
 ## Les amis
 
@@ -168,8 +199,8 @@ GrenLaunch.
 ## Essayer l'application sur un PC grenOS
 
 ```bash
-sh linux/console/paquet/construire.sh 0.2.0 /tmp/console
-sudo apt install /tmp/console/grenos-console_0.2.0_amd64.deb
+sh linux/console/paquet/construire.sh 0.3.0 /tmp/console
+sudo apt install /tmp/console/grenos-console_0.3.0_amd64.deb
 ```
 
 Puis « grenOS Console » dans le menu des applications. Pour tout retirer :
