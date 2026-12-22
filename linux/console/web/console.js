@@ -938,10 +938,10 @@
   // la version qui l'attend ; « grenos » : la vue de linux/ui/src/maj.rs.
   const maj = { etat: "inconnu", version: null, console: null, connue: false, grenos: null, part: 0, texte: "", rate: "" };
 
-  function ligneReglage({ cle, titre, texte, droite, faire, aide, coche }) {
+  function ligneReglage({ cle, titre, texte, gauche, droite, faire, aide, coche }) {
     return el(`button.reglage${coche != null ? ".choix" : ""}`, { type: "button", "data-f": "", "data-cle": cle, "data-aide": aide || "Choisir", onclick: faire,
       "aria-pressed": coche != null ? String(coche) : null },
-    coche != null ? el("span.radio", { "aria-checked": String(coche) }) : null,
+    coche != null ? el("span.radio", { "aria-checked": String(coche) }) : null, gauche || null,
     el("div.reglage-texte", el("b", titre), texte ? el("small", texte) : null), droite || null);
   }
   const interrupteur = (actif) => el("span.interrupteur", { "aria-checked": String(actif), role: "switch" }, el("i"));
@@ -983,9 +983,30 @@
 
   /** Redessiner la section sans prendre le cadre à qui est ailleurs. */
   function dessinerMaj() {
-    if (onglet !== "reglages" || section !== "console" || couches.length) return;
-    dessinerReglages(focus2.actuel && D.reglagesDroite.contains(focus2.actuel) ? focus2.actuel.dataset.cle : null);
+    if (couches.length) return;
+    dessinerSection("console");
   }
+
+  /** Redessiner une section si on la regarde. Le cadre reste sur sa ligne ; si
+   *  elle est partie (application supprimée, réseau oublié), il va à sa voisine. */
+  function dessinerSection(cle, cleFocus) {
+    if (onglet !== "reglages" || section !== cle || !D.reglagesDroite) return;
+    const n = focus2.actuel;
+    const dedans = n && D.reglagesDroite.contains(n);
+    const rang = dedans ? [...D.reglagesDroite.querySelectorAll("[data-f]")].indexOf(n) : 0;
+    dessinerReglages(cleFocus || (dedans ? n.dataset.cle : null));
+    if ((dedans || cleFocus) && !couches.length && !clavier.ouvert && !D.reglagesDroite.contains(focus2.actuel)) {
+      const lignes = D.reglagesDroite.querySelectorAll("[data-f]");
+      if (lignes.length) focus2.poser(lignes[Math.min(rang, lignes.length - 1)], { defiler: false });
+    }
+  }
+
+  const parametres = window.creerParametres({
+    ligne: ligneReglage, interrupteur, dialogue, panneau: choisirDans, redessiner: dessinerSection, toast,
+    jeuOuvert: () => ouvert,
+    // La bibliothèque et les tuiles des applications ne la montrent plus.
+    applicationRetiree: () => { chargerApplications().then(rafraichir).catch(() => {}); },
+  });
 
   async function lireMaj(chercher) {
     const e = await pont.appeler("console_maj_etat", { chercher });
@@ -1052,7 +1073,8 @@
 
   const SECTIONS = [
     ["manette", "Manette", "manette"],
-    ["confort", "Affichage et confort", "oeil"],
+    ...parametres.SECTIONS,
+    ["confort", "Lisibilité et confort", "oeil"],
     ["demarrage", "Démarrage et bureau", "bureau"],
     ["amis", "Amis et comptes", "amis"],
     ["steam", "Steam Big Picture", "ecran"],
@@ -1061,6 +1083,8 @@
   ];
 
   function contenuSection() {
+    const lignes = parametres.contenu(section);
+    if (lignes) return lignes;
     if (section === "manette") {
       const m = entree.manettes.map((g) => reveil.decrire(g));
       const premiere = m.find((d) => d.possible) || m[0];
@@ -1094,7 +1118,7 @@
       const bascule = (cle, titre, texte) => ligneReglage({ cle: `cf-${cle}`, titre, texte, droite: interrupteur(CONFORT[cle]), aide: CONFORT[cle] ? "Désactiver" : "Activer",
         faire: () => { reglerConfort(cle, !CONFORT[cle], `cf-${cle}`); if (cle === "vibrations") entree.vibrer(120, 0.5); } });
       return [
-        el("h2", "Affichage et confort"),
+        el("h2", "Lisibilité et confort"),
         el("p.chapeau", "Pour mieux voir de loin, et mieux viser. Le changement se voit tout de suite."),
         choix("taille", "Taille du texte et des tuiles", [["normale", "Normale"], ["grande", "Grande"], ["geante", "Très grande"]]),
         choix("cadre", "Couleur du cadre lumineux", [["bleu", "Bleu"], ["jaune", "Jaune"], ["vert", "Vert"], ["rose", "Rose"]]),
@@ -1122,6 +1146,7 @@
         ligneReglage({ cle: "dem-console", titre: "grenOS Console", texte: "Directement tes jeux, comme une console : le mot de passe se tape à la manette, et le bureau ne s'ouvre que si tu choisis « Revenir sur grenOS ».", coche: demarrage === "console", aide: "Choisir", faire: () => choisirDemarrage("console") }),
         el("div.separateur"),
         ligneReglage({ cle: "bureau-maintenant", titre: "Revenir sur grenOS maintenant", texte: "La Console reste ouverte : le bouton Xbox te ramène ici.", droite: icone("bureau"), aide: "Aller au bureau", faire: bureau }),
+        parametres.fenetre("tous-reglages", "Tous les réglages de grenOS", "Heure, compte, partitions, matériel… La fenêtre Paramètres du bureau, avec le petit rond.", "tout"),
         ligneReglage({ cle: "veille", titre: "Mettre en veille", texte: reveil.actif ? "Une touche de la manette réveillera le PC." : "Le bouton du boîtier réveillera le PC.", droite: icone("lune"), aide: "Mettre en veille", faire: veille }),
       ];
     }
@@ -1185,12 +1210,12 @@
   }
 
   function pageReglages() {
-    D.reglagesDroite = el("div.reglages-droite", { "data-groupe": "reglages-droite" }, ...contenuSection());
+    D.reglagesDroite = el("div.reglages-droite", { "data-groupe": "reglages-droite", "data-colonne": "" }, ...contenuSection());
     return [el("div.reglages",
       el("aside.reglages-gauche", el("h1", "Réglages"),
-        el("nav", { "data-groupe": "sections" }, ...SECTIONS.map(([cle, titre, ic]) => el("button.section-reglage", {
+        el("nav", { "data-groupe": "sections", "data-colonne": "" }, ...SECTIONS.map(([cle, titre, ic]) => el("button.section-reglage", {
           type: "button", "data-f": "", "data-cle": `sec-${cle}`, "data-section": cle, "data-aide": "Ouvrir", "aria-pressed": String(section === cle),
-          onclick: () => { section = cle; dessinerReglages(); focus2.premier(D.reglagesDroite); } }, icone(ic), el("span", titre))))),
+          onclick: () => { section = cle; parametres.entrer(cle); dessinerReglages(); focus2.premier(D.reglagesDroite); } }, icone(ic), el("span", titre))))),
       D.reglagesDroite)];
   }
 
@@ -1199,7 +1224,7 @@
     if (onglet !== "reglages" || !D.reglagesDroite || !D.page.contains(D.reglagesDroite)) return;
     D.page.querySelectorAll(".section-reglage").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.section === section)));
     D.reglagesDroite.replaceChildren(...contenuSection());
-    const n = cleFocus && D.reglagesDroite.querySelector(`[data-cle="${cleFocus}"]`);
+    const n = cleFocus && D.reglagesDroite.querySelector(`[data-cle="${CSS.escape(cleFocus)}"]`);
     if (n && !couches.length) focus2.poser(n, { defiler: false });
     majAide();
   }
@@ -1272,16 +1297,39 @@
   }
 
   /** Une question, des boutons ; rend la clé du bouton choisi (B : « annuler »). */
-  function dialogue({ titre, texte, boutons }) {
+  function dialogue({ titre, texte, boutons, delai }) {
     return new Promise((ok) => {
-      let n = null;
-      const finir = (cle) => { fermerCouche(n); ok(cle); };
+      let n = null, minuteur = null;
+      const finir = (cle) => { clearInterval(minuteur); fermerCouche(n); ok(cle); };
+      // Un compte à rebours : sans réponse, `delai.cle` est choisi.
+      const compte = delai ? el("p.dialogue-compte", delai.texte(delai.secondes)) : null;
+      if (delai) {
+        const fin = Date.now() + delai.secondes * 1000;
+        minuteur = setInterval(() => {
+          const reste = Math.ceil((fin - Date.now()) / 1000);
+          if (reste <= 0) finir(delai.cle); else compte.textContent = delai.texte(reste);
+        }, 250);
+      }
       n = el("div.couche.dialogue", { role: "alertdialog", "aria-label": titre },
-        el("div.dialogue-boite", el("h2", titre), texte ? el("p", texte) : null,
+        el("div.dialogue-boite", el("h2", titre), texte ? el("p", texte) : null, compte,
           el("div.dialogue-boutons", { "data-groupe": "dialogue" }, ...boutons.map(([cle, t, genre]) =>
             el(`button.bouton${genre ? "." + genre : ""}`, { type: "button", "data-f": "", "data-cle": `d-${cle}`, "data-aide": "Choisir", onclick: () => finir(cle) }, t)))));
       const c = ouvrirCouche(n);
       c.annuler = () => finir("annuler");
+    });
+  }
+
+  /** Une liste dans le panneau de droite ; rend la clé choisie, ou null (B). */
+  function choisirDans({ titre, texte, options }) {
+    return new Promise((ok) => {
+      let choisi = null;
+      const n = el("div.couche.panneau-arriere", { role: "dialog", "aria-label": titre },
+        el("div.panneau-lateral.defile", el("div.panneau-tete", el("h2", titre), texte ? el("small", texte) : null),
+          el("div.panneau-choix", ...options.map((o) => ligneReglage({ cle: `ch-${o.cle}`, titre: o.titre, texte: o.texte, coche: !!o.coche, aide: "Choisir", faire: () => { choisi = o.cle; fermerCouche(n); } })))));
+      n.addEventListener("click", (e) => { if (e.target === n) fermerCouche(n); });
+      ouvrirCouche(n, { surFermer: () => ok(choisi) });
+      const actuel = n.querySelector('.reglage[aria-pressed="true"]');
+      if (actuel) focus2.poser(actuel);
     });
   }
 
@@ -1724,7 +1772,7 @@
     { titre: "Le bouton Xbox", texte: "Depuis un jeu ou depuis le bureau, il te ramène ici. Le jeu reste ouvert : tu y retournes quand tu veux. Pour en lancer un autre, la Console te demande avant de le fermer.", pictos: [["guide", "Revenir à la Console"]] },
     { titre: "Tes applications", texte: "Spotify, YouTube, Discord ou ton navigateur s'ouvrent par-dessus le jeu, sans le fermer. Le stick déplace un petit rond, A clique, et un clavier s'ouvre quand tu cliques dans un champ de texte.", pictos: [["stick", "Viser"], ["a", "Cliquer"], ["y", "Écrire"]] },
     { titre: "Tes amis, la veille, le bureau", texte: "Le bouton Vue (deux carrés) montre tes amis Steam et Epic et ce à quoi ils jouent. ☰ ouvre le menu : veille, bureau grenOS, éteindre. En veille, une touche de la manette réveille le PC.", pictos: [["vue", "Amis"], ["menu", "Menu"]] },
-    { titre: "C'est parti !", texte: "Texte trop petit ? Réglages → Affichage et confort. Tu peux revoir ce guide dans Réglages → Aide.", pictos: [] },
+    { titre: "C'est parti !", texte: "Texte trop petit ? Réglages → Lisibilité et confort. Tu peux revoir ce guide dans Réglages → Aide.", pictos: [] },
   ];
 
   function tutoriel(force = false, depart = 0) {

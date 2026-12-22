@@ -24,19 +24,41 @@ mod steam_compte;
 #[allow(dead_code)]
 #[path = "../../../ui/src/maj.rs"]
 mod maj;
+// Les réglages du PC : ceux de Paramètres, inclus tels quels (parametres.rs).
+#[allow(dead_code)]
+#[path = "../../../ui/src/connexions.rs"]
+mod connexions;
+#[allow(dead_code)]
+#[path = "../../../ui/src/desinstaller.rs"]
+mod desinstaller;
+#[allow(dead_code)]
+#[path = "../../../outils/src/commun.rs"]
+mod commun;
+#[allow(dead_code)]
+#[path = "../../../outils/src/ecran.rs"]
+mod ecran;
+#[allow(dead_code)]
+#[path = "../../../outils/src/materiel.rs"]
+mod materiel;
+#[allow(dead_code)]
+#[path = "../../../outils/src/reglages.rs"]
+mod reglages;
 
 mod amis;
 mod applis;
 mod chargement;
 mod connexion;
 mod console;
+mod emprunts;
 mod fenetres;
 mod manette;
 mod mises_a_jour;
 mod navigateur;
+mod parametres;
 mod pointeur;
 mod suivi;
 mod systeme;
+use emprunts::{fichiers, installer, premier, taches};
 
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -254,6 +276,32 @@ fn main() {
             mises_a_jour::console_maj_etat,
             mises_a_jour::console_maj_tout,
             maj::maj_redemarrer,
+            connexions::connexions_etat,
+            connexions::connexions_wifi_liste,
+            connexions::connexions_wifi_enregistres,
+            connexions::connexions_wifi_radio,
+            connexions::connexions_wifi_connecter,
+            connexions::connexions_wifi_deconnecter,
+            connexions::connexions_wifi_oublier,
+            connexions::connexions_bt_liste,
+            connexions::connexions_bt_radio,
+            connexions::connexions_bt_chercher,
+            connexions::connexions_bt_lier,
+            connexions::connexions_bt_delier,
+            connexions::connexions_bt_oublier,
+            connexions::connexions_bt_sortie,
+            connexions::connexions_bt_micro,
+            connexions::connexions_bt_adaptateur,
+            connexions::connexions_bt_reparer,
+            desinstaller::reglages_applications,
+            desinstaller::reglages_desinstaller_apercu,
+            desinstaller::reglages_desinstaller,
+            parametres::console_son,
+            parametres::console_son_regler,
+            parametres::console_ecrans,
+            parametres::console_ecran_essayer,
+            parametres::console_ecran_garder,
+            parametres::console_reglage_ouvrir,
             console::console_desinstaller,
             console::console_reveil_manette,
             console::console_veille,

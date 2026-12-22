@@ -5,7 +5,7 @@ jeux en grandes tuiles, tout à la manette (et aussi au clavier et à la
 souris), un clavier virtuel AZERTY avec les accents français, tes amis Steam, la
 mise en veille, le réveil par la manette, et le bureau grenOS à un bouton.
 
-**État : version 0.4.** `app/` est l'application (Rust, Tauri,
+**État : version 0.5.** `app/` est l'application (Rust, Tauri,
 comme `linux/ui`) ; `web/` ses pages. Dans un simple navigateur
 (`apercu.py`), les mêmes pages tournent en **maquette** : lancements,
 installations, veille et désinstallation y sont simulés.
@@ -130,7 +130,30 @@ interface de télé, dans la fenêtre de la Console.
 - **Steam Big Picture** : ses écrans par les liens `steam://` (Big Picture,
   téléchargements, amis, page d'un jeu, boutique).
 
-## Affichage et confort
+## Les réglages du PC
+
+Réglages → Internet, Bluetooth, Son, Écran et Applications
+(`web/parametres.js`, `app/src/parametres.rs`). Le code est **celui de
+Paramètres**, inclus tel quel : `connexions.rs` et `desinstaller.rs` de
+`linux/ui`, `ecran.rs`, `materiel.rs` et `reglages.rs` de `linux/outils`. Un
+réglage changé ici est donc changé pour le bureau aussi.
+
+- **Internet** : les réseaux Wi-Fi à portée, se connecter (mot de passe au
+  clavier virtuel), se déconnecter, oublier.
+- **Bluetooth** : ajouter, connecter, oublier un appareil ; le son et le micro
+  d'un casque. Couper le Bluetooth ou déconnecter une manette demande d'abord.
+- **Son** : volume (gauche et droite), couper, choisir la sortie et le micro.
+- **Écran** : seulement ce que l'écran annonce. Sans « Garder » dans les 15 s,
+  l'ancien réglage revient.
+- **Applications** : supprimer une application ajoutée (Flatpak ou paquet), avec
+  ou sans ses données. Celles de grenOS n'y sont jamais.
+- Le reste s'ouvre dans la fenêtre du bureau, avec le petit rond : « Tous les
+  réglages de grenOS » (Démarrage et bureau), réseau avancé, mélangeur.
+
+`app/src/emprunts.rs` recopie les quelques fonctions de `linux/ui` dont ces
+fichiers ont besoin.
+
+## Lisibilité et confort
 
 Taille du texte et des tuiles, contraste élevé, couleur du cadre, animations,
 vibrations, vitesse de la souris. Les textes secondaires tiennent un contraste
@@ -214,6 +237,8 @@ Menu valide, B ferme. Au vrai clavier, on tape directement.
 - `web/manette.js` — l'API Gamepad (disposition standard, Xbox), le clavier,
   la souris, et la navigation « spatiale » au focus.
 - `web/clavier.js` — le clavier virtuel.
+- `web/parametres.js` — les réglages du PC (Internet, Bluetooth, son, écran,
+  applications).
 - `web/reveil.js` — le réglage « Réveil par la manette ».
 - `web/console.js` — les écrans : Accueil, Bibliothèque (catégories),
   Boutique (vitrine et rayons), Réglages, fiches, recherche, amis, menu
@@ -243,8 +268,8 @@ GrenLaunch.
 ## Essayer l'application sur un PC grenOS
 
 ```bash
-sh linux/console/paquet/construire.sh 0.4.1 /tmp/console
-sudo apt install /tmp/console/grenos-console_0.4.1_amd64.deb
+sh linux/console/paquet/construire.sh 0.5.0 /tmp/console
+sudo apt install /tmp/console/grenos-console_0.5.0_amd64.deb
 ```
 
 Puis « grenOS Console » dans le menu des applications. Pour tout retirer :

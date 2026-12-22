@@ -173,8 +173,13 @@
     const a = actuel.getBoundingClientRect();
     const ca = centre(a);
     let meilleur = null, score = Infinity;
+    // Deux colonnes côte à côte (Réglages) : haut et bas restent dans la
+    // sienne, au lieu de sauter dans l'autre quand elle est finie.
+    const colonne = sens === "haut" || sens === "bas" ? actuel.closest("[data-colonne]") : null;
     for (const n of liste) {
       if (n === actuel) continue;
+      const autre = colonne && n.closest("[data-colonne]");
+      if (autre && autre !== colonne) continue;
       const r = n.getBoundingClientRect();
       const c = centre(r);
       const horizontal = sens === "gauche" || sens === "droite";

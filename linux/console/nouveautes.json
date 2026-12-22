@@ -2,6 +2,12 @@
   "lisez-moi": "Les nouveautés de grenOS Console, la plus récente en premier. À part de celles de grenOS : une mise à jour de la Console est un paquet à elle (grenos-console), publié seul. Ajouter une entrée EN TÊTE avec la nouvelle version de VERSION. Écrit pour la personne.",
   "nouveautes": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-22",
+      "titre": "Internet, Bluetooth, son, écran et applications, à la manette",
+      "texte": "Les réglages du PC sont maintenant dans la Console, onglet Réglages. Internet : choisir un réseau Wi-Fi et taper son mot de passe à la manette. Bluetooth : ajouter une manette, un casque ou une enceinte. Son : le volume, la sortie et le micro. Écran : la définition et les images par seconde ; si l'image disparaît, l'ancien réglage revient tout seul après 15 secondes. Applications : supprimer celles que tu as ajoutées, avec ou sans leurs données. Le reste (heure, compte, partitions…) s'ouvre par « Tous les réglages de grenOS », dans Démarrage et bureau."
+    },
+    {
       "version": "0.4.1",
       "date": "2026-12-22",
       "titre": "Un seul bouton met à jour grenOS et la Console",
