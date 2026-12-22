@@ -103,12 +103,20 @@ class Machine:
             time.sleep(0.2)
 
     def finie(self, delai):
-        try:
-            self.p.wait(delai)
-        except subprocess.TimeoutExpired:
-            self.p.kill()
-            print(self.tout[-2000:])
-            sys.exit(f"ÉCHEC : la machine ne s'est pas arrêtée en {delai} s")
+        """Attend l'arrêt SANS cesser de lire le port série : s'il se remplit,
+        la machine attend trente secondes qu'on le vide avant de s'éteindre."""
+        t = time.time()
+        self.s.settimeout(0.5)
+        while self.p.poll() is None:
+            if time.time() - t > delai:
+                self.p.kill()
+                print(self.tout[-2000:])
+                sys.exit(f"ÉCHEC : la machine ne s'est pas arrêtée en {delai} s")
+            try:
+                self.tout += self.lire(self.s.recv(65536))
+            except OSError:
+                time.sleep(0.1)
+        dit(f"ok : éteinte en {time.time() - t:.0f} s")
 
 
 def dit(texte):
@@ -235,11 +243,11 @@ try:
     if APPLICATION:
         # Plus de grenos-bouton : c'était devenu un PC ordinaire.
         m.taper("systemctl poweroff\n")
-        m.finie(40)
+        m.finie(20)
     else:
         m.bouton()
-        m.finie(40)
-        dit("ok : le bouton d'arrêt éteint proprement")
+        m.finie(20)
+        dit("ok : par son bouton d'arrêt")
     print(f"\nTOUT EST BON en {time.time() - debut:.0f} s ({utilise} Mo au repos)")
 finally:
     if m and m.p.poll() is None:
