@@ -9,6 +9,10 @@ pub fn dire(texte: &str) {
     eprintln!("grenos-console: {texte}");
 }
 
+pub fn lire(chemin: &str) -> String {
+    std::fs::read_to_string(chemin).unwrap_or_default()
+}
+
 pub fn sortie(programme: &str, arguments: &[&str]) -> String {
     Command::new(programme)
         .args(arguments)

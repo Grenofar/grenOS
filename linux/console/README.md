@@ -49,6 +49,7 @@ Les fichiers du paquet (`paquet/construire.sh`) :
 /usr/lib/grenos-console/grenos-console-reveil         le réglage, par pkexec
 /usr/lib/grenos-console/session, bureau               la session sans bureau
 /usr/lib/grenos-console/connexion, connexion-choix    la connexion à la manette
+/usr/lib/grenos-console/maj-tout                      grenOS et la Console, par pkexec
 /usr/share/xgreeters/grenos-console-connexion.desktop
 /usr/lib/udev/rules.d/90-grenos-console-reveil.rules
 /usr/share/polkit-1/actions/fr.grenos.console.policy
@@ -159,10 +160,14 @@ La Console a ses **propres paquets de mise à jour**, à part de ceux de grenOS 
 - Pour sortir une mise à jour de la Console : changer `VERSION`, et ajouter
   en tête de `nouveautes.json` (celui de ce dossier, pas celui de grenOS)
   une entrée avec cette version. Le workflow refuse sinon.
-- Sur le PC, la Console (Réglages → « Chercher une mise à jour ») ou
-  Paramètres demandent la dernière version `console-v…` à GitHub, seulement
-  quand on clique, puis installent ce seul paquet. Pas de vérification en
-  arrière-plan.
+- Sur le PC, Paramètres demande la dernière version `console-v…` à GitHub
+  quand on clique, puis installe ce seul paquet.
+- **Dans la Console** (Réglages → Mises à jour), un seul bouton fait les deux
+  (`app/src/mises_a_jour.rs`, `systeme/maj-tout`) : le paquet de la Console,
+  puis grenOS par `grenos-maj-preparer`, le programme de la fenêtre « Mises à
+  jour » du bureau. grenOS s'installe donc au redémarrage. Une seule demande
+  de mot de passe. La Console n'interroge le réseau que si on clique ; elle
+  relit seulement ce que grenOS a trouvé au démarrage.
 
 ## L'alimentation
 
@@ -238,8 +243,8 @@ GrenLaunch.
 ## Essayer l'application sur un PC grenOS
 
 ```bash
-sh linux/console/paquet/construire.sh 0.4.0 /tmp/console
-sudo apt install /tmp/console/grenos-console_0.4.0_amd64.deb
+sh linux/console/paquet/construire.sh 0.4.1 /tmp/console
+sudo apt install /tmp/console/grenos-console_0.4.1_amd64.deb
 ```
 
 Puis « grenOS Console » dans le menu des applications. Pour tout retirer :

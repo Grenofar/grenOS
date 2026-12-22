@@ -934,7 +934,9 @@
   }
 
   // ------------------------------------------------------------- Réglages
-  const maj = { etat: "inconnu", version: null, disponible: null, part: 0 };
+  // etat : inconnu, cherche, vu (cherché), encours, redemarrer. « console » :
+  // la version qui l'attend ; « grenos » : la vue de linux/ui/src/maj.rs.
+  const maj = { etat: "inconnu", version: null, console: null, connue: false, grenos: null, part: 0, texte: "", rate: "" };
 
   function ligneReglage({ cle, titre, texte, droite, faire, aide, coche }) {
     return el(`button.reglage${coche != null ? ".choix" : ""}`, { type: "button", "data-f": "", "data-cle": cle, "data-aide": aide || "Choisir", onclick: faire,
@@ -944,41 +946,99 @@
   }
   const interrupteur = (actif) => el("span.interrupteur", { "aria-checked": String(actif), role: "switch" }, el("i"));
 
-  function ligneMaj() {
-    const v = maj.version ? `Version ${maj.version}` : "Version installée";
-    const textes = {
-      inconnu: [`${v}. Ses mises à jour arrivent à part de celles de grenOS, depuis GitHub.`, "Chercher", "Chercher une mise à jour"],
-      cherche: ["Je demande à GitHub…", "Patiente", "Chercher une mise à jour"],
-      ajour: [`${v} : c'est la dernière.`, "Chercher", "grenOS Console est à jour"],
-      dispo: [`${v} installée. La version ${maj.disponible} est prête sur GitHub : seule la Console change.`, "Mettre à jour", `Mettre à jour vers ${maj.disponible}`],
-      encours: [`Téléchargement de la version ${maj.disponible} depuis GitHub… ${maj.part} %`, "Patiente", "Mise à jour de grenOS Console"],
-    };
-    const [texte, aide, titre] = textes[maj.etat];
-    return ligneReglage({ cle: "maj", titre, texte, aide,
-      droite: maj.etat === "encours" ? el("div.progression.petite", el("i", { style: `width:${Math.max(3, maj.part)}%` })) : icone("github"),
-      faire: () => (maj.etat === "dispo" ? mettreAJour() : maj.etat === "inconnu" || maj.etat === "ajour" ? chercherMaj() : null) });
+  const pluriel = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
+  /** Ce qui attend du côté de grenOS : paquets et applications. */
+  const attendGrenos = () => (maj.grenos ? (maj.grenos.disponibles || 0) + (maj.grenos.flatpak || 0) : 0);
+
+  function lignesMaj() {
+    const g = maj.grenos || {};
+    const n = attendGrenos();
+    const cherche = maj.etat === "vu";
+    const version = maj.version ? `Version ${maj.version}` : "Version installée";
+    const texteGrenos = g.arme ? "Téléchargée : elle s'installe au prochain redémarrage."
+      : n ? [g.disponibles ? pluriel(g.disponibles, "paquet", "paquets") : "", g.flatpak ? pluriel(g.flatpak, "application", "applications") : ""].filter(Boolean).join(" et ") + " à mettre à jour."
+        : g.disponibles === 0 ? "À jour." : cherche ? "Ses dépôts n'ont pas répondu. Vérifie la connexion." : "Pas encore vérifié.";
+    const texteConsole = maj.console ? `${version}. La version ${maj.console} est prête.`
+      : cherche ? (maj.connue ? `${version} : c'est la dernière.` : `${version}. GitHub n'a pas répondu.`) : `${version}. Sa mise à jour est vérifiée en même temps.`;
+    const aFaire = n || maj.console;
+    const [titre, texte, aide, faire] =
+      maj.etat === "encours" ? ["Mise à jour en cours…", `${(maj.texte || "Je prépare").replace(/[.…]$/, "")}. Tu peux continuer à jouer.`, "Patiente", null]
+        : maj.etat === "cherche" ? ["Je cherche les mises à jour…", "Pour grenOS et pour la Console. Cela peut prendre quelques minutes.", "Patiente", null]
+          : aFaire && !(g.arme && !maj.console) ? ["Tout mettre à jour", n && maj.console ? "grenOS et la Console. Le mot de passe peut être demandé." : n ? "grenOS. Le mot de passe peut être demandé." : "La Console. Le mot de passe peut être demandé.", "Mettre à jour", toutMettreAJour]
+            : g.arme ? ["Redémarrer et installer", "La mise à jour de grenOS s'installe avant l'ouverture, puis le PC revient.", "Redémarrer", redemarrerMaj]
+              : ["Chercher une mise à jour", "Pour grenOS et pour la Console.", "Chercher", chercherMaj];
+    return [
+      ligneReglage({ cle: "maj", titre, texte: maj.rate && faire ? `${maj.rate} ${texte}` : texte, aide, faire,
+        droite: maj.etat === "encours" ? el("div.progression.petite", el("i", { style: `width:${Math.max(3, maj.part)}%` })) : icone("github") }),
+      el("ul.liste-retrait.etat-maj",
+        el("li", el("b", "grenOS"), ` : ${texteGrenos}`),
+        el("li", el("b", "grenOS Console"), ` : ${texteConsole}`)),
+      (g.nouveautes_a_venir || []).length ? el("div.nouveautes-maj", el("h3", "Ce que grenOS apporte"),
+        el("ul.liste-retrait", ...g.nouveautes_a_venir.slice(0, 5).map((x) => el("li", x.titre)))) : null,
+    ].filter(Boolean);
+  }
+
+  /** Aller à la page (le cadre passe par la première section, qui s'ouvrirait). */
+  function voirMaj() { allerA("reglages"); section = "console"; dessinerReglages(); focus2.premier(D.reglagesDroite); }
+
+  /** Redessiner la section sans prendre le cadre à qui est ailleurs. */
+  function dessinerMaj() {
+    if (onglet !== "reglages" || section !== "console" || couches.length) return;
+    dessinerReglages(focus2.actuel && D.reglagesDroite.contains(focus2.actuel) ? focus2.actuel.dataset.cle : null);
+  }
+
+  async function lireMaj(chercher) {
+    const e = await pont.appeler("console_maj_etat", { chercher });
+    maj.version = e.version;
+    maj.grenos = e.grenos;
+    if (chercher) { maj.console = e.console; maj.connue = e.console_connue; }
   }
 
   async function chercherMaj() {
-    maj.etat = "cherche"; dessinerReglages("maj");
-    try {
-      const e = await pont.appeler("console_etat", { enLigne: true });
-      maj.version = e.version;
-      maj.disponible = e.disponible;
-      maj.etat = e.disponible && e.disponible !== e.version ? "dispo" : "ajour";
-    } catch (e) { maj.etat = "inconnu"; toast(String(e.message || e)); }
-    dessinerReglages("maj");
+    maj.etat = "cherche"; maj.rate = ""; dessinerMaj();
+    try { await lireMaj(true); maj.etat = "vu"; }
+    catch (e) { maj.etat = "inconnu"; toast(String(e.message || e)); }
+    dessinerMaj();
   }
 
-  async function mettreAJour() {
-    const cle = `grenos-console-${Date.now()}`;
-    maj.etat = "encours"; maj.part = 0;
-    enCours.set("grenos-console", { part: 0, texte: "", cle, maj: true });
-    dessinerReglages("maj");
-    try {
-      const r = await pont.appeler("console_installer", { cle });
-      toast(`Mise à jour de grenOS Console vers ${maj.disponible}…`, r && r.geste);
-    } catch (e) { enCours.delete("grenos-console"); maj.etat = "dispo"; toast(String(e.message || e)); dessinerReglages("maj"); }
+  async function toutMettreAJour() {
+    maj.etat = "encours"; maj.part = 0; maj.texte = ""; maj.rate = ""; dessinerMaj();
+    try { const r = await pont.appeler("console_maj_tout", {}); if (r && r.geste) toast("Mise à jour…", r.geste); }
+    catch (e) { maj.etat = "vu"; toast(String(e.message || e)); dessinerMaj(); }
+  }
+  pont.ecouter("maj-tout-avance", (a) => { maj.part = a.part; maj.texte = a.texte; dessinerMaj(); });
+  pont.ecouter("maj-tout-fin", async (b) => {
+    if (b.console) { maj.version = b.version; maj.console = null; maj.connue = true; }
+    else if (b.console === false) maj.console = b.version;
+    const faite = maj.version;
+    maj.rate = b.grenos ? "" : b.texte;
+    if (b.console === false) maj.rate = `${maj.rate} La Console n'a pas pu être mise à jour.`.trim();
+    await lireMaj(false).catch(() => {});
+    // La Console ouverte est encore l'ancienne : elle ne se dit pas à jour
+    // d'après elle-même.
+    if (b.console) maj.version = faite;
+    maj.etat = "vu";
+    dessinerMaj();
+    toast(maj.rate || (maj.grenos && maj.grenos.arme ? "Mise à jour prête : redémarre pour l'installer."
+      : b.console ? `La Console ${faite} est installée : elle s'ouvrira au prochain démarrage.` : b.texte));
+  });
+
+  async function redemarrerMaj() {
+    const choix = await dialogue({ titre: "Redémarrer et installer ?", texte: ouvert ? `${ouvert.nom} est encore ouvert : ce qui n'est pas sauvegardé sera perdu.` : "La mise à jour s'installe, puis le PC revient. N'éteins pas pendant ce temps.",
+      boutons: [["annuler", "Plus tard", "principal"], ["redemarrer", "Redémarrer", ouvert ? "danger" : ""]] });
+    if (choix !== "redemarrer") return;
+    try { const r = await pont.appeler("maj_redemarrer", {}); toast(pont.SIMULE ? "Simulé : le PC redémarrerait." : "Le PC redémarre…", r && r.geste); }
+    catch (e) { toast(String(e.message || e)); }
+  }
+
+  /** Sans le bureau, personne d'autre ne le dirait : une fois par séance. */
+  let majDite = false;
+  async function guetterMaj() {
+    if (majDite || document.hidden || maj.etat !== "inconnu") return;
+    await lireMaj(false).catch(() => {});
+    if (!attendGrenos() && !(maj.grenos && maj.grenos.arme)) return;
+    majDite = true;
+    toast("Une mise à jour de grenOS est prête : ☰, puis « Mettre à jour ».");
   }
 
   async function choisirDemarrage(choix) {
@@ -996,7 +1056,7 @@
     ["demarrage", "Démarrage et bureau", "bureau"],
     ["amis", "Amis et comptes", "amis"],
     ["steam", "Steam Big Picture", "ecran"],
-    ["console", "grenOS Console", "github"],
+    ["console", "Mises à jour", "github"],
     ["aide", "Aide", "info"],
   ];
 
@@ -1080,8 +1140,9 @@
     }
     if (section === "console") {
       return [
-        el("h2", "grenOS Console"),
-        ligneMaj(),
+        el("h2", "Mises à jour"),
+        ...lignesMaj(),
+        el("div.separateur"),
         ligneReglage({ cle: "desinstaller", titre: "Désinstaller le mode jeu", texte: "Tout part, le PC redevient comme avant. Aussi dans Paramètres de grenOS.", droite: icone("paquet"), aide: "Voir", faire: ficheDesinstaller }),
       ];
     }
@@ -1589,6 +1650,7 @@
         entreeMenu("m-amis", "amis", "Amis", () => { fermerCouche(n); panneauAmis(); }),
         entreeMenu("m-arriere", "grille", "En arrière-plan", () => { fermerCouche(n); panneauArriere(); }),
         entreeMenu("m-chercher", "loupe", "Rechercher", () => { fermerCouche(n); recherche(); }),
+        attendGrenos() || maj.console || (maj.grenos && maj.grenos.arme) ? entreeMenu("m-maj", "github", "Mettre à jour", voirMaj) : null,
         entreeMenu("m-bureau", "bureau", "Revenir sur grenOS", () => { fermerCouche(n); bureau(); }),
         entreeMenu("m-web", "globe", "Navigateur", () => { fermerCouche(n); navigateur(); }),
         entreeMenu("m-veille", "lune", "Mettre en veille", () => { fermerCouche(n); veille(); }),
@@ -1712,6 +1774,9 @@
       case "haut": case "bas": case "gauche": case "droite": {
         const n = focus2.actuel;
         if (n && n._glisser && (nom === "gauche" || nom === "droite")) { n._glisser(nom === "droite" ? 1 : -1); entree.vibrer(20, 0.15); return true; }
+        // Du menu des Réglages vers la droite : la première ligne, pas celle d'en
+        // face (« Désinstaller » était en face de « Mises à jour »).
+        if (nom === "droite" && !couches.length && focus2.actuel && focus2.actuel.dataset.section) { focus2.premier(D.reglagesDroite); break; }
         if (!focus2.deplacer(nom)) entree.vibrer(30, 0.15);
         return true;
       }
@@ -1810,15 +1875,6 @@
   pont.ecouter("installation", (a) => {
     const id = [...enCours.keys()].find((k) => enCours.get(k).cle === a.cle);
     if (!id) return;
-    if (enCours.get(id).maj) {
-      if (a.fin) {
-        enCours.delete(id);
-        if (a.bien) { maj.version = maj.disponible; maj.etat = "ajour"; toast(`grenOS Console est à jour (${maj.version}). grenOS n'a pas changé.`); }
-        else { maj.etat = "dispo"; toast("La mise à jour a échoué. Vérifie la connexion."); }
-      } else if (a.part != null) maj.part = a.part;
-      dessinerReglages("maj");
-      return;
-    }
     if (a.fin) { enCours.delete(id); toast(a.bien ? "Installé." : "L'installation a échoué."); rafraichir(); return; }
     enCours.set(id, { ...enCours.get(id), part: a.part ?? enCours.get(id).part, texte: a.texte || enCours.get(id).texte });
     redessinerEnPlace();
@@ -1866,7 +1922,7 @@
     cadre();
     vue = await pont.appeler("lance_vue", { images: false });
     const [etat, dem, lesAmis, jeu] = await Promise.all([
-      pont.appeler("console_etat", { enLigne: false }).catch(() => null),
+      pont.appeler("console_etat", {}).catch(() => null),
       pont.appeler("console_demarrage", {}).catch(() => null),
       pont.appeler("console_amis", {}).catch(() => null),
       pont.appeler("console_jeu_ouvert", {}).catch(() => null),
@@ -1892,7 +1948,10 @@
     // Dans grenOS, comme GrenLaunch : relire la bibliothèque toutes les dix
     // secondes, pour voir arriver ce que Steam ou Heroic installent ; les
     // amis toutes les minutes, seulement tant que la Console est à l'écran.
+    guetterMaj();
     if (!pont.SIMULE) {
+      // grenOS cherche une minute après l'allumage : on relit son résultat.
+      setInterval(guetterMaj, 120000);
       setInterval(() => { if (!document.hidden && !clavier.ouvert) rafraichir(); }, 10000);
       setInterval(async () => {
         if (document.hidden) return;

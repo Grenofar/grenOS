@@ -188,6 +188,9 @@ fn souris_pour(active: Option<&Fenetre>, jeu: Option<c_ulong>, bureau: bool, ses
     match f.genre() {
         Genre::GrandEcran => Some(false),
         Genre::Lanceur | Genre::Guichet => Some(true),
+        // La demande de mot de passe administrateur : le rond, et A dans le
+        // champ ouvre le petit clavier. Même quand le bureau est dessous.
+        Genre::Autre if f.classe.contains("polkit") => Some(true),
         Genre::Console | Genre::Passage => None,
         // Un plein écran inconnu, sur le bureau : un jeu qu'on y a lancé.
         Genre::Autre if f.plein_ecran => if application_connue(&f.classe) { None } else { Some(false) },
@@ -209,6 +212,38 @@ pub fn surveiller(app: tauri::AppHandle) {
             tour(&app, e, &mut vide, &mut partie, &mut remises);
         }
     });
+}
+
+/// Le mot de passe administrateur est demandé pendant que la Console a l'écran
+/// (une mise à jour) : le rond et le petit clavier viennent tout seuls, sinon la
+/// manette n'y pourrait rien. Sur le bureau, on ne touche à rien. Rend `true`
+/// tant que la demande est là.
+fn autorisation(app: &tauri::AppHandle, e: &Ecran, toutes: &[Fenetre], active: Option<&Fenetre>, forme: u8, sans_bureau: bool) -> bool {
+    static OUVERTE: AtomicBool = AtomicBool::new(false);
+    let demande = toutes.iter().find(|f| f.classe.contains("polkit") && !f.reduite)
+        .filter(|_| forme == crate::PLEINE || (forme == crate::CACHEE && sans_bureau));
+    let Some(d) = demande else {
+        if OUVERTE.swap(false, Ordering::SeqCst) {
+            crate::pointeur::fermer_clavier(app);
+            // La Console reprend la manette ; ailleurs, la suite du tour décide.
+            if forme == crate::PLEINE { MODE_SOURIS.store(false, Ordering::SeqCst); }
+        }
+        return false;
+    };
+    // Cachée sous la Console, elle attendrait pour toujours.
+    if active.is_some_and(|f| f.genre() == Genre::Console) { e.activer(d.id); }
+    if !OUVERTE.swap(true, Ordering::SeqCst) {
+        MODE_SOURIS.store(true, Ordering::SeqCst);
+        crate::pointeur::montrer(app);
+        // En haut de son écran : le petit clavier est en bas, il la couvrirait.
+        let haut = app.available_monitors().ok().into_iter().flatten().map(|m| (*m.position(), *m.size()))
+            .find(|(p, t)| d.x >= p.x && d.x < p.x + t.width as i32 && d.y >= p.y && d.y < p.y + t.height as i32)
+            .map_or(0, |(p, _)| p.y);
+        e.deplacer(d.id, d.x, haut + 60);
+        crate::pointeur::ouvrir_clavier(app);
+    }
+    crate::manette::tenir(true);
+    true
 }
 
 fn tour(app: &tauri::AppHandle, e: &Ecran, vide: &mut u32, partie: &mut u32, remises: &mut Vec<Instant>) {
@@ -343,6 +378,7 @@ fn tour(app: &tauri::AppHandle, e: &Ecran, vide: &mut u32, partie: &mut u32, rem
     drop(s);
     let id_active = e.active();
     let active = toutes.iter().find(|f| f.id == id_active);
+    if autorisation(app, e, &toutes, active, forme, session && !bureau) { return; }
     if forme == crate::CACHEE && !en_attente && (session || bureau || voulu.is_some() || jeu.is_some()) {
         if let Some(oui) = souris_pour(active, jeu, bureau, session) {
             if MODE_SOURIS.swap(oui, Ordering::SeqCst) != oui {

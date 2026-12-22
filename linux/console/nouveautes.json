@@ -2,6 +2,12 @@
   "lisez-moi": "Les nouveautés de grenOS Console, la plus récente en premier. À part de celles de grenOS : une mise à jour de la Console est un paquet à elle (grenos-console), publié seul. Ajouter une entrée EN TÊTE avec la nouvelle version de VERSION. Écrit pour la personne.",
   "nouveautes": [
     {
+      "version": "0.4.1",
+      "date": "2026-12-22",
+      "titre": "Un seul bouton met à jour grenOS et la Console",
+      "texte": "Réglages → Mises à jour cherche maintenant pour les deux, montre ce que grenOS apporte, et « Tout mettre à jour » télécharge tout pendant que tu joues. grenOS s'installe au redémarrage, comme depuis le bureau : « Redémarrer et installer » est au même endroit. Quand une mise à jour attend, la Console te le dit et ajoute « Mettre à jour » au menu ☰. Et si le mot de passe administrateur est demandé, un petit clavier s'ouvre tout seul pour le taper à la manette."
+    },
+    {
       "version": "0.4.0",
       "date": "2026-12-22",
       "titre": "Plus de bureau au démarrage, et un seul chargement avant le jeu",
