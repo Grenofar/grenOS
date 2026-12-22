@@ -59,7 +59,8 @@ Les fichiers du paquet (`paquet/construire.sh`) :
   le bouton dans `/dev/input`, même quand le jeu a le focus).
 - Lancer un autre jeu alors qu'un jeu est ouvert : la Console **demande**
   (« Fermer X et lancer Y », « Revenir à X », « Annuler »). Fermer : le
-  groupe de processus du jeu Steam, ou `flatpak kill`.
+  groupe de processus du jeu Steam, les processus du jeu Epic ou Heroic
+  (reconnus à son dossier), ou `flatpak kill`.
 - Un jeu quitté depuis son propre menu : la Console revient d'elle-même.
 - « Bureau grenOS » (une tuile de l'accueil, le menu ☰, les Réglages) : la
   Console se cache, le bureau et ses applications sont dessous ; le bouton
@@ -199,8 +200,8 @@ GrenLaunch.
 ## Essayer l'application sur un PC grenOS
 
 ```bash
-sh linux/console/paquet/construire.sh 0.3.0 /tmp/console
-sudo apt install /tmp/console/grenos-console_0.3.0_amd64.deb
+sh linux/console/paquet/construire.sh 0.3.1 /tmp/console
+sudo apt install /tmp/console/grenos-console_0.3.1_amd64.deb
 ```
 
 Puis « grenOS Console » dans le menu des applications. Pour tout retirer :

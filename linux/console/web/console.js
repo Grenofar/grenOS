@@ -255,7 +255,8 @@
   /** Jouer : si un autre jeu est ouvert, on demande avant de le fermer. */
   async function jouer(origine, id, nom, appid) {
     if (memeJeu(ouvert, origine, id)) { reprendre(); return; }
-    if (ouvert) {
+    // Un jeu en nuage ne prend rien ici : il ne gêne pas le suivant.
+    if (ouvert && ouvert.origine !== "nuage") {
       const ancien = ouvert;
       const choix = await dialogue({
         titre: `${ancien.nom} est encore ouvert`,
@@ -264,7 +265,7 @@
       });
       if (choix === "revenir") { reprendre(); return; }
       if (choix !== "fermer") return;
-      await fermerJeu({ demander: false });
+      if (!await fermerJeu({ demander: false })) return;
     }
     try {
       const r = await pont.appeler("lance_jouer", { origine, id });
@@ -422,18 +423,33 @@
     enJeu();
   }
 
+  /** Fermer le jeu ouvert. Vrai s'il l'est ; s'il résiste, on le dit et il reste « en cours ». */
   async function fermerJeu({ demander = true } = {}) {
-    if (!ouvert) return;
-    const nom = ouvert.nom;
-    if (demander) {
-      const choix = await dialogue({ titre: `Fermer ${nom} ?`, texte: "Ce qui n'est pas sauvegardé dans le jeu sera perdu.", boutons: [["fermer", `Fermer ${nom}`, "danger"], ["annuler", "Annuler"]] });
-      if (choix !== "fermer") return;
+    if (!ouvert) return true;
+    const jeu = ouvert;
+    if (jeu.origine === "nuage") {
+      ouvert = null;
+      majBarre();
+      toast(`${jeu.nom} se joue en nuage : ferme sa fenêtre quand tu veux.`);
+      if (!couches.length) dessiner();
+      return true;
     }
-    const r = await pont.appeler("console_fermer_jeu", { origine: ouvert.origine, id: ouvert.id }).catch((e) => { toast(String(e.message || e)); return null; });
-    ouvert = null;
-    majBarre();
-    toast(`${nom} est fermé.`, r && r.geste);
-    if (!couches.length) dessiner();
+    if (demander) {
+      const choix = await dialogue({ titre: `Fermer ${jeu.nom} ?`, texte: "Ce qui n'est pas sauvegardé dans le jeu sera perdu.", boutons: [["fermer", `Fermer ${jeu.nom}`, "danger"], ["annuler", "Annuler"]] });
+      if (choix !== "fermer") return false;
+    }
+    toast(`Fermeture de ${jeu.nom}…`);
+    try {
+      const r = await pont.appeler("console_fermer_jeu", { origine: jeu.origine, id: jeu.id });
+      ouvert = null;
+      majBarre();
+      toast(`${jeu.nom} est fermé.`, r && r.geste);
+      if (!couches.length) dessiner();
+      return true;
+    } catch (e) {
+      toast(String(e.message || e));
+      return false;
+    }
   }
 
   /** Le bureau grenOS : la Console se met de côté, elle reste ouverte. */
