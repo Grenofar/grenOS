@@ -1,10 +1,11 @@
 #!/bin/sh
 # grenos-console : après l'installation. Rien ne démarre tout seul : pas de
 # service, pas de démarrage automatique. On applique seulement la règle
-# « réveil par la manette » à la manette déjà branchée.
+# « réveil par la manette » à la manette déjà branchée (« rejouer », pas
+# « activer » : une mise à jour ne remet pas ce que la personne a coupé).
 set -e
 if [ "$1" = configure ]; then
-  /usr/lib/grenos-console/grenos-console-reveil activer || true
+  /usr/lib/grenos-console/grenos-console-reveil rejouer || true
   # Mise à jour : qui démarre déjà sur la Console reçoit aussi l'écran de
   # connexion à la manette. Une première installation ne change rien.
   for f in /home/*/.config/grenos/demarrage; do

@@ -4,18 +4,24 @@
 #   pkexec /usr/lib/grenos-console/grenos-console-reveil activer
 #   pkexec /usr/lib/grenos-console/grenos-console-reveil desactiver
 #   /usr/lib/grenos-console/grenos-console-reveil etat      (sans droits)
-#   /usr/lib/grenos-console/grenos-console-reveil restaurer (postrm)
+#   /usr/lib/grenos-console/grenos-console-reveil rejouer   (postinst)
+#   /usr/lib/grenos-console/grenos-console-reveil veille    (juste avant la veille)
+#   /usr/lib/grenos-console/grenos-console-reveil restaurer (prerm)
 #
 # Activé à l'installation du mode jeu (la règle udev arrive avec le paquet).
 # « desactiver » pose /etc/grenos-console/reveil-coupe et rend aux ports USB
 # leur valeur d'avant ; « activer » l'enlève et rejoue la règle pour les
-# manettes déjà branchées. L'action polkit est fr.grenos.console.reveil.
+# manettes déjà branchées. « rejouer » et « veille » respectent ce choix :
+# reveil-parents ne fait rien tant que reveil-coupe existe.
+# L'action polkit est fr.grenos.console.reveil.
 set -eu
 
 coupe=/etc/grenos-console/reveil-coupe
 memoire=/run/grenos-console/reveil-avant
+manettes=/run/grenos-console/reveil-manettes
 
 restaurer() {
+  rm -f "$manettes"
   [ -f "$memoire" ] || return 0
   while read -r f v; do
     case "$f" in
@@ -31,9 +37,19 @@ restaurer() {
 
 rejouer() {
   udevadm control --reload-rules 2>/dev/null || true
-  for vendeur in 045e 054c; do
-    udevadm trigger --action=change --subsystem-match=usb --attr-match=idVendor="$vendeur" 2>/dev/null || true
-  done
+  # Périphériques, interfaces et HID : c'est la règle qui choisit.
+  udevadm trigger --action=change --subsystem-match=usb --subsystem-match=hid 2>/dev/null || true
+}
+
+# Les manettes que la règle a prises, si c'est encore elles sur ce port.
+veille() {
+  [ -f "$manettes" ] || return 0
+  while read -r id d; do
+    v=; p=
+    { read -r v < "$d/idVendor" && read -r p < "$d/idProduct"; } 2>/dev/null || continue
+    [ "$v:$p" = "$id" ] || continue
+    /usr/lib/grenos-console/reveil-parents "$d" || true
+  done < "$manettes"
 }
 
 case "${1:-}" in
@@ -47,6 +63,12 @@ case "${1:-}" in
     : > "$coupe"
     restaurer
     ;;
+  rejouer)
+    rejouer
+    ;;
+  veille)
+    veille
+    ;;
   restaurer)
     restaurer
     ;;
@@ -54,7 +76,7 @@ case "${1:-}" in
     if [ -e "$coupe" ]; then echo desactive; else echo active; fi
     ;;
   *)
-    echo "usage : $0 activer|desactiver|etat|restaurer" >&2
+    echo "usage : $0 activer|desactiver|etat|rejouer|veille|restaurer" >&2
     exit 2
     ;;
 esac

@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::ffi::CString;
 use std::os::raw::{c_int, c_long, c_uchar, c_ulong};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 use x11_dl::xlib;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -92,6 +93,14 @@ unsafe extern "C" fn erreur(d: *mut xlib::Display, e: *mut xlib::XErrorEvent) ->
     if avant == 0 { return 0; }
     // SAFETY : la valeur vient de XSetErrorHandler, c'est cette fonction-là.
     unsafe { std::mem::transmute::<usize, Gestion>(avant)(d, e) }
+}
+
+/// Les écrans du PC (x, y, largeur, hauteur), tenus à jour par suivi.rs.
+pub static ECRANS: Mutex<Vec<(i32, i32, i32, i32)>> = Mutex::new(Vec::new());
+
+/// Un jeu « sans bordure » couvre un écran sans se dire en plein écran.
+fn couvre(x: i32, y: i32, l: i32, h: i32) -> bool {
+    ECRANS.lock().unwrap().iter().any(|&(ex, ey, el, eh)| x <= ex && y <= ey && x + l >= ex + el && y + h >= ey + eh)
 }
 
 pub struct Ecran { x: xlib::Xlib, d: *mut xlib::Display, racine: c_ulong, place: usize }
@@ -177,7 +186,7 @@ impl Ecran {
             normale: types.first().is_none_or(|t| sortes.contains(t)),
             // WM_STATE : 1 à l'écran, 3 réduite.
             reduite: self.propriete(id, "WM_STATE").2.first() == Some(&3),
-            plein_ecran: etats.contains(&self.atome("_NET_WM_STATE_FULLSCREEN")),
+            plein_ecran: etats.contains(&self.atome("_NET_WM_STATE_FULLSCREEN")) || couvre(x, y, a.width, a.height),
             x, y, l: a.width, h: a.height,
         })
     }
@@ -292,7 +301,9 @@ pub enum Trouvee {
 /// Parmi les fenêtres du moment, celle qu'on attend. `deja` : celles d'avant.
 pub fn chercher(fenetres: &[Fenetre], deja: &HashSet<c_ulong>, cible: &Cible, grand: (i32, i32)) -> Trouvee {
     let mut peut_etre = Trouvee::Non;
-    for f in fenetres.iter().rev().filter(|f| !f.reduite) {
+    // Un jeu réduit compte aussi : il l'a fait tout seul en perdant le focus, et
+    // on le ramène.
+    for f in fenetres.iter().rev().filter(|f| !f.reduite || (matches!(cible, Cible::Jeu { .. }) && f.genre() == Genre::Autre)) {
         let neuve = !deja.contains(&f.id);
         match cible {
             Cible::Appli { classe } => {
@@ -353,6 +364,8 @@ mod essais {
         assert_eq!(chercher(&[steam.clone(), petite.clone()], &deja, &jeu, grand), Trouvee::PeutEtre(4));
         let vraie = f(5, "steam_app_252950", "Rocket League", 1920, 1080);
         assert_eq!(chercher(&[vraie.clone(), petite, steam], &deja, &jeu, grand), Trouvee::Oui(5));
+        // Réduit tout seul en route : c'est lui quand même.
+        assert_eq!(chercher(&[Fenetre { reduite: true, ..vraie.clone() }], &deja, &jeu, grand), Trouvee::Oui(5));
         // Déjà là avant : seulement si c'est ce jeu-là.
         assert_eq!(chercher(&[f(1, "firefox", "Web", 1920, 1080)], &deja, &jeu, grand), Trouvee::Non);
         assert_eq!(chercher(&[Fenetre { id: 1, ..vraie }], &deja, &jeu, grand), Trouvee::Oui(1));

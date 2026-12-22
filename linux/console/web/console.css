@@ -435,7 +435,14 @@ body[data-onglet="reglages"] .fond { background: radial-gradient(80% 60% at 85% 
   -webkit-mask: var(--deux) center / contain no-repeat; mask: var(--deux) center / contain no-repeat;
 }
 .picto[data-bouton="guide"] { background: #e8eaf2; color: #0a0c12; }
-.picto[data-bouton="guide"]::before { content: "◉"; }
+/* Dessiné : une boule et son X, comme sur la manette. */
+.picto[data-bouton="guide"] { background: none; padding: 0; width: 1.75em; min-width: 1.75em; height: 1.75em; }
+.picto[data-bouton="guide"]::before {
+  content: ""; width: 100%; height: 100%;
+  background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11.500" fill="%23f4f6fb"/><g fill="none" stroke="%23161a24" stroke-width="2.700" stroke-linecap="round"><path d="M5.800 18.600C7 14.600 11 9.800 16.600 6.300"/><path d="M18.200 18.600C17 14.600 13 9.800 7.400 6.300"/></g></svg>') center / contain no-repeat;
+}
+.picto[data-bouton="haut"] { background: #3a3f50; color: #eef0f7; }
+.picto[data-bouton="haut"]::before { content: "▲"; }
 .picto[data-bouton="gauche"]::before { content: "◀"; }
 .picto[data-bouton="droite"]::before { content: "▶"; }
 .picto[data-bouton="croix"]::before { content: "✚"; }
@@ -449,7 +456,8 @@ html[data-source="clavier"] .picto[data-bouton="lb"]::before { content: "Q"; }
 html[data-source="clavier"] .picto[data-bouton="rb"]::before { content: "E"; }
 html[data-source="clavier"] .picto[data-bouton="menu"]::before { content: "F1"; }
 html[data-source="clavier"] .picto[data-bouton="vue"]::before { content: "V"; width: auto; height: auto; background: none; -webkit-mask: none; mask: none; }
-html[data-source="clavier"] .picto[data-bouton="guide"]::before { content: "Début"; }
+html[data-source="clavier"] .picto[data-bouton="guide"] { width: auto; }
+html[data-source="clavier"] .picto[data-bouton="guide"]::before { content: "Début"; width: auto; height: auto; background: none; }
 html[data-source="clavier"] .picto[data-bouton="croix"]::before { content: "Flèches"; }
 html[data-source="clavier"] .clavier .picto[data-bouton="x"]::before { content: "⌫"; }
 html[data-source="clavier"] .clavier .picto[data-bouton="menu"]::before { content: "Entrée"; }
@@ -514,6 +522,8 @@ html[data-source="clavier"] .clavier .picto[data-bouton="menu"]::before { conten
 
 /* Une question */
 .dialogue { background: rgba(5, 6, 10, .75); backdrop-filter: blur(8px); display: grid; place-items: center; z-index: 30; }
+/* Celui d'un chargement passe par-dessus lui. */
+.dialogue.devant { z-index: 42; }
 .dialogue-boite { width: min(40em, 90vw); padding: calc(var(--u) * 2); border-radius: calc(var(--u) * 1.2); background: rgba(16, 19, 28, .98); border: 1px solid var(--bord-fort); box-shadow: 0 40px 100px rgba(0, 0, 0, .6); }
 .dialogue-boite h2 { margin: 0 0 .4em; font-size: 1.5em; }
 .dialogue-boite p { color: var(--texte-2); margin: 0 0 1.4em; }
@@ -522,12 +532,45 @@ html[data-source="clavier"] .clavier .picto[data-bouton="menu"]::before { conten
 
 /* Le lancement, le chargement du bureau */
 .lancement, .chargement-bureau { background: #05060a; display: grid; place-items: center; z-index: 40; }
-.lancement::before { content: ""; position: absolute; inset: 0; background: var(--art, none) center / cover; opacity: .35; filter: blur(3px); }
+.lancement { overflow: hidden; }
+.lancement::before { content: ""; position: absolute; inset: -4%; background: var(--art, none) center / cover; opacity: .38; filter: blur(5px) saturate(1.2); animation: derive 26s ease-in-out infinite alternate; }
+.lancement::after { content: ""; position: absolute; inset: 0; background: radial-gradient(60% 65% at 50% 46%, rgba(5, 6, 10, .35), #05060a 92%); }
+@keyframes derive { to { transform: scale(1.09) translateY(-1.5%); } }
 .chargement-bureau { background: radial-gradient(60% 60% at 50% 40%, #1e1b4b, #05060a); }
-.lancement-centre { position: relative; text-align: center; display: grid; justify-items: center; gap: .6em; }
+.lancement-centre { position: relative; z-index: 1; text-align: center; display: grid; justify-items: center; gap: .6em; }
 .lancement h2, .chargement-bureau h2 { font-size: calc(var(--u) * 2.2); margin: .4em 0 0; }
 .roue { width: 3.4em; height: 3.4em; border-radius: 50%; border: .35em solid rgba(255, 255, 255, .12); border-top-color: var(--cyan); animation: tourne 1s linear infinite; }
 @keyframes tourne { to { transform: rotate(360deg); } }
+
+/* Le chargement de la Console : une comète de lumière autour du jeu. Le même
+ * dessin, au pixel près, que chargement.rs (entre la connexion et la Console)
+ * et que la page de connexion : changer l'un, c'est changer l'autre. */
+.cs-anneau { position: relative; width: calc(var(--u) * 11); height: calc(var(--u) * 11); display: grid; place-items: center; }
+.cs-anneau > i { position: absolute; border-radius: 50%; }
+.cs-halo { inset: -32%; background: radial-gradient(closest-side, rgba(139, 92, 246, .34), rgba(34, 211, 238, .1) 55%, transparent); animation: respire 3s ease-in-out infinite; }
+.cs-piste, .cs-comete { inset: 0; -webkit-mask: radial-gradient(closest-side, transparent calc(100% - var(--ep)), #000 calc(100% - var(--ep) + 1px)); mask: radial-gradient(closest-side, transparent calc(100% - var(--ep)), #000 calc(100% - var(--ep) + 1px)); }
+.cs-comete { --ep: calc(var(--u) * .42); background: conic-gradient(transparent 12%, rgba(139, 92, 246, .85) 62%, #22d3ee 96%, #e0fbff 99.5%, transparent 100%); animation: tourne 1.3s linear infinite; }
+.cs-piste { --ep: calc(var(--u) * .16); inset: calc(var(--u) * .72) !important; background: rgba(255, 255, 255, .13); }
+.cs-piste.mesure { background: conic-gradient(var(--emeraude) var(--part, 0%), rgba(255, 255, 255, .13) 0); }
+.cs-coeur { position: relative; width: calc(var(--u) * 8.1); height: calc(var(--u) * 8.1); border-radius: 50%; display: grid; place-items: center; background: #10131c center 22% / cover; color: var(--cyan); }
+.cs-coeur .icone { width: calc(var(--u) * 4); height: calc(var(--u) * 4); }
+.cs-coeur b { font: 700 calc(var(--u) * 3.6)/1 var(--titres); color: #fff; }
+.cs-coeur.image > * { visibility: hidden; }
+@keyframes respire { 50% { opacity: .55; transform: scale(.94); } }
+.lancement .lancement-centre { gap: calc(var(--u) * .9); }
+.cs-etapes { list-style: none; display: flex; align-items: center; gap: .8em; margin: 0; padding: 0; color: var(--texte-3); font-weight: 600; }
+.cs-etapes li { display: flex; align-items: center; gap: .55em; transition: color .3s; }
+.cs-etapes li::before { content: ""; width: .7em; height: .7em; border-radius: 50%; background: rgba(255, 255, 255, .18); }
+.cs-etapes li + li::after { content: ""; order: -1; width: 2.6em; height: 2px; margin-right: .4em; background: rgba(255, 255, 255, .14); }
+.cs-etapes .actif { color: var(--texte); }
+.cs-etapes .actif::before { background: var(--cyan); box-shadow: 0 0 14px var(--cyan); animation: respire 1.4s ease-in-out infinite; }
+.cs-etapes .fait { color: var(--texte-2); }
+.cs-etapes .fait::before { background: var(--emeraude); }
+.cs-note { min-height: 1.5em; color: var(--texte-2); }
+.cs-gestes, .cs-astuce { color: var(--texte-2); }
+.cs-gestes span, .cs-astuce span { display: inline-flex; align-items: center; gap: .55em; }
+.cs-astuce { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(var(--u) * 1.8); text-align: center; font-size: .95em; }
+.cs-astuce span { animation: entree .5s var(--courbe); }
 
 /* Le jeu à l'écran (maquette) */
 .en-jeu { background: #000; display: grid; place-items: center; z-index: 35; }
@@ -562,6 +605,10 @@ html[data-source="clavier"] .clavier .picto[data-bouton="menu"]::before { conten
 .menu-entree { display: flex; align-items: center; gap: .9em; padding: .85em 1em; border-radius: calc(var(--u) * .7); font-weight: 600; font-size: 1.02em; transition: background .15s, box-shadow .15s; }
 .menu-entree .icone { width: 1.4em; height: 1.4em; color: var(--texte-2); }
 .menu-entree.f { background: var(--surface-2); box-shadow: var(--lueur); }
+/* La veille et l'extinction, toujours en bas, l'une à côté de l'autre. */
+.menu-alim { display: grid; grid-template-columns: 1fr 1fr; gap: .6em; margin-top: auto; padding-top: 1em; }
+.menu-alim .menu-entree { flex-direction: column; gap: .4em; padding: .9em .6em; text-align: center; background: var(--surface); border: 1px solid var(--bord); }
+.menu-alim .menu-entree[data-cle="m-eteindre"] .icone { color: var(--danger); }
 
 /* Tout le catalogue */
 .catalogue { background: var(--fond); overflow-y: auto; overflow-x: hidden; padding: calc(var(--u) * 1.6) var(--marge) calc(var(--u) * 4); }
@@ -590,6 +637,13 @@ html[data-source="clavier"] .clavier .picto[data-bouton="menu"]::before { conten
 .tuto-visuel { display: flex; gap: 2em; justify-content: center; align-items: flex-end; min-height: calc(var(--u) * 8); margin-bottom: 1em; }
 .tuto-picto { display: flex; flex-direction: column; align-items: center; gap: .6em; color: var(--texte-2); font-weight: 600; }
 .tuto-picto .picto { font-size: 3em; }
+.tuto-picto > span .picto { font-size: 1em; }
+.tuto-menu { display: flex; flex-direction: column; gap: .15em; width: 15em; padding: .7em; border-radius: calc(var(--u) * .8); background: rgba(13, 16, 24, .97); border: 1px solid var(--bord-fort); font-size: .82em; text-align: left; }
+.tuto-menu > span { display: flex; align-items: center; gap: .7em; padding: .45em .7em; border-radius: .6em; }
+.tuto-menu .icone { width: 1.3em; height: 1.3em; }
+.tuto-menu .trait { height: 1px; padding: 0; margin: .3em 0; background: var(--bord); }
+.tuto-menu .choisi { color: var(--texte); background: var(--surface-2); box-shadow: var(--lueur); }
+.tuto-menu .choisi .icone { color: var(--danger); }
 .tuto-picto > .icone { width: calc(var(--u) * 7); height: calc(var(--u) * 7); color: var(--cyan); filter: drop-shadow(0 0 30px rgba(34, 211, 238, .4)); }
 .tuto-points { display: flex; gap: .5em; margin: .4em 0 1.2em; }
 .tuto-points i { width: .6em; height: .6em; border-radius: 999px; background: rgba(255, 255, 255, .2); transition: width .3s; }
@@ -738,6 +792,7 @@ body.superpose .page, body.superpose .barre, body.superpose .aide, body.superpos
 /* Sans animations, la roue ne tourne plus : trois points disent « ça charge ». */
 :root[data-animations="non"] .roue { width: auto; height: auto; border: 0; border-radius: 0; }
 :root[data-animations="non"] .roue::before { content: "• • •"; font-size: 2em; color: var(--focus); }
+:root[data-animations="non"] .cs-comete { background: rgba(34, 211, 238, .8); }
 /* En grand, ou sur un petit écran, les onglets ne gardent que l'icône et le nom choisi. */
 :root:is([data-taille="grande"], [data-taille="geante"]) .onglet:not([aria-selected="true"]):not(.f) span:last-child { display: none; }
 :root:is([data-taille="grande"], [data-taille="geante"]) .marque span:last-child { display: none; }
@@ -769,9 +824,6 @@ body.superpose .page, body.superpose .barre, body.superpose .aide, body.superpos
 .volet-gauche { overflow-y: auto; scrollbar-width: none; }
 
 /* ------------------------------------- le chargement, l'arrière-plan */
-.lancement-note { min-height: 5em; color: var(--texte-2); }
-.lancement-note p { margin: .4em 0 1em; }
-.lancement-gestes { display: flex; gap: 1.8em; justify-content: center; }
-.lancement-gestes span, .arriere-aide span { display: inline-flex; align-items: center; gap: .5em; }
+.arriere-aide span { display: inline-flex; align-items: center; gap: .5em; }
 .arriere-aide { display: flex; gap: 1.4em; padding: 1.2em .7em 0; color: var(--texte-2); font-size: .9em; }
 .panneau-arriere .ligne-ami .avatar { color: #fff; display: grid; place-items: center; border-radius: calc(var(--u) * .7); font-weight: 700; }

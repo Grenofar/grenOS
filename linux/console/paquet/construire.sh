@@ -22,6 +22,7 @@
 #   /usr/lib/grenos-console/maj-tout                 grenOS et la Console, par pkexec
 #   /usr/share/xgreeters/grenos-console-connexion.desktop
 #   /usr/lib/udev/rules.d/90-grenos-console-reveil.rules
+#   /usr/lib/systemd/system-sleep/grenos-console-reveil   le réveil, juste avant la veille
 #   /usr/share/polkit-1/actions/fr.grenos.console.policy
 #   /usr/share/doc/grenos-console/README.md
 # Aucun service systemd, aucun fichier d'autostart, rien dans /etc.
@@ -52,7 +53,7 @@ trap 'rm -rf "$racine"' EXIT
 
 install -d "$racine/DEBIAN" "$racine/usr/bin" "$racine/usr/share/applications" \
   "$racine/usr/share/icons/hicolor/512x512/apps" "$racine/usr/lib/grenos-console" \
-  "$racine/usr/lib/udev/rules.d" "$racine/usr/share/polkit-1/actions" "$racine/usr/share/xgreeters" "$racine/usr/share/doc/grenos-console"
+  "$racine/usr/lib/udev/rules.d" "$racine/usr/lib/systemd/system-sleep" "$racine/usr/share/polkit-1/actions" "$racine/usr/share/xgreeters" "$racine/usr/share/doc/grenos-console"
 
 install -m 755 "$binaire" "$racine/usr/bin/grenos-console"
 install -m 644 "$ici/systeme/grenos-console.desktop" "$racine/usr/share/applications/"
@@ -61,6 +62,7 @@ install -m 755 "$ici/systeme/reveil-parents" "$ici/systeme/grenos-console-reveil
   "$ici/systeme/session" "$ici/systeme/bureau" "$ici/systeme/connexion" "$ici/systeme/connexion-choix" "$ici/systeme/maj-tout" "$racine/usr/lib/grenos-console/"
 install -m 644 "$ici/systeme/grenos-console-connexion.desktop" "$racine/usr/share/xgreeters/"
 install -m 644 "$ici/systeme/90-grenos-console-reveil.rules" "$racine/usr/lib/udev/rules.d/"
+install -m 755 "$ici/systeme/veille-reveil" "$racine/usr/lib/systemd/system-sleep/grenos-console-reveil"
 install -m 644 "$ici/systeme/fr.grenos.console.policy" "$racine/usr/share/polkit-1/actions/"
 install -m 644 "$ici/README.md" "$racine/usr/share/doc/grenos-console/"
 

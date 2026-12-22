@@ -2,23 +2,33 @@
 #
 # Livrée par le paquet grenos-console, et par lui seul : elle n'existe pas
 # tant que le mode jeu n'est pas installé, et part avec lui (dpkg retire ce
-# fichier, le postrm rend aux ports USB leur réglage d'avant).
+# fichier, le prerm rend aux ports USB leur réglage d'avant).
 #
 # Le PC s'allume toujours au bouton du boîtier. En VEILLE, une manette
-# branchée en USB, ou l'adaptateur sans fil Xbox, peut le réveiller :
+# branchée en USB, ou un adaptateur sans fil, peut le réveiller :
 # reveil-parents autorise le périphérique et chaque concentrateur au-dessus,
-# jusqu'au contrôleur USB, à réveiller le PC (power/wakeup = enabled).
-# Il retient la valeur d'avant dans /run/grenos-console/reveil-avant.
+# jusqu'au contrôleur USB, à réveiller le PC (power/wakeup = enabled), et
+# ne fait rien si le périphérique ne sait pas réveiller (« remote wakeup »).
+#
+# On reconnaît une manette au pilote qui la prend, pas à une liste de
+# modèles : l'événement « bind » arrive quand le pilote est en place, « add »
+# et « change » servent au démarrage et à « udevadm trigger ». Un clavier ou
+# une souris a un autre pilote (usbhid, hid-generic) : jamais concerné.
 #
 # Coupé depuis la Console (Réglages → Réveil par la manette) : le fichier
 # /etc/grenos-console/reveil-coupe existe, et reveil-parents ne fait rien.
 
-ACTION!="add|change", GOTO="grenos_console_reveil_fin"
+ACTION!="add|change|bind", GOTO="grenos_console_reveil_fin"
+
+# Xbox et compatibles, en câble ou par adaptateur : l'interface USB.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", DRIVER=="xpad|xone*", RUN+="/usr/lib/grenos-console/reveil-parents /sys%p"
+# PlayStation, Nintendo, Steam : le périphérique HID, en USB seulement
+# (0003 ; en Bluetooth, 0005, on remonterait à la clé Bluetooth).
+SUBSYSTEM=="hid", KERNEL=="0003:*", DRIVER=="playstation|nintendo|hid-steam", RUN+="/usr/lib/grenos-console/reveil-parents /sys%p"
+
+# Les modèles connus, même sans leur pilote (adaptateur Xbox sans xone…).
 SUBSYSTEM!="usb", GOTO="grenos_console_reveil_fin"
 ENV{DEVTYPE}!="usb_device", GOTO="grenos_console_reveil_fin"
-# Seulement ce qui sait réveiller (« remote wakeup ») : l'attribut n'existe pas sinon.
-TEST!="power/wakeup", GOTO="grenos_console_reveil_fin"
-
 # Microsoft : manettes Xbox Series X|S, One, One S, Elite 1 et 2 (câble USB),
 # adaptateurs sans fil Xbox (nouveau 02fe, ancien 02e6).
 ATTR{idVendor}=="045e", ATTR{idProduct}=="0b12|02ea|02d1|02dd|02e3|0b00|02fe|02e6", RUN+="/usr/lib/grenos-console/reveil-parents /sys%p"

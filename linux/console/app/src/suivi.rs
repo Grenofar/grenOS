@@ -17,7 +17,7 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::os::raw::c_ulong;
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
@@ -65,8 +65,39 @@ static SUIVI: LazyLock<Mutex<Suivi>> = LazyLock::new(|| Mutex::new(Suivi { atten
 #[derive(Serialize, Clone)]
 struct Nouvelle { etat: &'static str, nom: Option<String> }
 
-fn annoncer(app: &tauri::AppHandle, etat: &'static str, nom: Option<&str>) {
+pub fn annoncer(app: &tauri::AppHandle, etat: &'static str, nom: Option<&str>) {
     let _ = app.emit("console-attente", Nouvelle { etat, nom: nom.map(String::from) });
+}
+
+static ANNULATION: AtomicUsize = AtomicUsize::new(0);
+
+/// Annuler ce qui se lance (le menu du bouton Xbox, pendant un chargement).
+/// Un jeu : son lanceur a peut-être déjà l'ordre de le démarrer, et rien ne
+/// permet de le lui reprendre. On guette donc le jeu, et on le ferme dès qu'il
+/// apparaît. Une application : on cesse de l'attendre, elle reste derrière.
+#[tauri::command]
+pub fn console_annuler() {
+    let quoi = {
+        let mut s = SUIVI.lock().unwrap();
+        s.voulu = None;
+        s.attente.take().map(|a| a.quoi)
+    };
+    let Some(Quoi::Jeu { origine, id }) = quoi else { return };
+    dire("lancement annulé");
+    crate::console::console_oublier();
+    let mon_tour = ANNULATION.fetch_add(1, Ordering::SeqCst) + 1;
+    std::thread::spawn(move || {
+        let debut = Instant::now();
+        while debut.elapsed() < Duration::from_secs(180) && ANNULATION.load(Ordering::SeqCst) == mon_tour {
+            if crate::console::tourne(&origine, &id) {
+                match tauri::async_runtime::block_on(crate::console::fermer(&origine, &id)) {
+                    Ok(_) => dire("lancement annulé : le jeu est refermé"),
+                    Err(e) => dire(&format!("lancement annulé : {e}")),
+                }
+            }
+            std::thread::sleep(Duration::from_millis(1500));
+        }
+    });
 }
 
 /// Un chargement est à l'écran.
@@ -85,6 +116,8 @@ fn ids_presents() -> HashSet<c_ulong> {
 
 /// Un jeu va se lancer (appelé AVANT, pour connaître les fenêtres d'avant).
 pub fn attendre_jeu(app: &tauri::AppHandle, origine: &str, id: &str) {
+    // Un nouveau lancement : on ne ferme plus celui d'avant.
+    ANNULATION.fetch_add(1, Ordering::SeqCst);
     devant(app);
     let deja = ids_presents();
     let quoi = Quoi::Jeu { origine: origine.into(), id: id.into() };
@@ -182,9 +215,11 @@ fn application_connue(classe: &str) -> bool {
 }
 
 /// La manette est-elle une souris dans cette fenêtre ? None : on ne change rien.
-fn souris_pour(active: Option<&Fenetre>, jeu: Option<c_ulong>, bureau: bool, session: bool) -> Option<bool> {
+fn souris_pour(active: Option<&Fenetre>, jeu: Option<c_ulong>, memes: Option<&str>, bureau: bool, session: bool) -> Option<bool> {
     let Some(f) = active else { return bureau.then_some(true) };
     if Some(f.id) == jeu { return Some(false); }
+    // Une autre fenêtre du même jeu (Rocket League en change en route).
+    if memes.is_some_and(|c| !c.is_empty() && f.classe == c) && f.genre() == Genre::Autre { return Some(false); }
     match f.genre() {
         Genre::GrandEcran => Some(false),
         Genre::Lanceur | Genre::Guichet => Some(true),
@@ -204,11 +239,17 @@ pub fn surveiller(app: tauri::AppHandle) {
         let mut vide = 0u32;
         let mut partie = 0u32;
         let mut remises: Vec<Instant> = vec![];
+        let mut compte = 0u32;
         loop {
             let presse = SUIVI.lock().unwrap().attente.is_some();
             std::thread::sleep(Duration::from_millis(if presse { 200 } else { 400 }));
             if ecran.is_none() { ecran = Ecran::ouvrir(); }
             let Some(e) = &ecran else { std::thread::sleep(Duration::from_secs(2)); continue };
+            if compte % 12 == 0 {
+                *crate::fenetres::ECRANS.lock().unwrap() = app.available_monitors().ok().into_iter().flatten()
+                    .map(|m| (m.position().x, m.position().y, m.size().width as i32, m.size().height as i32)).collect();
+            }
+            compte += 1;
             tour(&app, e, &mut vide, &mut partie, &mut remises);
         }
     });
@@ -372,7 +413,8 @@ fn tour(app: &tauri::AppHandle, e: &Ecran, vide: &mut u32, partie: &mut u32, rem
 
     // 5. La manette : souris, ou manette.
     let jeu = s.fenetre;
-    let en_attente = s.attente.is_some() && s.guichet.is_none();
+    let charge = s.attente.is_some();
+    let en_attente = charge && s.guichet.is_none();
     let voulu = s.voulu;
     let jeu_suivi = s.jeu.is_some();
     drop(s);
@@ -380,13 +422,23 @@ fn tour(app: &tauri::AppHandle, e: &Ecran, vide: &mut u32, partie: &mut u32, rem
     let active = toutes.iter().find(|f| f.id == id_active);
     if autorisation(app, e, &toutes, active, forme, session && !bureau) { return; }
     if forme == crate::CACHEE && !en_attente && (session || bureau || voulu.is_some() || jeu.is_some()) {
-        if let Some(oui) = souris_pour(active, jeu, bureau, session) {
+        let classe = toutes.iter().find(|f| Some(f.id) == jeu).map(|f| f.classe.as_str());
+        if let Some(oui) = souris_pour(active, jeu, classe, bureau, session) {
             if MODE_SOURIS.swap(oui, Ordering::SeqCst) != oui {
                 if oui { crate::pointeur::montrer(app); } else { crate::pointeur::fermer_clavier(app); }
             }
         }
     }
     crate::manette::tenir(MODE_SOURIS.load(Ordering::SeqCst) || forme == crate::VOLET || (forme == crate::PLEINE && jeu_suivi));
+
+    // La Console en grand a perdu le focus (une fenêtre de passage l'a pris) :
+    // elle le reprend, sinon le clavier et les pages ne répondraient plus. Pas
+    // pendant un chargement : le jeu qui arrive le perdrait, et se réduirait.
+    if session && !bureau && !charge && forme == crate::PLEINE {
+        if let Some(c) = toutes.iter().find(|f| f.genre() == Genre::Console && f.titre == "grenOS Console").filter(|c| c.id != id_active) {
+            e.activer(c.id);
+        }
+    }
 
     // 6. Plus rien à l'écran, et pas de bureau dessous : la Console revient.
     let visible = toutes.iter().any(|f| !f.reduite && f.genre() != Genre::Passage && !f.titre.ends_with("— clavier"));
@@ -557,16 +609,19 @@ mod essais {
     #[test]
     fn la_manette_suit_la_fenetre() {
         let jeu = f(5, "steam_app_1", true);
-        assert_eq!(souris_pour(Some(&jeu), Some(5), false, true), Some(false));
-        assert_eq!(souris_pour(Some(&f(6, "steamwebhelper steam", false)), Some(5), false, false), Some(true));
+        assert_eq!(souris_pour(Some(&jeu), Some(5), None, false, true), Some(false));
+        assert_eq!(souris_pour(Some(&f(6, "steamwebhelper steam", false)), Some(5), None, false, false), Some(true));
         // Une demande de mot de passe, en session Console.
-        assert_eq!(souris_pour(Some(&f(7, "polkit-mate", false)), None, false, true), Some(true));
+        assert_eq!(souris_pour(Some(&f(7, "polkit-mate", false)), None, None, false, true), Some(true));
         // La Console ouverte par-dessus le bureau ne touche pas aux autres.
-        assert_eq!(souris_pour(Some(&f(7, "gedit", false)), None, false, false), None);
+        assert_eq!(souris_pour(Some(&f(7, "gedit", false)), None, None, false, false), None);
         // Un jeu lancé depuis le bureau garde sa manette ; un navigateur, son rond.
-        assert_eq!(souris_pour(Some(&f(8, "supertuxkart", true)), None, true, true), Some(false));
-        assert_eq!(souris_pour(Some(&f(9, "spotify spotify", true)), None, true, true), None);
-        assert_eq!(souris_pour(None, None, true, true), Some(true));
-        assert_eq!(souris_pour(None, None, false, true), None);
+        assert_eq!(souris_pour(Some(&f(8, "supertuxkart", true)), None, None, true, true), Some(false));
+        assert_eq!(souris_pour(Some(&f(9, "spotify spotify", true)), None, None, true, true), None);
+        assert_eq!(souris_pour(None, None, None, true, true), Some(true));
+        assert_eq!(souris_pour(None, None, None, false, true), None);
+        // Une deuxième fenêtre du jeu garde la manette ; pas une application.
+        assert_eq!(souris_pour(Some(&f(6, "steam_app_1", false)), Some(5), Some("steam_app_1"), false, true), Some(false));
+        assert_eq!(souris_pour(Some(&f(6, "gedit", false)), Some(5), Some("steam_app_1"), false, true), Some(true));
     }
 }

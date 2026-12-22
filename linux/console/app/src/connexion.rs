@@ -14,16 +14,19 @@ use gtk::prelude::*;
 use serde::Serialize;
 use std::cell::RefCell;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 type Objet = *mut glib::gobject_ffi::GObject;
 
-struct Lightdm { poignee: *mut c_void, accueil: glib::Object, repondu: bool }
+struct Lightdm { poignee: *mut c_void, accueil: glib::Object }
 
 thread_local! { static DM: RefCell<Option<Lightdm>> = const { RefCell::new(None) }; }
 static PRETE: AtomicBool = AtomicBool::new(false);
+/// Le numéro de l'attente en cours : une réponse le change, et la garde de
+/// l'attente d'avant ne fait plus rien.
+static ATTENTE: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Serialize, Clone)]
 pub struct Compte { nom: String, affiche: String, ouvert: bool }
@@ -66,8 +69,12 @@ fn relier(app: &tauri::AppHandle) -> Result<Lightdm, String> {
         let texte = v.get(1).and_then(|t| t.get::<String>().ok()).unwrap_or_default();
         let mot = MOT.with(|m| m.borrow_mut().take());
         match mot {
-            Some(m) => repondre(&m),
-            None => { let _ = a.emit("connexion-question", texte.trim().trim_end_matches(':').to_string()); }
+            Some(m) => if let Err(e) = repondre(&m) { refuser(&a, &e); },
+            None => {
+                // La personne a tout son temps pour répondre.
+                ATTENTE.fetch_add(1, Ordering::SeqCst);
+                let _ = a.emit("connexion-question", texte.trim().trim_end_matches(':').to_string());
+            }
         }
         None
     });
@@ -86,38 +93,86 @@ fn relier(app: &tauri::AppHandle) -> Result<Lightdm, String> {
     let mut e = std::ptr::null_mut();
     let ok = appeler!(poignee, "lightdm_greeter_connect_to_daemon_sync", fn(Objet, *mut *mut glib::ffi::GError) -> c_int, accueil.to_glib_none().0, &mut e)?;
     if ok == 0 { return Err(faute(e)); }
-    Ok(Lightdm { poignee, accueil, repondu: false })
+    Ok(Lightdm { poignee, accueil })
 }
 
 thread_local! { static MOT: RefCell<Option<String>> = const { RefCell::new(None) }; }
 
-fn repondre(mot: &str) {
-    let Ok(m) = CString::new(mot) else { return };
+fn repondre(mot: &str) -> Result<(), String> {
+    let m = CString::new(mot).map_err(|_| "Ce mot de passe ne peut pas être lu.")?;
     DM.with(|d| {
-        let Ok(mut d) = d.try_borrow_mut() else { return };
-        let Some(d) = d.as_mut() else { return };
-        d.repondu = true;
+        let d = d.borrow();
+        let d = d.as_ref().ok_or("LightDM ne répond pas.")?;
         let mut e = std::ptr::null_mut();
-        let ok = appeler!(d.poignee, "lightdm_greeter_respond", fn(Objet, *const c_char, *mut *mut glib::ffi::GError) -> c_int, d.accueil.to_glib_none().0, m.as_ptr(), &mut e);
-        if ok != Ok(1) { dire("connexion : LightDM n'a pas pris la réponse"); }
+        let ok = appeler!(d.poignee, "lightdm_greeter_respond", fn(Objet, *const c_char, *mut *mut glib::ffi::GError) -> c_int, d.accueil.to_glib_none().0, m.as_ptr(), &mut e)?;
+        if ok == 1 { Ok(()) } else { Err(faute(e)) }
+    })
+}
+
+/// La page montre le chargement et n'écoute plus rien : elle ne doit jamais y
+/// rester. Sans réponse en 40 secondes, on arrête l'essai et on le lui dit.
+fn attendre(app: &tauri::AppHandle) {
+    let n = ATTENTE.fetch_add(1, Ordering::SeqCst) + 1;
+    let a = app.clone();
+    glib::timeout_add_local_once(Duration::from_secs(40), move || {
+        if ATTENTE.load(Ordering::SeqCst) != n { return; }
+        DM.with(|d| if let Some(d) = d.borrow().as_ref() { annuler(d); });
+        refuser(&a, "La connexion ne répond pas. Réessaie.");
     });
+}
+
+fn annuler(d: &Lightdm) {
+    let a = d.accueil.to_glib_none().0;
+    if appeler!(d.poignee, "lightdm_greeter_get_in_authentication", fn(Objet) -> c_int, a) == Ok(1) {
+        let _ = appeler!(d.poignee, "lightdm_greeter_cancel_authentication", fn(Objet, *mut *mut glib::ffi::GError) -> c_int, a, std::ptr::null_mut());
+    }
+}
+
+/// La page redemande. `raison` vide : le mot de passe n'est pas le bon.
+fn refuser(app: &tauri::AppHandle, raison: &str) {
+    ATTENTE.fetch_add(1, Ordering::SeqCst);
+    MOT.with(|m| m.borrow_mut().take());
+    if !raison.is_empty() { dire(&format!("connexion : {raison}")); }
+    let _ = app.emit("connexion-refusee", raison);
 }
 
 /// LightDM a jugé : la session s'ouvre, ou la page redemande.
 fn finir(app: &tauri::AppHandle) {
-    let ouverte = DM.with(|d| {
+    // Un compte sans mot de passe n'a rien demandé : ne pas garder le nôtre.
+    MOT.with(|m| m.borrow_mut().take());
+    let bon = DM.with(|d| d.borrow().as_ref().is_some_and(|d|
+        appeler!(d.poignee, "lightdm_greeter_get_is_authenticated", fn(Objet) -> c_int, d.accueil.to_glib_none().0) == Ok(1)));
+    if !bon { return refuser(app, ""); }
+    let _ = app.emit("connexion-ouverte", ());
+    // LightDM doit nous arrêter tout de suite. Sinon, l'écran de connexion de
+    // grenOS prend la place. Un fil à part : l'appel ci-dessous peut bloquer.
+    let n = ATTENTE.fetch_add(1, Ordering::SeqCst) + 1;
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(20));
+        if ATTENTE.load(Ordering::SeqCst) != n { return; }
+        dire("connexion : LightDM n'ouvre pas la session, l'écran de grenOS prend la place");
+        std::process::exit(3);
+    });
+    // Le temps que le chargement soit vraiment à l'écran : l'appel fige notre
+    // fenêtre, et LightDM nous arrête aussitôt après.
+    let a = app.clone();
+    glib::timeout_add_local_once(Duration::from_millis(100), move || {
+        if let Err(e) = ouvrir_la_session() {
+            dire(&format!("connexion : {e}"));
+            refuser(&a, "La session ne s'est pas ouverte. Réessaie.");
+        }
+    });
+}
+
+fn ouvrir_la_session() -> Result<(), String> {
+    DM.with(|d| {
         let d = d.borrow();
-        let Some(d) = d.as_ref() else { return false };
-        let a = d.accueil.to_glib_none().0;
-        if appeler!(d.poignee, "lightdm_greeter_get_is_authenticated", fn(Objet) -> c_int, a) != Ok(1) { return false; }
-        let _ = app.emit("connexion-ouverte", ());
+        let d = d.as_ref().ok_or("LightDM ne répond pas")?;
         let mut e = std::ptr::null_mut();
         // Session vide : celle du compte, « grenos » par défaut.
-        let ok = appeler!(d.poignee, "lightdm_greeter_start_session_sync", fn(Objet, *const c_char, *mut *mut glib::ffi::GError) -> c_int, a, std::ptr::null(), &mut e);
-        if ok != Ok(1) { dire(&format!("connexion : {}", faute(e))); }
-        ok == Ok(1)
-    });
-    if !ouverte { let _ = app.emit("connexion-refusee", ()); }
+        let ok = appeler!(d.poignee, "lightdm_greeter_start_session_sync", fn(Objet, *const c_char, *mut *mut glib::ffi::GError) -> c_int, d.accueil.to_glib_none().0, std::ptr::null(), &mut e)?;
+        if ok == 1 { Ok(()) } else { Err(faute(e)) }
+    })
 }
 
 fn comptes(d: &Lightdm) -> Vec<Compte> {
@@ -141,7 +196,6 @@ fn dernier() -> std::path::PathBuf { crate::systeme::maison().join("grenos-conso
 
 #[tauri::command]
 fn connexion_etat() -> Etat {
-    PRETE.store(true, Ordering::SeqCst);
     DM.with(|d| {
         let d = d.borrow();
         let Some(d) = d.as_ref() else { return Etat { comptes: vec![], choisi: None, veille: false, eteindre: false } };
@@ -153,29 +207,46 @@ fn connexion_etat() -> Etat {
             "veille" => appeler!(d.poignee, "lightdm_get_can_suspend", fn() -> c_int,) == Ok(1),
             _ => appeler!(d.poignee, "lightdm_get_can_shutdown", fn() -> c_int,) == Ok(1),
         };
-        Etat { comptes: comptes(d), choisi, veille: peut("veille"), eteindre: peut("eteindre") }
+        let comptes = comptes(d);
+        if comptes.is_empty() {
+            // Personne à choisir : celui de grenOS sait demander un nom.
+            dire("connexion : aucun compte trouvé, l'écran de grenOS prend la place");
+            std::process::exit(3);
+        }
+        Etat { comptes, choisi, veille: peut("veille"), eteindre: peut("eteindre") }
     })
 }
 
+/// La page est dessinée, on peut s'en servir.
+#[tauri::command]
+fn connexion_prete() { PRETE.store(true, Ordering::SeqCst); }
+
 /// Essayer ce compte avec ce mot de passe.
 #[tauri::command]
-fn connexion_essayer(compte: String, mot: String) -> Result<(), String> {
+fn connexion_essayer(app: tauri::AppHandle, compte: String, mot: String) -> Result<(), String> {
     let c = CString::new(compte.clone()).map_err(|_| "compte refusé")?;
-    MOT.with(|m| *m.borrow_mut() = Some(mot));
     let _ = std::fs::write(dernier(), &compte);
-    let (poignee, a) = DM.with(|d| d.borrow().as_ref().map(|d| (d.poignee, d.accueil.clone()))).ok_or("LightDM ne répond pas.")?;
-    let mut e = std::ptr::null_mut();
-    if appeler!(poignee, "lightdm_greeter_get_in_authentication", fn(Objet) -> c_int, a.to_glib_none().0) == Ok(1) {
-        let _ = appeler!(poignee, "lightdm_greeter_cancel_authentication", fn(Objet, *mut *mut glib::ffi::GError) -> c_int, a.to_glib_none().0, std::ptr::null_mut());
-    }
-    let ok = appeler!(poignee, "lightdm_greeter_authenticate", fn(Objet, *const c_char, *mut *mut glib::ffi::GError) -> c_int, a.to_glib_none().0, c.as_ptr(), &mut e)?;
-    if ok == 0 { return Err(faute(e)); }
+    DM.with(|d| {
+        let d = d.borrow();
+        let d = d.as_ref().ok_or("LightDM ne répond pas.")?;
+        annuler(d);
+        let mut e = std::ptr::null_mut();
+        let ok = appeler!(d.poignee, "lightdm_greeter_authenticate", fn(Objet, *const c_char, *mut *mut glib::ffi::GError) -> c_int, d.accueil.to_glib_none().0, c.as_ptr(), &mut e)?;
+        if ok == 1 { Ok(()) } else { Err(faute(e)) }
+    })?;
+    // La question de LightDM arrive plus tard, par la boucle de GTK.
+    MOT.with(|m| *m.borrow_mut() = Some(mot));
+    attendre(&app);
     Ok(())
 }
 
 /// La réponse à une question de plus (mot de passe à changer…).
 #[tauri::command]
-fn connexion_repondre(mot: String) { repondre(&mot); }
+fn connexion_repondre(app: tauri::AppHandle, mot: String) -> Result<(), String> {
+    repondre(&mot)?;
+    attendre(&app);
+    Ok(())
+}
 
 #[tauri::command]
 fn connexion_alimentation(geste: String) -> Result<(), String> {
@@ -218,11 +289,27 @@ pub fn ouvrir() {
     let r = tauri::Builder::default()
         .setup(|app| {
             let h = app.handle().clone();
+            // Dès maintenant : avant la page, et après nous (LightDM nous arrête
+            // sans prévenir), l'écran nu est de la couleur du chargement.
+            crate::chargement::peindre_la_racine();
             let dm = relier(&h).map_err(|e| { dire(&format!("connexion : {e}")); e })?;
             DM.with(|d| *d.borrow_mut() = Some(dm));
             let f = WebviewWindowBuilder::new(app, "console", WebviewUrl::App("connexion.html".into()))
-                .title("grenOS — connexion").decorations(false).incognito(true).build()?;
+                .title("grenOS — connexion").decorations(false).incognito(true)
+                .background_color(tauri::window::Color(5, 6, 10, 255)).build()?;
             occuper_l_ecran(&f);
+            // La page tombe : plus rien à l'écran, et personne pour redemander.
+            f.with_webview(|w| {
+                w.inner().connect_local("web-process-terminated", false, |_| {
+                    dire("connexion : la page est tombée, celle de grenOS prend la place");
+                    std::process::exit(3);
+                });
+            })?;
+            // Une télé allumée après le PC : la page reprend la taille de l'écran.
+            if let Some(e) = gtk::gdk::Screen::default() {
+                let f = f.clone();
+                e.connect_monitors_changed(move |_| occuper_l_ecran(&f));
+            }
             crate::manette::ecouter(h.clone());
             std::thread::spawn(move || {
                 // Le focus une seconde fois, une fois la fenêtre vraiment là.
@@ -237,7 +324,7 @@ pub fn ouvrir() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![connexion_etat, connexion_essayer, connexion_repondre, connexion_alimentation])
+        .invoke_handler(tauri::generate_handler![crate::manette::console_manettes, connexion_etat, connexion_prete, connexion_essayer, connexion_repondre, connexion_alimentation])
         .run(tauri::generate_context!());
     if let Err(e) = r { dire(&format!("connexion : {e}")); }
     // Arrivé ici, ce n'est pas LightDM qui nous a arrêtés.

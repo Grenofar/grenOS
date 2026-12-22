@@ -1,7 +1,9 @@
 // grenOS Console — manette, clavier et souris, une seule langue : les gestes.
 //
-// La manette est lue par l'API Gamepad du navigateur (WebKitGTK la donne
-// aussi à Tauri). Disposition « standard » du W3C, celle d'une manette Xbox :
+// Dans grenOS, c'est Rust qui lit la manette (manette.rs) et envoie les gestes :
+// une seule source, qui n'oublie jamais un relâchement. L'API Gamepad du
+// navigateur sert à la maquette, aux noms et aux vibrations, et prend le relais
+// si Rust n'en lit aucune. Disposition « standard » du W3C, une manette Xbox :
 //   0 A · 1 B · 2 X · 3 Y · 4 LB · 5 RB · 6 LT · 7 RT · 8 Vue · 9 Menu
 //   10 L3 · 11 R3 · 12–15 croix (haut, bas, gauche, droite) · 16 Xbox
 // Le stick gauche vaut la croix. Une direction tenue se répète : après
@@ -42,11 +44,14 @@
   // ------------------------------------------------------------- manette
   const tenus = new Map(); // nom → { depuis, prochain }
   let manettes = [];
+  let parRust = false; // Rust lit la manette : ses gestes seuls comptent
+  let absorber = true; // ce qui est tenu maintenant ne vaut pas un appui
 
   function lire() {
     const maintenant = performance.now();
     const liste = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
     manettes = liste;
+    if (parRust) { tenus.clear(); absorber = true; requestAnimationFrame(lire); return; }
     const appuyes = new Set();
     for (const m of liste) {
       m.buttons.forEach((b, i) => { if (BOUTONS[i] && (b.pressed || b.value > 0.6)) appuyes.add(BOUTONS[i]); });
@@ -59,7 +64,8 @@
     for (const nom of appuyes) {
       const t = tenus.get(nom);
       if (!t) {
-        tenus.set(nom, { prochain: maintenant + PREMIER });
+        tenus.set(nom, { prochain: absorber ? Infinity : maintenant + PREMIER });
+        if (absorber) continue;
         changerSource("manette");
         geste(nom);
       } else if (REPETE.has(nom) && maintenant >= t.prochain) {
@@ -67,6 +73,7 @@
         geste(nom);
       }
     }
+    absorber = false;
     for (const nom of [...tenus.keys()]) if (!appuyes.has(nom)) tenus.delete(nom);
     requestAnimationFrame(lire);
   }
@@ -102,14 +109,24 @@
 
   document.documentElement.dataset.source = source;
 
+  function injecter(nom) { changerSource("manette"); geste(nom); }
+
   window.entree = {
     /** Un gestionnaire reçoit chaque geste ; il rend `true` s'il l'a pris. */
     ecouter(rappel) { abonnes.push(rappel); return () => abonnes.splice(abonnes.indexOf(rappel), 1); },
     surSource(r) { sourceChangee.push(r); },
     surConnexion(r) { connexions.push(r); },
     /** Un geste venu d'ailleurs (Rust lit la manette quand WebKit ne la voit pas). */
-    injecter(nom) { changerSource("manette"); geste(nom); },
+    injecter,
     endormir(oui) { endormie = oui; },
+    absorber() { absorber = true; },
+    /** Écouter Rust, qui dit aussi combien de manettes il lit. */
+    brancher(pont) {
+      const lues = (n) => { parRust = n > 0; };
+      pont.ecouter("console-manettes", lues);
+      pont.ecouter("console-geste", (nom) => { parRust = true; injecter(nom); });
+      if (!pont.SIMULE) pont.appeler("console_manettes", {}).then(lues).catch(() => {});
+    },
     get source() { return source; },
     get manettes() { return manettes; },
     /** Faire vibrer, si la manette le sait (Chromium : dual-rumble). */

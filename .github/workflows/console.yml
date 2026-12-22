@@ -61,7 +61,7 @@ jobs:
         run: |
           for f in linux/console/web/*.js linux/console/parametres/*.js; do node --check "$f"; done
           grep -q "^version = \"$VERSION\"" linux/console/app/Cargo.toml || { echo "::error::app/Cargo.toml n'a pas la version $VERSION"; exit 1; }
-          for f in linux/console/systeme/reveil-parents linux/console/systeme/grenos-console-reveil \
+          for f in linux/console/systeme/reveil-parents linux/console/systeme/grenos-console-reveil linux/console/systeme/veille-reveil \
                    linux/console/systeme/session linux/console/systeme/bureau linux/console/systeme/connexion linux/console/systeme/connexion-choix linux/console/systeme/maj-tout \
                    linux/console/paquet/postinst linux/console/paquet/prerm linux/console/paquet/postrm \
                    linux/console/paquet/construire.sh; do sh -n "$f"; done
@@ -93,7 +93,9 @@ jobs:
           GRENOS_CONSOLE_BINAIRE=linux/console/app/target/release/grenos-console \
             sh linux/console/paquet/construire.sh "${{ steps.version.outputs.version }}" dist
           dpkg-deb --contents dist/*.deb
-          if dpkg-deb --contents dist/*.deb | grep -E 'etc/|systemd|autostart'; then
+          # Une exception : le crochet de veille (systeme/veille-reveil), qui ne
+          # tourne qu'à la mise en veille.
+          if dpkg-deb --contents dist/*.deb | grep -vE ' \./usr/lib/systemd/(system-sleep/(grenos-console-reveil)?)?$' | grep -E 'etc/|systemd|autostart'; then
             echo "::error::le paquet ne doit rien poser dans /etc, ni service, ni démarrage automatique"; exit 1
           fi
 

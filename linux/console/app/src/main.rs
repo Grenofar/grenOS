@@ -57,14 +57,15 @@ mod navigateur;
 mod parametres;
 mod pointeur;
 mod suivi;
+mod reveil;
 mod systeme;
 use emprunts::{fichiers, installer, premier, taches};
 
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU8, Ordering};
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 fn prise() -> PathBuf {
     let dossier = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into());
@@ -88,6 +89,8 @@ pub const CACHEE: u8 = 0;
 pub const PLEINE: u8 = 1;
 pub const VOLET: u8 = 2;
 static FORME: AtomicU8 = AtomicU8::new(PLEINE);
+/// Le bouton Xbox a demandé le volet, et la page le dessine.
+static VOLET_DEMANDE: AtomicBool = AtomicBool::new(false);
 
 pub fn forme() -> u8 { FORME.load(Ordering::SeqCst) }
 
@@ -103,6 +106,7 @@ pub fn montrer(app: &tauri::AppHandle) {
         systeme::dire("montrer : pas de fenêtre");
         return;
     };
+    VOLET_DEMANDE.store(false, Ordering::SeqCst);
     let avant = FORME.swap(PLEINE, Ordering::SeqCst);
     systeme::dire("montrer");
     suivi::console_revenue();
@@ -134,20 +138,38 @@ pub fn montrer_bientot(app: &tauri::AppHandle) {
     let _ = app.run_on_main_thread(move || montrer(&app2));
 }
 
+/// Le volet va s'ouvrir : la page le dessine d'abord (fenêtre encore cachée),
+/// puis le demande avec la place de ses panneaux. Sans réponse d'elle, on
+/// montre la fenêtre quand même.
+pub fn annoncer_volet(app: &tauri::AppHandle) {
+    VOLET_DEMANDE.store(true, Ordering::SeqCst);
+    let _ = app.emit("console-revenue", true);
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        if !VOLET_DEMANDE.load(Ordering::SeqCst) { return; }
+        systeme::dire("volet : la page tarde");
+        let app3 = app2.clone();
+        let _ = app2.run_on_main_thread(move || montrer_volet(&app3, &[]));
+    });
+}
+
 /// Le volet du bouton Xbox, PAR-DESSUS le jeu et sans lui prendre le focus :
 /// beaucoup de jeux en plein écran se réduisent dès qu'ils le perdent
 /// (Rocket League, War Robots), et on ne voyait plus que le vide. Une fenêtre
 /// hors du gestionnaire (« override-redirect ») passe au-dessus d'un plein
 /// écran, et le jeu ne sait pas qu'elle est là. La manette, elle, est
 /// réservée au volet tant qu'il est ouvert (manette::tenir).
-pub fn montrer_volet(app: &tauri::AppHandle) {
+pub fn montrer_volet(app: &tauri::AppHandle, panneaux: &[(i32, i32, i32, i32)]) {
     applis::MODE_SOURIS.store(false, Ordering::SeqCst);
     pointeur::fermer_clavier(app);
     let Some(f) = app.get_webview_window("console") else { return };
+    VOLET_DEMANDE.store(false, Ordering::SeqCst);
     if FORME.swap(VOLET, Ordering::SeqCst) == VOLET { return; }
     manette::tenir(true);
     systeme::dire("volet");
     hors_gestionnaire(&f, true);
+    decouper(&f, panneaux);
 }
 
 /// Sortir la fenêtre du gestionnaire de fenêtres (et la montrer), ou l'y
@@ -159,7 +181,8 @@ fn hors_gestionnaire(f: &tauri::WebviewWindow, oui: bool) {
     let Some(x) = g.window() else { return };
     x.set_override_redirect(oui);
     g.set_accept_focus(!oui);
-    if !oui { x.shape_combine_region(None, 0, 0); return; }
+    x.shape_combine_region(None, 0, 0);
+    if !oui { return; }
     let zone = suivi::ecran_du_jeu().and_then(|(px, py)| {
         let d = gtk::gdk::Display::default()?;
         d.monitor_at_point(px, py)
@@ -174,19 +197,26 @@ fn hors_gestionnaire(f: &tauri::WebviewWindow, oui: bool) {
     x.raise();
 }
 
-/// Sans compositeur, rien n'est transparent : le milieu du volet cacherait le
-/// jeu. La page dit où sont ses deux panneaux, et la fenêtre prend leur forme.
+/// La fenêtre du volet prend la forme de ses panneaux : entre eux, il n'y a pas
+/// de fenêtre du tout, donc on voit le jeu à coup sûr — sans compter sur la
+/// transparence, qui dépend du compositeur et de la carte graphique.
+fn decouper(f: &tauri::WebviewWindow, panneaux: &[(i32, i32, i32, i32)]) {
+    use gtk::prelude::*;
+    let Some(x) = f.gtk_window().ok().and_then(|g| g.window()) else { return };
+    if panneaux.is_empty() { return; }
+    let r = gtk::cairo::Region::create();
+    for (a, b, l, h) in panneaux { let _ = r.union_rectangle(&gtk::cairo::RectangleInt::new(*a, *b, *l, *h)); }
+    x.shape_combine_region(Some(&r), 0, 0);
+}
+
+/// La page a dessiné le volet (ou un message de plus par-dessus).
 #[tauri::command]
 fn console_volet_forme(app: tauri::AppHandle, panneaux: Vec<(i32, i32, i32, i32)>) {
     let app2 = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        use gtk::prelude::*;
-        if forme() != VOLET { return; }
-        let Some(x) = app2.get_webview_window("console").and_then(|f| f.gtk_window().ok()).and_then(|g| g.window()) else { return };
-        if x.display().default_screen().is_composited() || panneaux.is_empty() { return; }
-        let r = gtk::cairo::Region::create();
-        for (a, b, l, h) in panneaux { let _ = r.union_rectangle(&gtk::cairo::RectangleInt::new(a, b, l, h)); }
-        x.shape_combine_region(Some(&r), 0, 0);
+    let _ = app.run_on_main_thread(move || match forme() {
+        CACHEE if VOLET_DEMANDE.load(Ordering::SeqCst) => montrer_volet(&app2, &panneaux),
+        VOLET => if let Some(f) = app2.get_webview_window("console") { decouper(&f, &panneaux) },
+        _ => {}
     });
 }
 
@@ -197,7 +227,10 @@ fn console_montrer(app: tauri::AppHandle) { montrer_bientot(&app); }
 /// Cacher la Console : le jeu ou le bureau est dessous, elle reste ouverte.
 pub fn cacher(app: &tauri::AppHandle) {
     applis::MODE_SOURIS.store(false, Ordering::SeqCst);
+    VOLET_DEMANDE.store(false, Ordering::SeqCst);
     let avant = FORME.swap(CACHEE, Ordering::SeqCst);
+    // Le jeu retrouve la manette tout de suite, dès les boutons relâchés.
+    if avant == VOLET { manette::tenir(false); }
     let app2 = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Some(f) = app2.get_webview_window("console") {
@@ -304,6 +337,7 @@ fn main() {
             parametres::console_reglage_ouvrir,
             console::console_desinstaller,
             console::console_reveil_manette,
+            reveil::console_reveil_pret,
             console::console_veille,
             console::console_quitter,
             console::console_bureau,
@@ -333,6 +367,9 @@ fn main() {
             pointeur::console_clavier_touche,
             pointeur::console_clavier_fermer,
             pointeur::console_souris_vitesse,
+            pointeur::console_souris_taille,
+            manette::console_manettes,
+            suivi::console_annuler,
             console::console_eteindre,
             console::console_journal,
             console::console_prete,

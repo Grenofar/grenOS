@@ -1,0 +1,10 @@
+#!/bin/sh
+# grenOS Console — juste avant la veille : remettre le réveil par la manette.
+#
+# Posé dans /usr/lib/systemd/system-sleep/grenos-console-reveil. Quelque chose
+# (économie d'énergie, pilote, port rebranché) a pu remettre power/wakeup à
+# « disabled » depuis le branchement. systemd attend ce programme : trois
+# secondes au plus, et jamais d'échec, la veille passe avant tout.
+[ "${1:-}" = pre ] || exit 0
+timeout -k 1 2 /usr/lib/grenos-console/grenos-console-reveil veille >/dev/null 2>&1 || true
+exit 0
