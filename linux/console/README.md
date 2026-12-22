@@ -5,7 +5,7 @@ jeux en grandes tuiles, tout à la manette (et aussi au clavier et à la
 souris), un clavier virtuel AZERTY avec les accents français, tes amis Steam, la
 mise en veille, le réveil par la manette, et le bureau grenOS à un bouton.
 
-**État : version 0.6.** `app/` est l'application (Rust, Tauri,
+**État : version 0.7.** `app/` est l'application (Rust, Tauri,
 comme `linux/ui`) ; `web/` ses pages. Dans un simple navigateur
 (`apercu.py`), les mêmes pages tournent en **maquette** : lancements,
 installations, veille et désinstallation y sont simulés.
@@ -140,6 +140,15 @@ interface de télé, dans la fenêtre de la Console.
   est tapée par XTest à sa vraie place sur le clavier de la personne.
 - **Discord** : ouvert, en vocal (il écoute le micro), micro coupé ou non —
   lu dans `pactl`, sans compte ni jeton.
+- **Se connecter avec Discord** (`app/src/discord.rs`, Réglages → Amis et
+  comptes) : le pseudo, et le serveur du volet choisi dans une liste. OAuth2 avec
+  PKCE, sans clé secrète (l'application « grenOS » du portail est un « client
+  public ») ; portées `identify guilds`, en lecture. Le navigateur renvoie le code
+  à `http://127.0.0.1:47623/callback`, une adresse écrite dans le portail : changer
+  le port ici, c'est le changer là-bas. Le jeton reste dans
+  `~/.config/grenos-console/discord.json` (0600), renouvelé tout seul ;
+  « Déconnecter » le révoque chez Discord. Les **amis** Discord demandent leur
+  « Social SDK » (formulaire du portail, bibliothèque non libre) : pas encore.
 - **Steam Big Picture** : ses écrans par les liens `steam://` (Big Picture,
   téléchargements, amis, page d'un jeu, boutique).
 
@@ -283,8 +292,8 @@ GrenLaunch.
 ## Essayer l'application sur un PC grenOS
 
 ```bash
-sh linux/console/paquet/construire.sh 0.6.0 /tmp/console
-sudo apt install /tmp/console/grenos-console_0.6.0_amd64.deb
+sh linux/console/paquet/construire.sh 0.7.0 /tmp/console
+sudo apt install /tmp/console/grenos-console_0.7.0_amd64.deb
 ```
 
 Puis « grenOS Console » dans le menu des applications. Pour tout retirer :

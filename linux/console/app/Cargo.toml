@@ -1,7 +1,7 @@
 [package]
 name = "grenos-console"
 # Même numéro que linux/console/VERSION (construire.sh le vérifie).
-version = "0.6.0"
+version = "0.7.0"
 edition = "2021"
 description = "grenOS Console : le mode jeu de grenOS, à la manette — paquet à part, installé depuis Paramètres"
 license = "GPL-3.0-or-later"
@@ -22,6 +22,7 @@ serde_json = "1"
 # et parler au serveur X (bouger, cliquer, taper, lire la forme de la flèche).
 gtk = "0.18"
 x11-dl = "2.21"
+sha2 = "0.10"
 # Réserver la manette (EVIOCGRAB), ouvrir la bibliothèque de LightDM à la demande.
 libc = "0.2"
 

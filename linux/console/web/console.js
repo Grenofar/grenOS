@@ -39,6 +39,7 @@
   let ouvert = null; // le jeu ouvert en arrière-plan : { origine, id, nom, appid }
   let demarrage = "grenos";
   let discord = null; // le widget du serveur Discord choisi
+  let compteDiscord = { connecte: false, pseudo: null, avatar: null, serveurs: [] };
   let droite = "amis"; // ce que montre la droite du volet en jeu : amis | discord
   const enCours = new Map(); // identifiant (flatpak ou apt) → { part, texte }
   const infos = new WeakMap(); // tuile → ce que le fond en montre
@@ -487,6 +488,13 @@
             : [el("p.indice", amis && amis.comptes.some((c) => c.connecte) ? "Personne en ligne pour l'instant." : "Connecte Steam ou Epic : tes amis apparaîtront ici.")]));
       } else {
         const d = discord;
+        const s = serveurDiscord();
+        if (s && !d.nom) {
+          droiteNoeud.replaceChildren(onglets,
+            el("div.discord-tete", el("span.discord-logo", "D"), el("div", el("b", s.nom), el("small", `${s.en_ligne} en ligne`))),
+            el("p.indice", "Pour voir qui est là et dans quel salon, active le widget du serveur (Paramètres du serveur → Widget)."));
+          return;
+        }
         if (!d || !d.nom) {
           droiteNoeud.replaceChildren(onglets, el("p.indice", (d && d.message) || "Chargement de Discord…"));
           return;
@@ -525,8 +533,17 @@
   }
   window.addEventListener("resize", formeVolet);
 
+  async function chargerCompteDiscord() {
+    compteDiscord = await pont.appeler("console_discord_compte", {}).catch(() => compteDiscord);
+  }
+
+  /** Le serveur choisi, vu par le compte relié. */
+  const serveurDiscord = () => discord && compteDiscord.serveurs.find((s) => s.id === discord.serveur);
+
   async function chargerDiscord() {
     discord = await pont.appeler("console_discord", {}).catch(() => discord);
+    // Sans widget, le compte relié dit au moins combien ils sont.
+    if (discord && discord.serveur && !discord.nom) await chargerCompteDiscord();
   }
 
   /** Depuis le volet : Discord ou Spotify par-dessus le jeu, qui reste ouvert. */
@@ -1255,7 +1272,10 @@
           droite: el(`span.badge${c.connecte ? ".ok" : ""}`, c.connecte ? "Connecté" : "À connecter"), aide: "Ouvrir",
           faire: () => ouvrirPlateforme(c.plateforme === "steam" ? "steam" : "epic", `${c.plateforme === "steam" ? "Steam" : "Le lanceur Epic"} s'ouvre.`) })),
         ligneReglage({ cle: "cle-steam", titre: "Ma clé Steam (Web API)", texte: "Pour voir tes amis Steam et leurs jeux. Elle se crée sur steamcommunity.com/dev/apikey, et reste sur ce PC.", droite: icone("cadenas"), aide: "Écrire", faire: saisirCleSteam }),
-        ligneReglage({ cle: "discord", titre: "Mon serveur Discord", texte: discord && discord.nom ? `${discord.nom} : ${discord.en_ligne} en ligne. Affiché dans le volet du bouton Xbox.` : "Son identifiant (clic droit sur le serveur → Copier l'identifiant). Le serveur doit avoir activé son widget.", droite: icone("amis"), aide: "Écrire", faire: saisirDiscord }),
+        ligneReglage({ cle: "compte-discord", titre: "Discord", texte: compteDiscord.connecte ? `Connecté${compteDiscord.pseudo ? ` : ${compteDiscord.pseudo}` : ""}.` : "Relie ton compte pour choisir ton serveur dans une liste. Discord s'ouvre dans ton navigateur : la Console ne voit pas ton mot de passe.",
+          gauche: compteDiscord.avatar ? el("img.avatar-discord", { src: compteDiscord.avatar, alt: "" }) : null,
+          droite: el(`span.badge${compteDiscord.connecte ? ".ok" : ""}`, compteDiscord.connecte ? "Connecté" : "À connecter"), aide: compteDiscord.connecte ? "Déconnecter" : "Se connecter", faire: compteDiscord.connecte ? delierDiscord : relierDiscord }),
+        ligneReglage({ cle: "discord", titre: "Mon serveur Discord", texte: discord && discord.nom ? `${discord.nom} : ${discord.en_ligne} en ligne. Affiché dans le volet du bouton Xbox.` : serveurDiscord() ? `${serveurDiscord().nom}. Affiché dans le volet du bouton Xbox.` : compteDiscord.serveurs.length ? "Choisis celui à montrer dans le volet du bouton Xbox." : "Son identifiant (clic droit sur le serveur → Copier l'identifiant), ou relie ton compte juste au-dessus.", droite: icone("amis"), aide: "Choisir", faire: choisirServeur }),
         ligneReglage({ cle: "voir-amis", titre: "Voir mes amis", texte: "Aussi avec le bouton Vue (deux carrés) de la manette, partout.", droite: icone("amis"), aide: "Voir", faire: () => panneauAmis() }),
       ];
     }
@@ -1272,6 +1292,36 @@
       ligneReglage({ cle: "tuto", titre: "Revoir le guide de départ", texte: "Les boutons de la manette, en une minute.", droite: icone("info"), aide: "Ouvrir", faire: () => tutoriel(true) }),
       ligneReglage({ cle: "gestes", titre: "Tous les boutons", texte: "A choisir · B retour · X détails · Y rechercher · LB/RB onglets · Vue amis · Xbox menu, éteindre, et retour depuis un jeu", droite: icone("manette"), aide: "Voir", faire: () => tutoriel(true, 1) }),
     ];
+  }
+
+  async function relierDiscord() {
+    try {
+      compteDiscord = await pont.appeler("console_discord_relier", {});
+      toast(compteDiscord.pseudo ? `Discord est relié : ${compteDiscord.pseudo}.` : "Discord est relié.");
+    } catch (e) { const t = String(e.message || e); if (t && t !== "Error") toast(t); }
+    if (onglet === "reglages" && !couches.length) dessinerReglages(compteDiscord.connecte ? "discord" : "compte-discord");
+  }
+
+  async function delierDiscord() {
+    const choix = await dialogue({ titre: "Déconnecter Discord ?", texte: "La Console oublie ton compte, et Discord annule son accès. Le serveur choisi reste.", boutons: [["annuler", "Annuler", "principal"], ["delier", "Déconnecter", "danger"]] });
+    if (choix !== "delier") return;
+    try { await pont.appeler("console_discord_delier", {}); toast("Discord est déconnecté."); } catch (e) { toast(String(e.message || e)); }
+    await chargerCompteDiscord();
+    dessinerReglages("compte-discord");
+  }
+
+  async function choisirServeur() {
+    if (!compteDiscord.serveurs.length) { saisirDiscord(); return; }
+    const id = await choisirDans({ titre: "Mon serveur Discord", texte: "Celui du volet, pendant un jeu",
+      options: [...compteDiscord.serveurs.map((s) => ({ cle: s.id, titre: s.nom, texte: `${s.en_ligne} en ligne`, coche: !!discord && discord.serveur === s.id })), { cle: "autre", titre: "Un autre serveur", texte: "Taper son identifiant" }] });
+    if (id === "autre") { saisirDiscord(); return; }
+    if (!id) return;
+    try {
+      await pont.appeler("console_discord_serveur", { id });
+      await chargerDiscord();
+      toast(`${serveurDiscord() ? serveurDiscord().nom : "Le serveur"} : dans le volet du bouton Xbox.`);
+    } catch (e) { toast(String(e.message || e)); }
+    dessinerReglages("discord");
   }
 
   function saisirDiscord() {
@@ -2100,6 +2150,7 @@
     amis = lesAmis;
     chargerApplications().then(() => { if (!couches.length && onglet === "accueil") dessiner(); });
     chargerDiscord();
+    chargerCompteDiscord().then(() => { if (onglet === "reglages" && section === "amis" && !couches.length) dessinerReglages(); });
     // Un jeu déjà ouvert : seulement s'il est dans la bibliothèque (une
     // application Flatpak comme Discord n'est pas un jeu).
     const b = jeu && jeu.jeu && vue.bibliotheque.find((x) => x.origine === jeu.jeu.origine && x.id === jeu.jeu.id);

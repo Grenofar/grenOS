@@ -48,6 +48,7 @@ mod amis;
 mod applis;
 mod chargement;
 mod connexion;
+mod discord;
 mod console;
 mod emprunts;
 mod fenetres;
@@ -352,6 +353,9 @@ fn main() {
             amis::console_cle_steam,
             amis::console_discord,
             amis::console_discord_serveur,
+            discord::console_discord_relier,
+            discord::console_discord_compte,
+            discord::console_discord_delier,
             navigateur::console_page_ouverte,
             navigateur::console_page_reprendre,
             navigateur::console_page_fermer,
