@@ -19,6 +19,8 @@ pub mod commun;
 pub mod etat;
 pub mod gestion;
 pub mod hote;
+pub mod mcp;
+pub mod passage;
 pub mod services;
 pub mod stockage;
 

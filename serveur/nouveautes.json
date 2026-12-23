@@ -2,6 +2,12 @@
   "lisez-moi": "Les nouveautés de grenOS Serveur et de GrenServeurs, à eux : ni celles de grenOS, ni celles de la Console. La première entrée porte la version de serveur/VERSION (serveur.yml le vérifie) et devient le texte de la publication.",
   "nouveautes": [
     {
+      "version": "0.2.0",
+      "date": "2026-12-23",
+      "titre": "D'un mesh à l'autre, et une IA aux commandes",
+      "texte": "Un serveur derrière la box, dans un mesh ou dans un autre mesh se relie avec le même code : GrenServeurs regarde aussi le réseau au-dessus du sien, et le serveur demande lui-même un passage à son mesh, jamais vers Internet. Un PC portable qui change de réseau retrouve seul le bon chemin. Et la page « IA » : un clic branche Claude, ou un JSON à copier branche une autre IA, qui voit et commande alors tous les serveurs. On choisit si elle peut tout faire ou seulement regarder, et on lit ce qu'elle a fait."
+    },
+    {
       "version": "0.1.2",
       "date": "2026-12-23",
       "titre": "Un PC devenu serveur par la fenêtre accepte enfin le tien",

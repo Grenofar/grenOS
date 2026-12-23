@@ -1142,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "grenserveur"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "getrandom 0.2.17",
  "hmac",
@@ -1156,7 +1156,7 @@ dependencies = [
 
 [[package]]
 name = "grenserveurs"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "grenserveur",
  "serde_json",

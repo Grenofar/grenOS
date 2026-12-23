@@ -71,6 +71,12 @@ code { font-family: var(--mono); font-size: .92em; padding: 2px 7px; border-radi
 .gs-copie { display: block; padding: 10px 12px; overflow-wrap: anywhere; font-size: 12px; user-select: all; -webkit-user-select: all; }
 .gs-champ { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--texte-2); }
 
+/* ---- L'IA ---- */
+.ia-bloc { display: grid; gap: 14px; }
+.ia-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ia-json { margin: 0; padding: 14px 16px; border-radius: 12px; background: #07080d; border: 1px solid var(--bord-fort); color: #dfe3ee; font-family: var(--mono); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.ia-quoi { display: inline-block; margin-left: 8px; max-width: 100%; overflow-wrap: anywhere; }
+
 /* ---- Un serveur ---- */
 .sv-page.pleine { flex: 1; min-height: 0; display: flex; }
 .sv-colonne, .sv-apercu { display: grid; gap: 16px; }

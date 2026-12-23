@@ -13,6 +13,8 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 pub const SOCKET: &str = "grenos-ssh.socket";
+/// Rouvre de temps en temps le passage demandé au routeur (passage.rs).
+const MINUTEUR: &str = "grenos-passages.timer";
 
 pub fn fichier_autorises() -> PathBuf {
     if cfg!(windows) {
@@ -126,7 +128,7 @@ pub fn moi() -> Result<Moi, String> {
     } else {
         ("root".into(), "grenserveur".into())
     };
-    Ok(Moi { cle_hote: cle_hote()?, port: port_ssh(), utilisateur, commande })
+    Ok(Moi { voies: Default::default(), cle_hote: cle_hote()?, port: port_ssh(), utilisateur, commande })
 }
 
 /// Le « lien » d'un serveur, à coller dans GrenServeurs quand le code ne
@@ -152,7 +154,7 @@ fn ufw_actif() -> bool {
 impl PareFeu {
     pub fn ouvrir(port: u16) -> PareFeu {
         if cfg!(windows) {
-            let bien = crate::commun::powershell(&format!("New-NetFirewallRule -Name grenserveur-code -DisplayName 'grenOS Serveur (code)' -Direction Inbound -Protocol TCP -LocalPort {port} -RemoteAddress LocalSubnet -Action Allow | Out-Null")).0;
+            let bien = crate::commun::powershell(&format!("New-NetFirewallRule -Name grenserveur-code -DisplayName 'grenOS Serveur (code)' -Direction Inbound -Protocol TCP -LocalPort {port} -RemoteAddress LocalSubnet,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12 -Action Allow | Out-Null")).0;
             return PareFeu(if bien { vec![vec!["windows".into()]] } else { Vec::new() });
         }
         if !ufw_actif() {
@@ -231,6 +233,9 @@ pub fn etat() -> Value {
             _ => json!(autorises().iter().map(|x| x.1.clone()).collect::<Vec<_>>()),
         },
         "stockage": crate::stockage::racine(),
+        // Un passage est ouvert dans le routeur : il est joignable depuis la box
+        // et depuis un autre mesh.
+        "passage": !crate::passage::ouverts().is_empty(),
     })
 }
 
@@ -244,6 +249,7 @@ pub fn activer() -> Result<(), String> {
     if !reussit("systemctl", &["enable", "--now", SOCKET]) {
         return Err("Le service SSH de grenOS Serveur n'a pas démarré.".into());
     }
+    reussit("systemctl", &["enable", "--now", MINUTEUR]);
     if ufw_actif() {
         // Le réseau de la maison seulement, jamais Internet.
         for r in PRIVES {
@@ -260,12 +266,16 @@ pub fn desactiver() -> Result<(), String> {
         if !marque_ssh().exists() {
             return oublier(None).map(|_| ());
         }
+        reussit("schtasks", &["/Delete", "/F", "/TN", "grenOS Serveur"]);
+        crate::passage::refermer();
         let (bien, _) = crate::commun::powershell("Stop-Service sshd -Force; Set-Service sshd -StartupType Disabled");
         return if bien { Ok(()) } else { Err("Windows n'a pas arrêté le serveur SSH.".into()) };
     }
     if !reussit("systemctl", &["disable", "--now", SOCKET]) {
         return Err("Le service n'a pas pu être arrêté.".into());
     }
+    reussit("systemctl", &["disable", "--now", MINUTEUR]);
+    crate::passage::refermer();
     // Les PC déjà connectés sont mis dehors aussi : « désactiver » veut dire fermé.
     raccrocher();
     if ufw_actif() {
@@ -307,11 +317,18 @@ if ($neuf) {
   Set-Content "$env:ProgramData\grenserveur\ssh-ajoute" 'grenOS Serveur'
   New-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -DisplayName 'grenOS Serveur (SSH)' -Direction Inbound -Protocol TCP -LocalPort 22 -RemoteAddress LocalSubnet -Action Allow | Out-Null
 }
+if (Test-Path "$env:ProgramData\grenserveur\ssh-ajoute") {
+  # La maison entiere, pas seulement ce reseau : un PC derriere la box, un autre mesh.
+  Set-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -RemoteAddress LocalSubnet,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12
+}
 'ok'
 "#;
     let (bien, s) = crate::commun::powershell(SCRIPT);
     if !bien || !s.contains("ok") {
         return Err("Windows n'a pas pu installer son serveur SSH. Il faut Internet et un compte administrateur.".into());
+    }
+    if let Ok(soi) = std::env::current_exe() {
+        reussit("schtasks", &["/Create", "/F", "/RU", "SYSTEM", "/SC", "MINUTE", "/MO", "30", "/TN", "grenOS Serveur", "/TR", &format!("\"{}\" passages", soi.display())]);
     }
     std::fs::create_dir_all(crate::stockage::racine()).map_err(|e| e.to_string())?;
     cle_hote().map(|_| ())

@@ -5,7 +5,7 @@ set -e
 [ "$1" = remove ] || exit 0
 if command -v systemctl >/dev/null; then
   arret=; [ -d /run/systemd/system ] && arret=--now
-  systemctl disable $arret grenos-ssh.socket grenos-bouton.service grenos-serveur-maj.timer grenos-heure.timer >/dev/null 2>&1 || true
+  systemctl disable $arret grenos-ssh.socket grenos-bouton.service grenos-serveur-maj.timer grenos-heure.timer grenos-passages.timer >/dev/null 2>&1 || true
   systemctl unmask systemd-logind.service getty-static.service systemd-timesyncd.service apt-daily.timer apt-daily-upgrade.timer \
     dpkg-db-backup.timer e2scrub_all.timer e2scrub_reap.service >/dev/null 2>&1 || true
 fi

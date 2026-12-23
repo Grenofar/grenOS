@@ -159,6 +159,8 @@ fn aide() -> i32 {
     l(t("find NAME", "retrouver NOM"), t("its address changed: look for it", "son adresse a changé : le chercher"));
     l(t("rename NAME NEW", "renommer NOM NOUVEAU"), "");
     l(t("remove NAME", "retirer NOM"), t("stop managing it from here", "ne plus le gérer d'ici"));
+    l("mcp json", t("the JSON to paste so an AI drives your servers", "le JSON à coller pour qu'une IA commande tes serveurs"));
+    l(t("networks", "reseaux"), t("what this PC sees: box, mesh, passages", "ce que ce PC voit : box, mesh, passages"));
     println!();
     titre(t("On the server", "Sur le serveur"));
     l(t("link", "relier"), t("show a code to link it", "afficher un code pour le relier"));
@@ -220,6 +222,25 @@ fn principal(args: &[String]) -> i32 {
                 1
             }
         },
+        "mcp" => match un(1) {
+            "" => grenserveur::mcp::servir(),
+            "json" => {
+                println!("{}", grenserveur::mcp::json_a_coller("grenserveur"));
+                0
+            }
+            "tout" | "lecture" | "rien" => dit(grenserveur::mcp::permettre(un(1)), un(1)),
+            _ => aide(),
+        },
+        "reseaux" | "networks" => {
+            grenserveur::passage::decrire();
+            0
+        }
+        "passages" => {
+            for (a, p) in grenserveur::passage::renouveler() {
+                println!("{}:{p}", if a.is_empty() { "?" } else { &a });
+            }
+            0
+        }
         #[cfg(target_os = "linux")]
         "bouton" => bouton(),
         #[cfg(unix)]

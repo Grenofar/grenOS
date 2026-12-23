@@ -106,6 +106,13 @@ jobs:
           ls -l images
       - name: Un vrai Docker
         run: sh serveur/image/essai-docker.sh "images/grenos-serveur-$VERSION-docker.tar.gz" "$PWD/dist/grenserveur"
+      - name: Une maison en réseaux séparés (box, deux mesh), et une IA aux commandes
+        run: |
+          docker run --rm --privileged -v "$PWD:/work" -w /work debian:trixie sh -ec '
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3 iproute2 nftables miniupnpd-nftables openssh-client procps >/dev/null
+            unshare -mpfn --mount-proc python3 serveur/image/essai_reseaux.py "images/grenos-serveur-'"$VERSION"'-docker.tar.gz" dist/grenserveur
+          '
       - name: De vraies installations (BIOS, UEFI, clé du créateur)
         run: |
           sudo apt-get update -qq

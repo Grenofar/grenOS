@@ -15,6 +15,11 @@ Sur le serveur : `gren relier`. Il affiche un code de huit signes, valable dix
 minutes et une seule fois. On le recopie dans GrenServeurs. C'est tout.
 
 - **Même réseau** : le serveur est trouvé tout seul.
+- **Derrière la box, dans un mesh, dans un autre mesh** : aussi. Le PC regarde
+  le réseau au-dessus du sien, et un serveur dans un mesh demande à ce mesh un
+  passage (UPnP), renouvelé toutes les demi-heures. Jamais à un routeur qui a
+  une adresse publique : rien ne s'ouvre vers Internet. `grenserveur reseaux` dit
+  ce qu'un PC voit.
 - **Docker** : `docker load -i grenos-serveur-docker.tar.gz`, puis
   `docker run -d -p 2222:22 -p 47812:47812 -e GRENOS_PORT_SSH=2222 grenos-serveur`.
   Le code est dans `docker logs`. Garder `/etc/grenos-serveur` et `/srv/stockage`
@@ -23,6 +28,19 @@ minutes et une seule fois. On le recopie dans GrenServeurs. C'est tout.
   `grenserveur autoriser 'ssh-ed25519 …'` sur le serveur.
 
 En terminal, sur le PC qui gère : `grenserveur aide`.
+
+## Une IA aux commandes
+
+`grenserveur mcp` parle MCP : une IA voit et commande tous les serveurs reliés à
+ce PC, par les mêmes connexions que la fenêtre. La page « IA » branche Claude en
+un clic, ou donne le JSON (`grenserveur mcp json`) :
+
+```json
+{ "mcpServers": { "grenserveurs": { "command": "grenserveur", "args": ["mcp"] } } }
+```
+
+On y choisit « Tout faire », « Regarder seulement » ou « Couper », relu à chaque
+demande, et on y lit tout ce qu'elle a fait.
 
 ## Comment ça marche
 

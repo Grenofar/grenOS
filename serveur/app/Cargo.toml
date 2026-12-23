@@ -1,6 +1,6 @@
 [package]
 name = "grenserveurs"
-version = "0.1.2"
+version = "0.2.0"
 edition = "2021"
 description = "GrenServeurs : gérer ses serveurs, ou faire de ce PC un serveur"
 license = "GPL-3.0-or-later"

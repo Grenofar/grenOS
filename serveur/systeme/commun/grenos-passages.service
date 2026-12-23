@@ -1,0 +1,12 @@
+[Unit]
+Description=grenOS Serveur : rester joignable depuis la box et les autres mesh
+ConditionVirtualization=!container
+After=network-online.target
+
+[Service]
+# Demande au routeur de laisser passer le SSH, seulement s'il est lui-même
+# derrière la box. Dure deux secondes et ne reste pas en mémoire.
+Type=oneshot
+Nice=19
+TimeoutStartSec=60
+ExecStart=/usr/bin/grenserveur passages
