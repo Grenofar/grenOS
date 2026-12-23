@@ -314,6 +314,14 @@ fn principal(args: &[String]) -> i32 {
 }
 
 fn main() {
+    // La fenêtre nous lance par pkexec, avec le « umask » 002 du bureau : le
+    // dossier des clés naissait ouvert au groupe, et le serveur SSH refusait
+    // alors TOUTES les clés (23 décembre).
+    // SAFETY: umask ne touche que nous, avant tout autre fil.
+    #[cfg(unix)]
+    unsafe {
+        libc::umask(0o022);
+    }
     let mut a = std::env::args();
     #[allow(unused_variables)]
     let nom = a.next().unwrap_or_default();
