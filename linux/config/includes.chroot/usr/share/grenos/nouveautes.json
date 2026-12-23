@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-23-fortnite-tpm-ancien",
+      "date": "2026-12-23",
+      "genre": "correctif",
+      "titre": "Fortnite : grenOS dit quand le PC est trop ancien",
+      "texte": "L'anti-triche de Fortnite exige un TPM 2.0. grenOS prenait une puce plus ancienne (TPM 1.2) pour une bonne, et t'envoyait régler le BIOS pour rien. La page Jeux dit maintenant clairement que Fortnite ne peut sans doute pas tourner sur ce PC, te propose d'y jouer en nuage, et explique l'exception des PC de 2016 ou plus récents."
+    },
+    {
       "id": "2026-12-22-recherche-grenplace",
       "date": "2026-12-22",
       "genre": "correctif",
