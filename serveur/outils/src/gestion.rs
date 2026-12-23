@@ -265,15 +265,22 @@ fn completer(connues: &[(String, u16)], annoncees: Vec<(String, u16)>) -> Vec<(S
     }).take(12).collect()
 }
 
-/// Lesquels de ces chemins répondent ? Tous essayés en même temps.
-fn repondent(voies: &[(String, u16)]) -> Vec<(String, u16)> {
-    use std::net::ToSocketAddrs;
-    std::thread::scope(|t| {
-        let fils: Vec<_> = voies.iter().map(|v| t.spawn(move || {
-            (v.0.as_str(), v.1).to_socket_addrs().ok()?.next().filter(|a| std::net::TcpStream::connect_timeout(a, Duration::from_millis(2500)).is_ok()).map(|_| v.clone())
-        })).collect();
-        fils.into_iter().filter_map(|f| f.join().ok().flatten()).collect()
-    })
+/// Ces chemins, à mesure qu'ils répondent. Le premier, l'habituel, a une petite
+/// avance : s'il va bien, on n'attend pas ceux qui ne mènent plus nulle part.
+fn repondent(voies: &[(String, u16)]) -> impl Iterator<Item = (String, u16)> {
+    use std::net::{TcpStream, ToSocketAddrs};
+    let (tx, rx) = channel();
+    for (i, v) in voies.iter().cloned().enumerate() {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(if i == 0 { 0 } else { 300 }));
+            let adresse = (v.0.as_str(), v.1).to_socket_addrs().ok().and_then(|mut a| a.next());
+            if adresse.is_some_and(|a| TcpStream::connect_timeout(&a, Duration::from_millis(2500)).is_ok()) {
+                let _ = tx.send(v);
+            }
+        });
+    }
+    rx.into_iter()
 }
 
 impl Lien {
@@ -473,10 +480,10 @@ fn copier(de: &mut dyn Read, vers: &mut dyn Write, total: u64, avance: &mut dyn 
 
 /// Ce PC → le stockage du serveur. Le chemin voyage en hexadécimal : ni le
 /// shell de Linux ni celui de Windows n'ont rien à y interpréter.
-pub fn deposer(s: &Serveur, fichier: &Path, distant: &str, avance: &mut dyn FnMut(f64)) -> Result<(), String> {
+pub fn deposer(s: &Serveur, fichier: &Path, distant: &str, commun: bool, avance: &mut dyn FnMut(f64)) -> Result<(), String> {
     let mut f = std::fs::File::open(fichier).map_err(|e| e.to_string())?;
     let taille = f.metadata().map_err(|e| e.to_string())?.len();
-    let mut e = ssh(s, &["-T"]).arg(format!("{} recevoir {} {taille}", s.commande, hexa(distant.as_bytes()))).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    let mut e = ssh(s, &["-T"]).arg(format!("{} recevoir {} {taille}{}", s.commande, hexa(distant.as_bytes()), if commun { " commun" } else { "" })).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     let mut entree = e.stdin.take().ok_or("ssh")?;
     let copie = copier(&mut f, &mut entree, taille, avance);
     drop(entree);
@@ -488,12 +495,12 @@ pub fn deposer(s: &Serveur, fichier: &Path, distant: &str, avance: &mut dyn FnMu
 }
 
 /// Le stockage du serveur → ce PC. N'écrase rien : « photo (2).jpg ».
-pub fn prendre(s: &Serveur, distant: &str, dossier: &Path, avance: &mut dyn FnMut(f64)) -> Result<PathBuf, String> {
+pub fn prendre(s: &Serveur, distant: &str, dossier: &Path, commun: bool, avance: &mut dyn FnMut(f64)) -> Result<PathBuf, String> {
     let nom = distant.rsplit('/').next().unwrap_or("").replace(['\\', ':', '\0'], "_");
     if nom.is_empty() || nom == ".." || nom == "." {
         return Err("Ce nom de fichier est refusé.".into());
     }
-    let mut e = ssh(s, &["-T"]).arg(format!("{} donner {}", s.commande, hexa(distant.as_bytes()))).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    let mut e = ssh(s, &["-T"]).arg(format!("{} donner {}{}", s.commande, hexa(distant.as_bytes()), if commun { " commun" } else { "" })).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     let mut sortie = BufReader::new(e.stdout.take().ok_or("ssh")?);
     let mut l = String::new();
     sortie.read_line(&mut l).map_err(|e| e.to_string())?;
@@ -548,6 +555,18 @@ pub fn retrouver(id: &str) -> Result<Serveur, String> {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn le_chemin_habituel_n_attend_pas_les_autres() {
+        let (ici, la) = (std::net::TcpListener::bind("127.0.0.1:0").unwrap(), std::net::TcpListener::bind("127.0.0.1:0").unwrap());
+        let voie = |l: &std::net::TcpListener| ("127.0.0.1".to_string(), l.local_addr().unwrap().port());
+        // 192.0.2.1 n'existe nulle part : elle ne répond jamais.
+        let muette = ("192.0.2.1".to_string(), 22);
+        let debut = std::time::Instant::now();
+        assert_eq!(repondent(&[voie(&ici), voie(&la), muette.clone()]).next(), Some(voie(&ici)));
+        assert_eq!(repondent(&[muette, voie(&la)]).next(), Some(voie(&la)));
+        assert!(debut.elapsed() < Duration::from_millis(1500));
+    }
 
     #[test]
     fn les_chemins() {

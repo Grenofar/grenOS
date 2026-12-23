@@ -17,10 +17,13 @@ pub mod appairage;
 pub mod applis;
 pub mod commun;
 pub mod etat;
+pub mod garage;
 pub mod gestion;
 pub mod hote;
 pub mod mcp;
 pub mod passage;
+pub mod reunion;
+pub mod s3;
 pub mod services;
 pub mod stockage;
 

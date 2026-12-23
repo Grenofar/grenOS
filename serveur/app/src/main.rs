@@ -7,6 +7,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 use grenserveur::gestion::{self, Liens, Serveur};
+use grenserveur::reunion::{self, Voulu};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -202,7 +203,7 @@ fn ouvrir(quoi: &str) -> Rep<()> {
 /// Choisir des fichiers (ou prendre ceux qu'on a lâchés sur la fenêtre), et les
 /// déposer dans le stockage. Rend combien sont arrivés.
 #[tauri::command]
-async fn envoyer(app: AppHandle, id: String, dossier: String, chemins: Option<Vec<String>>, cle: u64) -> Rep<usize> {
+async fn envoyer(app: AppHandle, id: String, dossier: String, chemins: Option<Vec<String>>, commun: bool, cle: u64) -> Rep<usize> {
     ailleurs(move || {
         let _en_cours = EnCours::nouveau();
         let chemins: Vec<PathBuf> = match chemins {
@@ -212,12 +213,12 @@ async fn envoyer(app: AppHandle, id: String, dossier: String, chemins: Option<Ve
         let s = gestion::trouver(&id)?;
         let mut fichiers = Vec::new();
         for c in chemins {
-            rassembler(&id, &c, &dossier, &mut fichiers)?;
+            rassembler(&id, &c, &dossier, commun, &mut fichiers)?;
         }
         let total = fichiers.len();
         for (i, (c, distant)) in fichiers.iter().enumerate() {
             let nom = distant.rsplit('/').next().unwrap_or("").to_string();
-            progres(&app, cle, &nom, i, total, |a| gestion::deposer(&s, c, distant, a)).map_err(|e| format!("{nom} : {e}"))?;
+            progres(&app, cle, &nom, i, total, |a| gestion::deposer(&s, c, distant, commun, a)).map_err(|e| format!("{nom} : {e}"))?;
         }
         Ok(total)
     }).await
@@ -225,7 +226,7 @@ async fn envoyer(app: AppHandle, id: String, dossier: String, chemins: Option<Ve
 
 /// Un dossier est refait de l'autre côté, avec ce qu'il contient. Les liens
 /// sont sautés : ils peuvent tourner en rond.
-fn rassembler(id: &str, c: &Path, dossier: &str, v: &mut Vec<(PathBuf, String)>) -> Rep<()> {
+fn rassembler(id: &str, c: &Path, dossier: &str, commun: bool, v: &mut Vec<(PathBuf, String)>) -> Rep<()> {
     let nom = c.file_name().ok_or("Ce fichier n'a pas de nom.")?.to_string_lossy();
     let distant = if dossier.is_empty() { nom.to_string() } else { format!("{dossier}/{nom}") };
     if !c.is_dir() {
@@ -233,12 +234,12 @@ fn rassembler(id: &str, c: &Path, dossier: &str, v: &mut Vec<(PathBuf, String)>)
         return Ok(());
     }
     let l = LIENS.vers(id)?;
-    if l.demander("stockage", json!({"chemin": distant})).is_err() {
-        l.demander("creer", json!({"chemin": distant}))?;
+    if l.demander("stockage", json!({"chemin": distant, "commun": commun})).is_err() {
+        l.demander("creer", json!({"chemin": distant, "commun": commun}))?;
     }
     for e in std::fs::read_dir(c).map_err(|e| e.to_string())?.flatten() {
         if !e.file_type().is_ok_and(|t| t.is_symlink()) {
-            rassembler(id, &e.path(), &distant, v)?;
+            rassembler(id, &e.path(), &distant, commun, v)?;
         }
     }
     Ok(())
@@ -257,12 +258,12 @@ fn progres<T>(app: &AppHandle, cle: u64, nom: &str, i: usize, total: usize, fair
 
 /// Un fichier du serveur vers le dossier Téléchargements. Rend son nom.
 #[tauri::command]
-async fn prendre(app: AppHandle, id: String, chemin: String, cle: u64) -> Rep<String> {
+async fn prendre(app: AppHandle, id: String, chemin: String, commun: bool, cle: u64) -> Rep<String> {
     ailleurs(move || {
         let _en_cours = EnCours::nouveau();
         let d = app.path().download_dir().unwrap_or_else(|_| grenserveur::commun::maison());
         let nom = chemin.rsplit('/').next().unwrap_or("").to_string();
-        let ici = progres(&app, cle, &nom, 0, 1, |a| gestion::prendre(&gestion::trouver(&id)?, &chemin, &d, a))?;
+        let ici = progres(&app, cle, &nom, 0, 1, |a| gestion::prendre(&gestion::trouver(&id)?, &chemin, &d, commun, a))?;
         Ok(ici.file_name().unwrap_or_default().to_string_lossy().into_owned())
     }).await
 }
@@ -270,6 +271,39 @@ async fn prendre(app: AppHandle, id: String, chemin: String, cle: u64) -> Rep<St
 #[tauri::command]
 fn ouvrir_telechargements(app: AppHandle) -> Rep<()> {
     ouvrir(&app.path().download_dir().map_err(|e| e.to_string())?.to_string_lossy())
+}
+
+// ---- Le stockage commun -----------------------------------------------------------
+
+#[tauri::command]
+async fn commun_vue() -> Rep<Value> {
+    ailleurs(|| Ok(reunion::vue(&LIENS))).await
+}
+
+/// Créer, ajouter, retirer ou défaire. Chaque étape est racontée par « flux ».
+#[tauri::command]
+async fn commun_agir(app: AppHandle, action: String, serveurs: Vec<Value>, copies: u64, noeud: String, cle: u64) -> Rep<()> {
+    ailleurs(move || {
+        let _en_cours = EnCours::nouveau();
+        let dire = |nom: &str, texte: &str| {
+            let _ = app.emit("flux", json!({"cle": cle, "nom": nom, "texte": texte}));
+        };
+        let voulus: Vec<Voulu> = serveurs.iter().map(|v| {
+            Ok(Voulu { serveur: gestion::trouver(v["id"].as_str().unwrap_or(""))?, adresse: v["adresse"].as_str().map(String::from), place: v["place"].as_u64() })
+        }).collect::<Rep<_>>()?;
+        match action.as_str() {
+            "creer" => reunion::creer(&LIENS, &voulus, copies, &dire),
+            "ajouter" => reunion::ajouter(&LIENS, voulus.first().ok_or("Quel serveur ?")?, &dire),
+            "retirer" => reunion::retirer(&LIENS, &noeud, &dire),
+            "defaire" => reunion::defaire(&LIENS, &dire),
+            _ => Err("action inconnue".into()),
+        }
+    }).await
+}
+
+#[tauri::command]
+async fn commun_ou(chemin: String) -> Rep<Value> {
+    ailleurs(move || reunion::ou(&LIENS, &chemin)).await
 }
 
 // ---- L'IA -------------------------------------------------------------------------
@@ -450,7 +484,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             depart, choisir, hote_admin, serveurs, ma_cle, ajouter, modifier, retirer, retrouver, demander, suivre, signaler, raccrocher, terminal, ouvrir_page,
-            envoyer, prendre, ouvrir_telechargements, ia_etat, ia_permettre, ia_brancher, hote_etat, hote_agir, hote_relier, hote_annuler
+            envoyer, prendre, ouvrir_telechargements, ia_etat, ia_permettre, ia_brancher, commun_vue, commun_agir, commun_ou, hote_etat, hote_agir, hote_relier, hote_annuler
         ])
         .setup(|app| {
             let f = tauri::WebviewWindowBuilder::new(app, "principale", tauri::WebviewUrl::App("index.html".into()))

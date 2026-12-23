@@ -42,6 +42,31 @@ un clic, ou donne le JSON (`grenserveur mcp json`) :
 On y choisit « Tout faire », « Regarder seulement » ou « Couper », relu à chaque
 demande, et on y lit tout ce qu'elle a fait.
 
+## Le stockage commun
+
+Un seul stockage sur plusieurs serveurs, page « Stockage commun » ou
+`grenserveur commun` : `creer site fichiers sauvegardes --copies 2`, `ajouter`,
+`retirer`, `envoyer`, `prendre`, `ou`, `cle`.
+
+Le moteur est [Garage](https://garagehq.deuxfleurs.fr) (AGPL), non modifié :
+chaque fichier est découpé en morceaux, chaque morceau copié sur plusieurs
+serveurs, et celui qu'on interroge va chercher chez les autres ce qu'il n'a pas.
+Ce qui est à nous, c'est de tout faire depuis le PC principal : l'installer
+(paquet `grenos-garage`, notre dépôt), régler, réunir, répartir la place, créer
+les clés, et ne libérer un serveur qu'après avoir compté, morceau par morceau,
+que les autres ont tout.
+
+Un programme s'en sert en S3, par n'importe lequel des serveurs : adresse
+`http://<serveur>:3900`, région `garage`, seau `commun`, une clé créée dans la
+page. Environ 30 Mo de mémoire par serveur. Ports 3900 (S3) et 3901 (entre
+serveurs), réseau local seulement quand le pare-feu est allumé.
+
+| Copies | Un serveur éteint |
+|---|---|
+| 1 | ce qu'il a ne se lit plus |
+| 2 | tout se lit ; écrire attend son retour, ou qu'on le retire |
+| 3 | tout se lit et s'écrit |
+
 ## Comment ça marche
 
 Rien ne tourne sur le serveur pour être géré. systemd écoute le port SSH ;
@@ -61,6 +86,7 @@ GrenServeurs raccroche quand sa fenêtre est cachée depuis une minute.
 | 22 | SSH, sur grenOS Serveur et sous Windows |
 | 47822 | SSH, sur un grenOS ordinaire devenu serveur |
 | 47812 | l'appairage, ouvert seulement pendant qu'un code est affiché |
+| 3900, 3901 | le stockage commun, sur les serveurs qui en font partie |
 
 ## Où est quoi
 
@@ -71,6 +97,7 @@ GrenServeurs raccroche quand sa fenêtre est cachée depuis une minute.
 | `catalogue.json` | les applications proposées, toutes de Debian |
 | `systeme/` | les services et réglages de l'OS |
 | `paquet/` | les deux `.deb` et le dépôt APT |
+| `garage/` | le paquet du stockage commun : Garage, notre service |
 | `image/` | l'ISO, son installateur, l'image Docker, et leurs essais |
 | `windows/` | l'essai sur un vrai Windows |
 
@@ -89,4 +116,6 @@ téléchargements du site).
   applications et ses mises à jour se gèrent chez lui.
 - L'installateur ne connaît pas le Wi-Fi : un serveur se branche par câble.
 - Le `.exe` n'est pas signé : SmartScreen prévient à la première ouverture.
+- Le stockage commun veut des serveurs Linux, hors Docker, qui se joignent
+  directement : un même réseau, pas deux mesh.
 - amd64 seulement.

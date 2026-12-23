@@ -114,10 +114,24 @@ impl Seance {
                 let la = crate::applis::installes();
                 Ok(json!(crate::applis::chercher(t("mot")).iter().map(|(n, x)| json!({"slug": n, "nom": n, "description": x, "installe": la.contains(n)})).collect::<Vec<_>>()))
             }
+            // Les mêmes gestes, sur le stockage commun à plusieurs serveurs.
+            "stockage" if d["commun"] == true => crate::s3::liste(t("chemin")),
+            "creer" if d["commun"] == true => crate::s3::creer(t("chemin")),
+            "effacer" if d["commun"] == true => crate::s3::effacer(t("chemin")),
+            "renommer" if d["commun"] == true => crate::s3::renommer(t("de"), t("vers")),
             "stockage" => crate::stockage::liste(t("chemin")),
             "creer" => crate::stockage::creer(t("chemin")),
             "effacer" => crate::stockage::effacer(t("chemin")),
             "renommer" => crate::stockage::renommer(t("de"), t("vers")),
+            "commun" => crate::garage::traiter(d),
+            "commun_installer" => {
+                let mut k = Command::new("bash");
+                k.args(["-c", &crate::garage::script_installer()]);
+                self.proteges.fetch_add(1, Ordering::SeqCst);
+                let r = self.courir(id, k, false);
+                self.proteges.fetch_sub(1, Ordering::SeqCst);
+                Ok(json!({"fin": r?.0}))
+            }
             "appli" => {
                 let paquets = if t("nom").is_empty() { Vec::new() } else { crate::applis::paquets_de(t("nom")).ok_or("Cette application est introuvable.")?.1 };
                 let script = crate::applis::script(t("action"), &paquets)?;

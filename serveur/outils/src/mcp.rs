@@ -87,6 +87,7 @@ const OUTILS: &[Outil] = &[
     Outil { nom: "applications", texte: "Les applications que GrenServeurs propose pour ce serveur, et lesquelles sont installées. Avec « chercher », cherche aussi dans tout Debian.", args: &[SERVEUR, ("chercher", "string", "Un mot", false)], lit: true, detruit: false },
     Outil { nom: "application", texte: "Installe ou enlève une application (nom du catalogue ou paquet Debian), ou s'occupe des mises à jour du serveur.", args: &[SERVEUR, ("action", "string", "installer, enlever, maj (tout mettre à jour) ou verifier (chercher les mises à jour)", true), ("nom", "string", "L'application, pour installer et enlever", false)], lit: false, detruit: true },
     Outil { nom: "fichiers", texte: "Le contenu d'un dossier du stockage d'un serveur (/srv/stockage). Pour le reste de la machine, utiliser « commande ».", args: &[SERVEUR, ("chemin", "string", "Le dossier dans le stockage ; vide pour la racine", false)], lit: true, detruit: false },
+    Outil { nom: "commun", texte: "Le stockage commun : un seul stockage que plusieurs serveurs se partagent (Garage). Son état, ses serveurs, ses adresses S3. Avec « chemin », dit sur quels serveurs sont les morceaux de ce fichier. Pour ses fichiers, utiliser fichiers, envoyer, prendre et ranger avec serveur = « commun ».", args: &[("chemin", "string", "Un fichier du stockage commun", false)], lit: true, detruit: false },
     Outil { nom: "envoyer", texte: "Copie un fichier de ce PC vers le stockage d'un serveur.", args: &[SERVEUR, ("fichier", "string", "Le chemin complet sur ce PC", true), ("chemin", "string", "Où le ranger dans le stockage (dossier/nom) ; son nom, sinon", false)], lit: false, detruit: true },
     Outil { nom: "prendre", texte: "Copie un fichier du stockage d'un serveur vers ce PC. N'écrase rien. Rend son chemin.", args: &[SERVEUR, ("chemin", "string", "Le fichier dans le stockage", true), ("dossier", "string", "Le dossier de ce PC (Téléchargements, sinon)", false)], lit: false, detruit: false },
     Outil { nom: "ranger", texte: "Dans le stockage d'un serveur : crée un dossier, renomme ou déplace, ou efface (sans corbeille).", args: &[SERVEUR, ("action", "string", "creer, renommer ou effacer", true), ("chemin", "string", "Le dossier ou le fichier", true), ("vers", "string", "Le nouveau chemin, pour renommer", false)], lit: false, detruit: true },
@@ -179,6 +180,14 @@ fn executer(nom: &str, a: &Value, avance: &dyn Fn(&str)) -> Result<String, Strin
     let beau = |v: Value| serde_json::to_string_pretty(&v).unwrap_or_default();
     let qui = || gestion::trouver(t("serveur"));
     let demander = |op: &str, v: Value| qui().and_then(|s| LIENS.vers(&s.id)?.demander(op, v));
+    // Pour les fichiers, « commun » est le stockage que plusieurs serveurs se
+    // partagent : on passe par l'un d'eux.
+    let commun = t("serveur") == "commun";
+    let fichiers = || if commun { crate::reunion::porte(&LIENS) } else { qui() };
+    let ranger = |op: &str, mut v: Value| {
+        v["commun"] = json!(commun);
+        fichiers().and_then(|s| LIENS.vers(&s.id)?.demander(op, v))
+    };
     match nom {
         "serveurs" => {
             // Tous en même temps : un serveur éteint ne fait pas attendre les autres.
@@ -226,7 +235,12 @@ fn executer(nom: &str, a: &Value, avance: &dyn Fn(&str)) -> Result<String, Strin
             }
             suivre(&qui()?.id, "appli", json!({"action": t("action"), "nom": t("nom")}), Duration::from_secs(3600), avance).map(|(s, c, _)| rendu(&s, c, None))
         }
-        "fichiers" => demander("stockage", json!({"chemin": t("chemin")})).map(beau),
+        "fichiers" => ranger("stockage", json!({"chemin": t("chemin")})).map(beau),
+        "commun" if !t("chemin").is_empty() => crate::reunion::ou(&LIENS, t("chemin")).map(beau),
+        "commun" => Ok(match crate::reunion::vue(&LIENS) {
+            v if v["commun"].is_null() => "Il n'y a pas encore de stockage commun. La personne en crée un dans GrenServeurs, page « Stockage commun ».".into(),
+            v => beau(v["commun"].clone()),
+        }),
         "envoyer" => {
             let f = PathBuf::from(t("fichier"));
             let nom = f.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or("Il faut le chemin complet d'un fichier de ce PC.")?;
@@ -234,16 +248,16 @@ fn executer(nom: &str, a: &Value, avance: &dyn Fn(&str)) -> Result<String, Strin
                 return Err(format!("Ce fichier n'existe pas sur ce PC : {}", f.display()));
             }
             let vers = if t("chemin").is_empty() { nom } else { t("chemin").to_string() };
-            gestion::deposer(&qui()?, &f, &vers, &mut |_| {}).map(|_| format!("Rangé dans le stockage : {vers}"))
+            gestion::deposer(&fichiers()?, &f, &vers, commun, &mut |_| {}).map(|_| format!("Rangé dans le stockage : {vers}"))
         }
         "prendre" => {
             let d = if t("dossier").is_empty() { telechargements() } else { PathBuf::from(t("dossier")) };
-            gestion::prendre(&qui()?, t("chemin"), &d, &mut |_| {}).map(|p| format!("Copié sur ce PC : {}", p.display()))
+            gestion::prendre(&fichiers()?, t("chemin"), &d, commun, &mut |_| {}).map(|p| format!("Copié sur ce PC : {}", p.display()))
         }
         "ranger" => match t("action") {
-            "creer" => demander("creer", json!({"chemin": t("chemin")})),
-            "effacer" => demander("effacer", json!({"chemin": t("chemin")})),
-            "renommer" => demander("renommer", json!({"de": t("chemin"), "vers": t("vers")})),
+            "creer" => ranger("creer", json!({"chemin": t("chemin")})),
+            "effacer" => ranger("effacer", json!({"chemin": t("chemin")})),
+            "renommer" => ranger("renommer", json!({"de": t("chemin"), "vers": t("vers")})),
             _ => Err("L'action est creer, renommer ou effacer.".into()),
         }.map(|_| "Fait.".into()),
         "alimentation" => demander("alimentation", json!({"action": t("action")})).map(|_| "C'est parti.".into()),

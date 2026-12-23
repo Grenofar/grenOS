@@ -54,6 +54,7 @@ function pageGerer() {
     menu.replaceChildren(
       x(vue.nom === "tous", tous, svg("grille"), "Tous les serveurs"),
       x(vue.nom === "commandes", commandes, svg("terminal"), "Commandes"),
+      x(vue.nom === "partage", partage, svg("reunir"), "Stockage commun"),
       x(vue.nom === "ia", ia, svg("ia"), "IA"),
       ...serveurs.map((s) => x(vue.s === s, () => ouvrir(s), point(s), el("span.gs-nom", s.nom), s.etat?.maj > 0 && el("span.gs-maj", { title: "Mises à jour" }, s.etat.maj))));
     menu.children[focus]?.focus();
@@ -210,6 +211,14 @@ function pageGerer() {
     grande.entrer();
   }
 
+  // ---- Le stockage commun -------------------------------------------------------------
+  function partage() {
+    vue = { nom: "partage" };
+    dessinerMenu();
+    onglet = pageCommun();
+    corps.replaceChildren(el("header.gs-entete", el("h2", "Stockage commun")), onglet.page);
+  }
+
   // ---- L'IA --------------------------------------------------------------------------
   function ia() {
     vue = { nom: "ia" };
@@ -223,7 +232,7 @@ function pageGerer() {
   TAURI.event.listen("tauri://drag-leave", () => document.body.classList.remove("depot"));
   TAURI.event.listen("tauri://drag-drop", (e) => {
     document.body.classList.remove("depot");
-    if (e.payload.paths?.length) onglet?.lacher ? onglet.lacher(e.payload.paths) : toast("Ouvre l'onglet Stockage d'un serveur pour y ranger des fichiers.");
+    if (e.payload.paths?.length) onglet?.lacher ? onglet.lacher(e.payload.paths) : toast("Ouvre le stockage d'un serveur, ou le stockage commun, pour y ranger des fichiers.");
   });
 
   async function charger() {
