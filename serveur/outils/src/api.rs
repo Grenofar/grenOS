@@ -5,13 +5,17 @@
 //! {"id": 7, "erreur": "…"}. Une commande donne d'abord des {"id": 7,
 //! "sortie": "…"}, puis {"id": 7, "fin": code}.
 //!
+//! Avec "terminal": true, la commande tourne dans un vrai terminal : sudo,
+//! passwd et les autres peuvent demander un mot de passe. {"id": 7, "secret":
+//! true} dit alors que le programme cache ce qu'on tape.
+//!
 //! Une seule connexion par serveur : rien à rouvrir à chaque rafraîchissement,
 //! et le même protocole vers Linux et vers Windows.
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, Read, Write};
-use std::process::{ChildStdin, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -22,7 +26,7 @@ const MARQUE: char = '\u{1e}';
 
 struct Enfant {
     pid: u32,
-    entree: Option<ChildStdin>,
+    entree: Option<Box<dyn Write + Send>>,
 }
 
 #[derive(Clone, Default)]
@@ -55,7 +59,7 @@ impl Seance {
         std::os::unix::process::CommandExt::process_group(&mut k, 0);
         let mut e = k.spawn().map_err(|e| e.to_string())?;
         let (sortie, erreurs) = (e.stdout.take(), e.stderr.take());
-        self.enfants.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Enfant { pid: e.id(), entree: e.stdin.take() });
+        self.enfants.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Enfant { pid: e.id(), entree: e.stdin.take().map(|x| Box::new(x) as Box<dyn Write + Send>) });
         let total = Arc::new(AtomicUsize::new(0));
         let (s2, t2, pid) = (self.clone(), total.clone(), e.id());
         let fil = std::thread::spawn(move || {
@@ -66,6 +70,50 @@ impl Seance {
         let dossier = sortie.and_then(|x| self.transmettre(id, x, &total, pid));
         let _ = fil.join();
         let code = e.wait().map(|s| s.code().unwrap_or(130)).unwrap_or(1);
+        self.enfants.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+        Ok((code, dossier))
+    }
+
+    /// Comme `courir`, dans un terminal large de `colonnes`.
+    #[cfg(unix)]
+    fn courir_terminal(&self, id: u64, mut k: Command, colonnes: u16) -> Result<(i32, Option<String>), String> {
+        let (maitre, esclave) = terminal(colonnes).map_err(|e| e.to_string())?;
+        let copie = |f: &std::fs::File| f.try_clone().map_err(|e| e.to_string());
+        k.stdin(copie(&esclave)?).stdout(copie(&esclave)?).stderr(esclave);
+        // SAFETY: entre fork et exec, deux appels système sans mémoire allouée.
+        // Sa propre session (donc son propre groupe : `tuer` marche pareil), et
+        // ce terminal pour /dev/tty, où sudo pose sa question.
+        unsafe {
+            std::os::unix::process::CommandExt::pre_exec(&mut k, || {
+                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let mut e = k.spawn().map_err(|e| e.to_string())?;
+        // Nos copies du côté programme : tant qu'elles existent, pas de fin.
+        drop(k);
+        self.enfants.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Enfant { pid: e.id(), entree: Some(Box::new(copie(&maitre)?)) });
+        self.dire(json!({"id": id, "terminal": true}));
+        let fini = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (s2, f2, m2) = (self.clone(), fini.clone(), copie(&maitre)?);
+        let veille = std::thread::spawn(move || {
+            let mut avant = false;
+            while !f2.load(Ordering::SeqCst) {
+                let secret = cache(&m2);
+                if secret != avant {
+                    s2.dire(json!({"id": id, "secret": secret}));
+                    avant = secret;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(80));
+            }
+        });
+        let dossier = self.transmettre(id, maitre, &AtomicUsize::new(0), e.id());
+        let code = e.wait().map(|s| s.code().unwrap_or(130)).unwrap_or(1);
+        // Rien ne doit suivre « fin ».
+        fini.store(true, Ordering::SeqCst);
+        let _ = veille.join();
         self.enfants.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
         Ok((code, dossier))
     }
@@ -143,7 +191,13 @@ impl Seance {
                 Ok(json!({"fin": r?.0}))
             }
             "commande" => {
-                let (code, dossier) = self.courir(id, commande(t("texte"), t("dossier")), true)?;
+                let k = commande(t("texte"), t("dossier"));
+                #[cfg(unix)]
+                if d["terminal"] == true {
+                    let (code, dossier) = self.courir_terminal(id, k, d["colonnes"].as_u64().unwrap_or(100).clamp(40, 400) as u16)?;
+                    return Ok(json!({"fin": code, "dossier": dossier}));
+                }
+                let (code, dossier) = self.courir(id, k, true)?;
                 Ok(json!({"fin": code, "dossier": dossier}))
             }
             "alimentation" => {
@@ -175,6 +229,44 @@ fn incomplet(o: &[u8]) -> usize {
         return if voulu > i { i } else { 0 };
     }
     0
+}
+
+/// Un terminal : (notre côté, celui du programme).
+#[cfg(unix)]
+fn terminal(colonnes: u16) -> std::io::Result<(std::fs::File, std::fs::File)> {
+    use std::os::fd::FromRawFd;
+    let (mut m, mut s) = (-1, -1);
+    let mut taille = libc::winsize { ws_row: 50, ws_col: colonnes, ws_xpixel: 0, ws_ypixel: 0 };
+    // SAFETY: openpty remplit m et s, à nous seuls ensuite ; `t` est rempli par
+    // tcgetattr avant d'être lu.
+    unsafe {
+        if libc::openpty(&mut m, &mut s, std::ptr::null_mut(), std::ptr::null_mut(), &mut taille) != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        // Une autre commande lancée en même temps ne doit pas en hériter.
+        libc::fcntl(m, libc::F_SETFD, libc::FD_CLOEXEC);
+        libc::fcntl(s, libc::F_SETFD, libc::FD_CLOEXEC);
+        let mut t: libc::termios = std::mem::zeroed();
+        if libc::tcgetattr(s, &mut t) == 0 {
+            // La page veut des « \n », pas des « \r\n ».
+            t.c_oflag &= !libc::ONLCR;
+            libc::tcsetattr(s, libc::TCSANOW, &t);
+        }
+        Ok((std::fs::File::from_raw_fd(m), std::fs::File::from_raw_fd(s)))
+    }
+}
+
+/// Le programme cache-t-il ce qu'on tape ? Ligne par ligne et sans écho : un
+/// mot de passe. Sans écho mais touche par touche, c'est un programme qui
+/// réécrit lui-même ce qu'on tape (python, mysql).
+#[cfg(unix)]
+fn cache(f: &std::fs::File) -> bool {
+    use std::os::fd::AsRawFd;
+    // SAFETY: `t` n'est lu que si tcgetattr l'a rempli.
+    unsafe {
+        let mut t: libc::termios = std::mem::zeroed();
+        libc::tcgetattr(f.as_raw_fd(), &mut t) == 0 && t.c_lflag & libc::ECHO == 0 && t.c_lflag & libc::ICANON != 0
+    }
 }
 
 #[cfg(unix)]

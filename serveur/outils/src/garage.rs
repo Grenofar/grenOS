@@ -238,6 +238,9 @@ fn seau() -> Result<String, String> {
 fn creer_cle(nom: &str, ecrire: bool) -> Result<Value, String> {
     let k = demander("CreateKey", json!({"name": nom}))?;
     demander("AllowBucketKey", json!({"bucketId": seau()?, "accessKeyId": k["accessKeyId"], "permissions": {"read": true, "write": ecrire, "owner": false}}))?;
+    let hotes: Vec<String> = demander("GetClusterStatus", json!(null))?["nodes"].as_array().into_iter().flatten().filter(|n| n["isUp"] == true)
+        .filter_map(|n| Some(format!("{}:{PORT_S3}", champ(n, "addr").split(':').next().filter(|a| !a.is_empty())?))).collect();
+    crate::s3::attendre_cle(&hotes, champ(&k, "accessKeyId"), champ(&k, "secretAccessKey"));
     Ok(json!({"acces": k["accessKeyId"], "secret": k["secretAccessKey"], "nom": nom, "ecrire": ecrire}))
 }
 

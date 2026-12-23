@@ -123,6 +123,37 @@ impl<R: BufRead> Read for Tranches<R> {
     }
 }
 
+/// L'heure, comme la signature la veut.
+fn maintenant() -> String {
+    let s = SystemTime::now().duration_since(UNIX_EPOCH).map(|x| x.as_secs() as i64).unwrap_or(0);
+    let (a, m, j) = jour(s.div_euclid(86_400));
+    format!("{a:04}{m:02}{j:02}T{:02}{:02}{:02}Z", s / 3600 % 24, s / 60 % 60, s % 60)
+}
+
+/// Ce serveur accepte-t-il cette clé ? None : il ne répond pas.
+fn accepte(hote: &str, acces: &str, secret: &str) -> Option<bool> {
+    let d = Demande { methode: "GET", cle: "", question: vec![("list-type", "2".into()), ("max-keys", "1".into())], copie_de: None };
+    let quand = maintenant();
+    let (chemin, q, sceau) = signer(&d, hote, &quand, acces, secret);
+    let mut flux = TcpStream::connect_timeout(&hote.parse().ok()?, Duration::from_secs(1)).ok()?;
+    flux.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
+    write!(flux, "GET {chemin}?{q} HTTP/1.1\r\nHost: {hote}\r\nConnection: close\r\nx-amz-date: {quand}\r\nx-amz-content-sha256: UNSIGNED-PAYLOAD\r\nAuthorization: {sceau}\r\n\r\n").ok()?;
+    let mut l = String::new();
+    BufReader::new(flux).read_line(&mut l).ok()?;
+    Some(l.split(' ').nth(1)? == "200")
+}
+
+/// Une clé neuve met un instant à arriver chez les autres serveurs. On ne la
+/// donne qu'une fois acceptée par tous ceux qui répondent, cinq secondes au plus.
+pub fn attendre_cle(hotes: &[String], acces: &str, secret: &str) {
+    let debut = std::time::Instant::now();
+    for h in hotes {
+        while accepte(h, acces, secret) == Some(false) && debut.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
 fn demander(d: Demande, corps: Option<(&mut dyn Read, u64)>) -> Result<Reponse, String> {
     let (acces, secret) = crate::garage::cle_locale()?;
     let muet = |_| "Le stockage commun de ce serveur ne répond pas : est-il allumé ?".to_string();
@@ -130,9 +161,7 @@ fn demander(d: Demande, corps: Option<(&mut dyn Read, u64)>) -> Result<Reponse, 
     let mut flux = TcpStream::connect(&hote).map_err(muet)?;
     // Garage attend parfois un serveur éteint avant de répondre sans lui.
     flux.set_read_timeout(Some(Duration::from_secs(120))).ok();
-    let s = SystemTime::now().duration_since(UNIX_EPOCH).map(|x| x.as_secs() as i64).unwrap_or(0);
-    let (a, m, j) = jour(s.div_euclid(86_400));
-    let quand = format!("{a:04}{m:02}{j:02}T{:02}{:02}{:02}Z", s / 3600 % 24, s / 60 % 60, s % 60);
+    let quand = maintenant();
     let (chemin, q, sceau) = signer(&d, &hote, &quand, &acces, &secret);
     let mut tete = format!("{} {chemin}{}{q} HTTP/1.1\r\nHost: {hote}\r\nConnection: close\r\nx-amz-date: {quand}\r\nx-amz-content-sha256: UNSIGNED-PAYLOAD\r\nAuthorization: {sceau}\r\n", d.methode, if q.is_empty() { "" } else { "?" });
     if let Some(c) = &d.copie_de {
@@ -312,6 +341,26 @@ pub fn donner(chemin: &str, vers: &mut dyn Write) -> Result<(), String> {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn une_cle_neuve_attend_d_etre_connue() {
+        // Un serveur qui refuse deux fois, puis accepte.
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let hote = l.local_addr().unwrap().to_string();
+        let f = std::thread::spawn(move || {
+            for code in ["403 Forbidden", "403 Forbidden", "200 OK"] {
+                let (mut c, _) = l.accept().unwrap();
+                let mut lit = BufReader::new(c.try_clone().unwrap());
+                let mut t = String::new();
+                while lit.read_line(&mut t).unwrap() > 2 {}
+                assert!(t.starts_with("GET /commun?list-type=2&max-keys=1 HTTP/1.1") && t.contains("Credential=GKlea/"), "{t}");
+                write!(c, "HTTP/1.1 {code}\r\nContent-Length: 0\r\n\r\n").unwrap();
+            }
+        });
+        // Le premier est éteint : on ne l'attend pas.
+        attendre_cle(&["127.0.0.1:1".into(), hote], "GKlea", "secret");
+        f.join().unwrap();
+    }
 
     #[test]
     fn les_noms() {

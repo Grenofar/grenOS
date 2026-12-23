@@ -335,7 +335,7 @@ impl Lien {
                 let Ok(v) = serde_json::from_str::<Value>(&x) else { continue };
                 let id = v["id"].as_u64().unwrap_or(u64::MAX);
                 let mut a = l2.attentes.lock().unwrap_or_else(|e| e.into_inner());
-                let derniere = v.get("sortie").is_none();
+                let derniere = ["sortie", "terminal", "secret"].iter().all(|k| v.get(k).is_none());
                 if let Some(tx) = a.get(&id) {
                     let _ = tx.send(v);
                 }
@@ -413,11 +413,16 @@ impl Lien {
 
     /// Une opération qui parle en route. Rend (code, dossier final).
     pub fn suivre(&self, op: &str, v: Value, commence: impl FnOnce(u64), mut dire: impl FnMut(&str)) -> Result<(i32, Option<String>), String> {
+        self.suivre_tout(op, v, commence, |r| if let Some(x) = r["sortie"].as_str() { dire(x) })
+    }
+
+    /// Chaque message en route, avec ceux d'un terminal : « terminal », « secret ».
+    pub fn suivre_tout(&self, op: &str, v: Value, commence: impl FnOnce(u64), mut dire: impl FnMut(&Value)) -> Result<(i32, Option<String>), String> {
         let (id, rx) = self.envoyer(op, v)?;
         commence(id);
         while let Ok(r) = rx.recv() {
-            if let Some(x) = r["sortie"].as_str() {
-                dire(x);
+            if ["sortie", "terminal", "secret"].iter().any(|k| r.get(k).is_some()) {
+                dire(&r);
             } else if let Some(e) = r["erreur"].as_str() {
                 return Err(e.into());
             } else {

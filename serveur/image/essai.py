@@ -331,6 +331,42 @@ def stockage_commun():
             v.p.kill()
 
 
+def mots_de_passe():
+    """sudo, et un mot de passe demandé dans un vrai terminal, comme la page
+    « Commandes » le fait."""
+    exige("root\n" in pc("lancer", "essai", "--", "sudo id -un; useradd -m lea; usermod -aG sudo lea; echo 'lea:le-bon-mot' | chpasswd"), "« sudo » existe, et ne demande rien à l'administrateur")
+    p = subprocess.Popen(["ssh", "-T", "-F", "/dev/null", "-i", f"{D}/pc/cle", "-p", str(SSH), "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "root@127.0.0.1", "grenserveur api"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    garde = threading.Timer(60, p.kill); garde.start()
+    dire = lambda **v: (p.stdin.write(json.dumps(v).encode() + b"\n"), p.stdin.flush())
+    tout = ""
+
+    def lire(fini):
+        nonlocal tout
+        while True:
+            l = p.stdout.readline()
+            if not l:
+                sys.exit(f"ÉCHEC : le serveur a raccroché après {tout!r}")
+            v = json.loads(l)
+            tout += v.get("sortie", "")
+            if fini(v):
+                return v
+            if "fin" in v:
+                sys.exit(f"ÉCHEC : la commande s'est arrêtée trop tôt : {tout!r}")
+
+    # Pas « su -c » : il ouvre une autre session, sans terminal.
+    dire(id=1, op="commande", terminal=True, colonnes=120, texte="setpriv --reuid=lea --regid=lea --init-groups sudo id -un")
+    lire(lambda v: v.get("secret") is True)
+    dire(op="entree", cible=1, texte="un-mauvais-mot\n")
+    lire(lambda v: "[sudo]" in tout.split("ry again", 1)[-1] and "ry again" in tout)
+    time.sleep(0.5)
+    dire(op="entree", cible=1, texte="le-bon-mot\n")
+    fin = lire(lambda v: "fin" in v)
+    garde.cancel(); p.stdin.close(); p.wait()
+    print(tout)
+    exige(fin["fin"] == 0 and tout.rstrip().endswith("root"), "un mot de passe demandé par sudo se tape depuis le PC")
+    exige("mot\n" not in tout and "le-bon-mot" not in tout, "et il ne s'affiche jamais")
+
+
 def devenir_serveur():
     pc("envoyer", "essai", APPLICATION)
     m.commande(f"mv '/srv/stockage/{os.path.basename(APPLICATION)}' /root/app.deb; apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ufw >/dev/null 2>&1; dpkg -P grenos-serveur >/dev/null 2>&1; rm -rf /srv/stockage; ufw --force enable; passwd -l root", 180)
@@ -424,6 +460,7 @@ try:
     r = subprocess.run(ssh, capture_output=True, text=True, timeout=30)
     exige(r.returncode != 0 and "publickey" in r.stderr and "password" not in r.stderr, "sans clé : refusé, et aucun mot de passe proposé")
     if not RAPIDE:
+        mots_de_passe()
         print(pc("lancer", "essai", "--", "grenget installer ncdu && grenget liste && grenget enlever ncdu", delai=240)[-700:])
         dit("ok : grenget installe et enlève")
     time.sleep(3)

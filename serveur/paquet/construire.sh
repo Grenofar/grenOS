@@ -77,7 +77,7 @@ ln -s grenserveur "$r/usr/bin/grenget"
 install -m 755 "$ici/paquet/os.postinst" "$r/DEBIAN/postinst"
 install -m 755 "$ici/paquet/os.prerm" "$r/DEBIAN/prerm"
 install -m 755 "$ici/paquet/os.postrm" "$r/DEBIAN/postrm"
-fini grenos-serveur "libc6, libgcc-s1, dropbear-bin, ca-certificates, bash" "Conflicts: grenos-desktop, grenserveurs" "grenOS Serveur : le système, sans interface, au plus léger"
+fini grenos-serveur "libc6, libgcc-s1, dropbear-bin, ca-certificates, bash, sudo" "Conflicts: grenos-desktop, grenserveurs" "grenOS Serveur : le système, sans interface, au plus léger"
 
 # ---- L'application ----
 app=${GRENSERVEURS_BINAIRE:-}
