@@ -154,7 +154,7 @@ fn suivre(app: AppHandle, id: String, op: String, args: Value, cle: u64) {
             v["cle"] = json!(cle);
             let _ = app.emit("flux", v);
         };
-        let r = LIENS.vers(&id).and_then(|l| l.suivre(&op, args, |n| dire(json!({"numero": n})), |t| dire(json!({"sortie": t}))));
+        let r = LIENS.vers(&id).and_then(|l| l.suivre_tout(&op, args, |n| dire(json!({"numero": n})), |r| dire(json!({"sortie": r["sortie"], "terminal": r["terminal"], "secret": r["secret"]}))));
         dire(match r {
             Ok((code, dossier)) => json!({"fin": code, "dossier": dossier}),
             Err(e) => json!({"fin": 1, "erreur": e}),

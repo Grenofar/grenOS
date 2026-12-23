@@ -2,6 +2,12 @@
   "lisez-moi": "Les nouveautés de grenOS Serveur et de GrenServeurs, à eux : ni celles de grenOS, ni celles de la Console. La première entrée porte la version de serveur/VERSION (serveur.yml le vérifie) et devient le texte de la publication.",
   "nouveautes": [
     {
+      "version": "0.4.0",
+      "date": "2026-12-23",
+      "titre": "« sudo » et les mots de passe, dans la page Commandes",
+      "texte": "Une commande tapée dans GrenServeurs tourne maintenant dans un vrai terminal, sur le serveur. Quand elle demande un mot de passe (sudo, passwd, un script), le champ passe en mode caché, et le mot de passe va droit au programme, sans être affiché ni gardé. « sudo » existe aussi sur grenOS Serveur : les commandes trouvées sur Internet se collent telles quelles. Et un serveur qui a plusieurs adresses répond tout de suite, sans attendre celles qui ne servent plus."
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-23",
       "titre": "Le stockage commun : un seul stockage, sur plusieurs serveurs",

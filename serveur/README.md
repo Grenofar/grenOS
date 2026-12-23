@@ -79,7 +79,11 @@ GrenServeurs raccroche quand sa fenêtre est cachée depuis une minute.
 - Le code ne voyage pas : chaque côté prouve qu'il le connaît (HMAC-SHA256 sur
   une clé tirée du code par scrypt), et en même temps que les clés échangées
   sont les bonnes. Après cent mauvais codes, il faut en demander un autre.
-- Un PC relié est administrateur du serveur.
+- Un PC relié est administrateur du serveur : `sudo` ne demande rien.
+- Une commande de la page « Commandes » tourne dans un vrai terminal. Quand un
+  programme y demande un mot de passe, le champ le cache ; il va droit au
+  programme, et n'est écrit ni dans l'historique, ni dans un journal. L'IA, elle,
+  n'a pas de terminal : elle ne peut ni en demander un, ni en voir passer un.
 
 | Port | |
 |---|---|

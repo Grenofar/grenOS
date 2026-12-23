@@ -33,7 +33,7 @@ racine() { # sortie.tar, paquets, crochets…
     trixie "$s" "$T/sources.list"
 }
 
-COMMUN=apt,bash,ca-certificates,dropbear-bin,debian-archive-keyring,nano-tiny,less
+COMMUN=apt,bash,ca-certificates,dropbear-bin,debian-archive-keyring,nano-tiny,less,sudo
 
 if [ "$quoi" != docker ]; then
   # login et passwd : le mot de passe à l'écran. dhcpcd : l'adresse ET les DNS,
