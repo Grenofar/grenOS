@@ -157,7 +157,9 @@ pub fn ajouter_par_lien(lien: &str, adresse: &str, port: Option<u16>) -> Result<
 pub fn retirer(id: &str) -> Result<(), String> {
     let mut v = liste();
     v.retain(|s| s.id != id);
-    enregistrer(&v)
+    enregistrer(&v)?;
+    crate::activite::oublier(&dossier(), id);
+    Ok(())
 }
 
 pub fn modifier(id: &str, nom: Option<&str>, adresse: Option<&str>, port: Option<u16>) -> Result<Serveur, String> {
@@ -457,6 +459,13 @@ impl Lien {
     }
 
     pub fn demander(&self, op: &str, v: Value) -> Result<Value, String> {
+        let quoi = crate::activite::quoi(op, &v);
+        let r = self.attendre(op, v);
+        crate::activite::noter(&self.serveur, op, quoi, r.is_ok(), r.as_ref().ok().filter(|_| op == "etat"));
+        r
+    }
+
+    fn attendre(&self, op: &str, v: Value) -> Result<Value, String> {
         let (_, rx) = self.envoyer(op, v)?;
         match rx.recv_timeout(Duration::from_secs(60)) {
             Ok(r) => match r["erreur"].as_str() {
@@ -479,7 +488,14 @@ impl Lien {
     }
 
     /// Chaque message en route, avec ceux d'un terminal : « terminal », « secret ».
-    pub fn suivre_tout(&self, op: &str, v: Value, commence: impl FnOnce(u64), mut dire: impl FnMut(&Value)) -> Result<(i32, Option<String>), String> {
+    pub fn suivre_tout(&self, op: &str, v: Value, commence: impl FnOnce(u64), dire: impl FnMut(&Value)) -> Result<(i32, Option<String>), String> {
+        let quoi = crate::activite::quoi(op, &v);
+        let r = self.ecouter(op, v, commence, dire);
+        crate::activite::noter(&self.serveur, op, quoi, matches!(r, Ok((0, _))), None);
+        r
+    }
+
+    fn ecouter(&self, op: &str, v: Value, commence: impl FnOnce(u64), mut dire: impl FnMut(&Value)) -> Result<(i32, Option<String>), String> {
         let (id, rx) = self.envoyer(op, v)?;
         commence(id);
         while let Ok(r) = rx.recv() {
@@ -548,6 +564,12 @@ fn copier(de: &mut dyn Read, vers: &mut dyn Write, total: u64, avance: &mut dyn 
 /// Ce PC → le stockage du serveur. Le chemin voyage en hexadécimal : ni le
 /// shell de Linux ni celui de Windows n'ont rien à y interpréter.
 pub fn deposer(s: &Serveur, fichier: &Path, distant: &str, commun: bool, avance: &mut dyn FnMut(f64)) -> Result<(), String> {
+    let r = verser(s, fichier, distant, commun, avance);
+    crate::activite::noter(s, "envoyer", Some(distant.into()), r.is_ok(), None);
+    r
+}
+
+fn verser(s: &Serveur, fichier: &Path, distant: &str, commun: bool, avance: &mut dyn FnMut(f64)) -> Result<(), String> {
     let mut f = std::fs::File::open(fichier).map_err(|e| e.to_string())?;
     let taille = f.metadata().map_err(|e| e.to_string())?.len();
     let mut e = ssh(s, &["-T"]).arg(commande(s, &format!("recevoir {} {taille}{}", hexa(distant.as_bytes()), if commun { " commun" } else { "" }))).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
@@ -563,6 +585,12 @@ pub fn deposer(s: &Serveur, fichier: &Path, distant: &str, commun: bool, avance:
 
 /// Le stockage du serveur → ce PC. N'écrase rien : « photo (2).jpg ».
 pub fn prendre(s: &Serveur, distant: &str, dossier: &Path, commun: bool, avance: &mut dyn FnMut(f64)) -> Result<PathBuf, String> {
+    let r = puiser(s, distant, dossier, commun, avance);
+    crate::activite::noter(s, "prendre", Some(distant.into()), r.is_ok(), None);
+    r
+}
+
+fn puiser(s: &Serveur, distant: &str, dossier: &Path, commun: bool, avance: &mut dyn FnMut(f64)) -> Result<PathBuf, String> {
     let nom = distant.rsplit('/').next().unwrap_or("").replace(['\\', ':', '\0'], "_");
     if nom.is_empty() || nom == ".." || nom == "." {
         return Err("Ce nom de fichier est refusé.".into());

@@ -43,6 +43,7 @@ function pageGerer() {
   function rafraichir(s) {
     dessinerMenu();
     if (vue.nom === "tous") s.carte?.replaceChildren(...carte(s));
+    else if (vue.nom === "apercu") onglet?.maj();
     else if (vue.s === s) { entete(); if (s.erreur ? !vue.erreur : vue.erreur) ouvrir(s, vue.onglet); else onglet?.maj?.(); }
   }
 
@@ -52,12 +53,24 @@ function pageGerer() {
     const x = (actif, action, ...c) => el("button.gs-lien", { "aria-current": actif ? "page" : false, onclick: action }, ...c);
     const focus = [...menu.children].indexOf(document.activeElement);
     menu.replaceChildren(
+      x(vue.nom === "apercu", apercu, svg("apercu"), "Aperçu"),
       x(vue.nom === "tous", tous, svg("grille"), "Tous les serveurs"),
       x(vue.nom === "commandes", commandes, svg("terminal"), "Commandes"),
       x(vue.nom === "partage", partage, svg("reunir"), "Stockage commun"),
       x(vue.nom === "ia", ia, svg("ia"), "IA"),
       ...serveurs.map((s) => x(vue.s === s, () => ouvrir(s), point(s), el("span.gs-nom", s.nom), s.etat?.maj > 0 && el("span.gs-maj", { title: "Mises à jour" }, s.etat.maj))));
     menu.children[focus]?.focus();
+  }
+
+  // ---- L'aperçu --------------------------------------------------------------
+  function apercu() {
+    vue = { nom: "apercu" };
+    onglet = null;
+    dessinerMenu();
+    if (!serveurs.length) { accueil(); return; }
+    onglet = pageApercu(() => serveurs, ouvrir);
+    corps.replaceChildren(el("header.gs-entete", el("h2", "Aperçu")), onglet.page);
+    serveurs.forEach(interroger);
   }
 
   // ---- Tous ------------------------------------------------------------------

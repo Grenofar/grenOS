@@ -8,10 +8,12 @@
 //! - `appairage` : le code affiché par le serveur, tapé sur le PC qui gère.
 //! - `api`       : le protocole (une ligne JSON par message, dans SSH).
 //! - `gestion`   : le côté du PC qui gère : la liste, les connexions.
+//! - `activite`  : ce que ce PC a demandé à ses serveurs, compté.
 //! - `etat`, `services`, `stockage`, `applis` : ce que le serveur sait faire.
 //! - `gren`, `grenget` : les commandes tapées sur le serveur.
 //! - `hote`      : faire d'un grenOS ordinaire, ou d'un Windows, un serveur.
 
+pub mod activite;
 pub mod api;
 pub mod appairage;
 pub mod applis;

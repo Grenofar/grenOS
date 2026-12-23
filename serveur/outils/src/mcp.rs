@@ -329,6 +329,7 @@ fn repondre(m: &Value, avance: &dyn Fn(&str)) -> Option<Value> {
 }
 
 pub fn servir() -> i32 {
+    crate::activite::je_suis("ia");
     let sortie = Arc::new(Mutex::new(std::io::stdout()));
     let dire = move |v: &Value| {
         let mut o = sortie.lock().unwrap_or_else(|e| e.into_inner());

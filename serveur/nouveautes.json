@@ -2,6 +2,12 @@
   "lisez-moi": "Les nouveautés de grenOS Serveur et de GrenServeurs, à eux : ni celles de grenOS, ni celles de la Console. La première entrée porte la version de serveur/VERSION (serveur.yml le vérifie) et devient le texte de la publication.",
   "nouveautes": [
     {
+      "version": "0.6.0",
+      "date": "2026-12-23",
+      "titre": "L'aperçu : tes requêtes, la place et le temps, en un coup d'œil",
+      "texte": "Un nouveau bouton « Aperçu », tout en haut à gauche, au-dessus de « Tous les serveurs ». On y voit combien de requêtes ont été faites aux serveurs, aujourd'hui et en tout, et lesquelles : par toi ou par l'IA, réussies ou ratées. On y voit aussi l'espace utilisé et l'espace restant de tous les PC réunis, puis de chacun, et combien de temps ils ont été allumés, même quand GrenServeurs était fermé. Les requêtes se comptent à partir de cette mise à jour. Tout reste sur ce PC, et la liste s'efface d'un clic. Les serveurs n'ont rien à mettre à jour pour ça."
+    },
+    {
       "version": "0.5.0",
       "date": "2026-12-23",
       "titre": "Windows : la connexion SSH, réparée et visible",
