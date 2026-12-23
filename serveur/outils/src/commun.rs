@@ -199,6 +199,14 @@ pub fn racine() -> bool {
     unsafe { libc::geteuid() == 0 }
 }
 
+/// L'identifiant Windows de ce compte (S-1-5-21-…) : le même dans toutes les
+/// langues, avec une espace dans le nom ou un compte Microsoft.
+#[cfg(windows)]
+pub fn mon_sid() -> Option<String> {
+    let (_, s) = sortie("whoami", &["/user", "/fo", "csv", "/nh"]);
+    s.trim().rsplit('"').nth(1).filter(|x| x.starts_with("S-1-")).map(String::from)
+}
+
 #[cfg(windows)]
 pub fn racine() -> bool {
     // SAFETY: ne fait que lire le jeton du processus.

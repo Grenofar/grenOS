@@ -182,7 +182,7 @@ fn raccrocher() {
 
 #[tauri::command]
 async fn terminal(id: String) -> Rep<()> {
-    ailleurs(move || gestion::fenetre_terminal(&gestion::trouver(&id)?)).await
+    ailleurs(move || gestion::fenetre_terminal(&gestion::trouver(&id)?, &programme_ia()?)).await
 }
 
 /// Ouvre la page web d'une application du serveur dans le navigateur.
@@ -340,6 +340,43 @@ async fn ia_brancher(nom: String, oui: bool) -> Rep<()> {
 
 // ---- Être un serveur ----------------------------------------------------------------
 
+/// Une version plus récente existe-t-elle ? Windows n'a pas de dépôt : c'est la
+/// fenêtre qui regarde. Ailleurs, les mises à jour du système s'en chargent.
+#[tauri::command]
+async fn nouvelle_version() -> Rep<Option<String>> {
+    ailleurs(|| {
+        if !cfg!(windows) {
+            return Ok(None);
+        }
+        let (_, s) = grenserveur::commun::sortie("curl.exe", &["-fsSL", "-m", "10", "https://github.com/Grenofar/grenOS/releases/download/depot-serveur/nouveautes.json"]);
+        let v = serde_json::from_str::<Value>(&s).ok().and_then(|v| v["nouveautes"][0]["version"].as_str().map(String::from));
+        Ok(v.filter(|v| plus_recente(v, grenserveur::VERSION)))
+    }).await
+}
+
+fn plus_recente(v: &str, que: &str) -> bool {
+    let n = |v: &str| v.split('.').map(|x| x.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>();
+    n(v) > n(que)
+}
+
+#[tauri::command]
+async fn telecharger_version() -> Rep<()> {
+    ailleurs(|| ouvrir("https://grenos.vercel.app/serveur")).await
+}
+
+/// L'état de ce PC comme serveur. `ancien` : le programme que SSH y lance vient
+/// d'une version d'avant ; rien d'autre que cette fenêtre ne le remplace.
+fn etat_ici() -> Value {
+    #[allow(unused_mut)]
+    let mut e = grenserveur::hote::etat();
+    #[cfg(windows)]
+    if e["actif"] == true {
+        let f = PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_default()).join("grenOS Serveur\\grenserveur.exe");
+        e["ancien"] = json!(std::fs::read(f).is_ok_and(|x| x != EXE));
+    }
+    e
+}
+
 /// Peut-on changer ce PC sans rien demander de plus ? Sous Linux, pkexec pose
 /// la question au moment voulu : toujours oui.
 fn administrateur() -> bool {
@@ -373,8 +410,10 @@ fn programme() -> Rep<PathBuf> {
 }
 
 #[cfg(windows)]
+const EXE: &[u8] = include_bytes!(env!("GRENSERVEUR_EXE"));
+
+#[cfg(windows)]
 fn poser_programme(d: &Path) -> Rep<PathBuf> {
-    const EXE: &[u8] = include_bytes!(env!("GRENSERVEUR_EXE"));
     let f = d.join("grenserveur.exe");
     if std::fs::read(&f).is_ok_and(|x| x == EXE) {
         return Ok(f);
@@ -419,7 +458,7 @@ fn refus(code: Option<i32>, texte: &str) -> String {
 
 #[tauri::command]
 async fn hote_etat() -> Rep<Value> {
-    ailleurs(|| Ok(grenserveur::hote::etat())).await
+    ailleurs(|| Ok(etat_ici())).await
 }
 
 #[tauri::command]
@@ -427,6 +466,8 @@ async fn hote_agir(action: String, nom: Option<String>) -> Rep<Value> {
     ailleurs(move || {
         let args: Vec<&str> = match (action.as_str(), nom.as_deref()) {
             ("desactiver", _) => vec!["hote", "desactiver"],
+            // Le nouveau programme se pose en chemin (`en_admin`).
+            ("maj", _) => vec!["hote", "activer"],
             ("oublier", Some(n)) => vec!["oublier", n],
             _ => return Err("action inconnue".into()),
         };
@@ -434,7 +475,7 @@ async fn hote_agir(action: String, nom: Option<String>) -> Rep<Value> {
         if !o.status.success() {
             return Err(refus(o.status.code(), &format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))));
         }
-        Ok(grenserveur::hote::etat())
+        Ok(etat_ici())
     }).await
 }
 
@@ -455,7 +496,7 @@ fn hote_relier(app: AppHandle) {
         let mut fini = false;
         for l in e.stdout.take().into_iter().flat_map(|s| BufReader::new(s).lines()).map_while(Result::ok) {
             if let Ok(v) = serde_json::from_str::<Value>(&l) {
-                fini |= v.get("code").is_none();
+                fini |= v.get("code").is_none() && v.get("prepare").is_none();
                 let _ = app.emit("hote", v);
             }
         }
@@ -484,7 +525,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             depart, choisir, hote_admin, serveurs, ma_cle, ajouter, modifier, retirer, retrouver, demander, suivre, signaler, raccrocher, terminal, ouvrir_page,
-            envoyer, prendre, ouvrir_telechargements, ia_etat, ia_permettre, ia_brancher, commun_vue, commun_agir, commun_ou, hote_etat, hote_agir, hote_relier, hote_annuler
+            envoyer, prendre, ouvrir_telechargements, ia_etat, ia_permettre, ia_brancher, commun_vue, commun_agir, commun_ou, hote_etat, hote_agir, hote_relier, hote_annuler, nouvelle_version, telecharger_version
         ])
         .setup(|app| {
             let f = tauri::WebviewWindowBuilder::new(app, "principale", tauri::WebviewUrl::App("index.html".into()))
@@ -495,6 +536,9 @@ fn main() {
             #[cfg(windows)]
             let f = if administrateur() { f.data_directory(app.path().app_local_data_dir()?.join("administrateur")) } else { f };
             f.build()?;
+            // Celui que l'IA lance suit la version de la fenêtre.
+            #[cfg(windows)]
+            std::thread::spawn(programme_ia);
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -505,4 +549,13 @@ fn main() {
                 LIENS.fermer_tout();
             }
         });
+}
+
+#[cfg(test)]
+mod essais {
+    #[test]
+    fn les_versions() {
+        assert!(super::plus_recente("0.5.0", "0.4.9") && super::plus_recente("0.10.0", "0.9.0") && super::plus_recente("1.0", "0.9.9"));
+        assert!(!super::plus_recente("0.5.0", "0.5.0") && !super::plus_recente("0.4.0", "0.5.0") && !super::plus_recente("", "0.5.0"));
+    }
 }

@@ -25,7 +25,8 @@ function pageHote({ windows, admin }) {
     api.appeler("hote_relier");
   };
   api.ecouter("hote", async (m) => {
-    if (m.code) attente = { code: m.code };
+    if (m.prepare != null) { if (attente) attente = { prepare: m.prepare }; }
+    else if (m.code) { if (attente) attente = { code: m.code }; }
     else {
       if (m.relie) toast(`C'est relié : « ${m.relie} » gère maintenant ce PC.`);
       else if (m.erreur && attente) toast(m.erreur, true);
@@ -49,8 +50,13 @@ function pageHote({ windows, admin }) {
         el("p.sous", "Sur l'autre PC, ouvre GrenServeurs, « Ajouter un serveur », et tape :"),
         el("div.ho-grand", { "aria-live": "polite" }, attente.code),
         el("p.note", `Il est valable dix minutes, pour un seul PC.${etat.adresses[0] ? ` S'il ne trouve pas celui-ci, donne-lui aussi l'adresse ${etat.adresses[0]}.` : ""}`),
-      ] : [el("p.sous", windows ? "Windows prépare son serveur SSH. La première fois, ça prend quelques minutes." : "Ton mot de passe est demandé pour ouvrir ce PC à un autre.")]),
+      ] : attente.prepare != null ? [
+        el("p.sous", "Windows installe son serveur SSH. Ça n'arrive que la première fois, et ça peut prendre cinq minutes : laisse la fenêtre ouverte."),
+        el("div.progression", { role: "progressbar", "aria-valuenow": String(attente.prepare) }, el("i", { style: `width:${Math.max(3, attente.prepare)}%` })),
+        el("p.note", `${attente.prepare} %`),
+      ] : [el("p.sous", windows ? "Windows prépare ce PC. Un instant." : "Ton mot de passe est demandé pour ouvrir ce PC à un autre.")]),
       bouton("Annuler", null, () => { attente = null; api.appeler("hote_annuler"); dessiner(); }, ".discret")) : null,
+      etat.ancien && !attente ? el("section.carte.ho-ligne", el("div", el("b", "Ce serveur a encore l'ancien programme"), el("p.note", "Mets-le à jour : les PC déjà reliés le restent.")), bouton("Mettre à jour", "maj", (e) => agir(e.currentTarget, "maj"), ".petit.principal")) : null,
       etat.actif && !attente ? el("section.carte", el("div.ho-ligne", el("b", "Les PC qui le gèrent"), bouton("Relier un PC", "plus", relier, ".petit.principal")),
         !etat.pc ? el("p.note", "Seul un administrateur peut les voir : ", el("button.lien", { onclick: droits }, "continuer en administrateur"), ".") : etat.pc.length ? el("div.lignes", etat.pc.map((n) => {
           const b = outil(`Oublier ${n}`, "poubelle", async () => { if (await confirmer(`Oublier « ${n} » ?`, "Ce PC-là ne pourra plus gérer celui-ci.", "Oublier")) agir(b, "oublier", n); });
@@ -60,5 +66,10 @@ function pageHote({ windows, admin }) {
         windows ? "depuis ton réseau, sauf si tu avais déjà réglé le serveur SSH de Windows toi-même." : "sur le port 47822.", ` Ce qu'il range ici va dans ${etat.stockage}.`)),
     ].filter(Boolean));
   }
-  api.appeler("hote_etat").then((e) => { etat = e; dessiner(); }).catch((e) => toast(e, true));
+  api.appeler("hote_etat").then(async (e) => {
+    etat = e;
+    dessiner();
+    // Déjà en administrateur : rien de plus à demander.
+    if (admin && etat.ancien) { etat = await api.appeler("hote_agir", { action: "maj" }); dessiner(); }
+  }).catch((e) => toast(e, true));
 }

@@ -116,6 +116,11 @@ téléchargements du site).
 
 ## Ce qui ne marche pas encore
 
+- Sous Windows, le serveur SSH est celui de Microsoft, que Windows ajoute la
+  première fois (cinq minutes parfois, la fenêtre dit où il en est). S'il était
+  déjà là, ses réglages restent à la personne ; seule s'ajoute une règle de
+  pare-feu pour la maison. La fenêtre regarde sur GitHub si une nouvelle version
+  est sortie : Windows n'a pas de dépôt pour ça.
 - Sous Windows, un serveur se commande et range des fichiers, mais ses
   applications et ses mises à jour se gèrent chez lui.
 - L'installateur ne connaît pas le Wi-Fi : un serveur se branche par câble.

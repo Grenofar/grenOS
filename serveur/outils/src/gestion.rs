@@ -77,6 +77,23 @@ pub fn ma_cle() -> Result<String, String> {
     cle_publique(&lire(f.with_extension("pub"))).ok_or("clé illisible".into())
 }
 
+/// La clé de ce PC à cette personne seulement : ssh refuse de s'en servir si un
+/// autre compte peut la lire. Un dossier hors du profil, une sauvegarde remise
+/// en place suffisent à l'ouvrir.
+#[cfg(unix)]
+fn proteger_cle() -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(dossier().join("cle"), std::fs::Permissions::from_mode(0o600)).is_ok()
+}
+
+#[cfg(windows)]
+fn proteger_cle() -> bool {
+    let f = dossier().join("cle").to_string_lossy().into_owned();
+    let Some(moi) = crate::commun::mon_sid() else { return false };
+    // D'abord oublier les droits ajoutés un par un, puis ceux du dossier.
+    crate::commun::reussit("icacls", &[&f, "/reset"]) && crate::commun::reussit("icacls", &[&f, "/inheritance:r", "/grant:r", &format!("*{moi}:F")])
+}
+
 /// Le client OpenSSH. Celui de Windows par son chemin : Git en apporte un
 /// autre, qui lit les chemins autrement.
 fn outil(nom: &str) -> String {
@@ -173,6 +190,14 @@ fn ssh(s: &Serveur, options: &[&str]) -> Command {
     k
 }
 
+/// Notre programme, sur ce serveur. Un Windows peut avoir choisi PowerShell
+/// pour ses connexions SSH : « "C:\\Program Files\\…" api » n'y lance rien. Par
+/// `cmd /c`, la même ligne marche dans les deux.
+fn commande(s: &Serveur, suite: &str) -> String {
+    let par = if s.systeme == "windows" && s.commande.starts_with('"') { "cmd /c " } else { "" };
+    format!("{par}{} {suite}", s.commande)
+}
+
 fn arguments(s: &Serveur, options: &[&str]) -> Vec<String> {
     let d = dossier();
     // Entre guillemets, et avec des / : ssh coupe ses options aux espaces, et
@@ -193,21 +218,38 @@ fn arguments(s: &Serveur, options: &[&str]) -> Vec<String> {
     a
 }
 
-/// Un vrai terminal sur le serveur, dans celui de la personne.
-pub fn terminal(s: &Serveur) -> i32 {
-    Command::new(outil("ssh")).args(arguments(s, &["-t"])).status().map(|x| x.code().unwrap_or(1)).unwrap_or(127)
+/// Un vrai terminal sur le serveur, dans celui de la personne. Dans une fenêtre
+/// ouverte pour ça (`seule`), une connexion ratée laisse le temps de lire
+/// pourquoi : sinon la fenêtre se referme d'un coup.
+pub fn terminal(s: &Serveur, seule: bool) -> i32 {
+    // Par le chemin qui répond aujourd'hui, pas forcément le dernier connu.
+    let joint = Liens::default().vers(&s.id).map(|l| l.fermer());
+    let s = trouver(&s.id).unwrap_or_else(|_| s.clone());
+    let code = match joint {
+        Ok(()) => Command::new(outil("ssh")).args(arguments(&s, &["-t"])).status().map(|x| x.code().unwrap_or(1)).unwrap_or(127),
+        Err(e) => {
+            crate::commun::non(&format!("{} : {e}", s.nom));
+            255
+        }
+    };
+    if seule && matches!(code, 127 | 255) {
+        println!("\n{}", t("Press Enter to close.", "Appuie sur Entrée pour fermer."));
+        let _ = std::io::stdin().read_line(&mut String::new());
+    }
+    code
 }
 
+/// `programme` : notre `grenserveur`, qui tient la fenêtre.
 #[cfg(windows)]
-pub fn fenetre_terminal(s: &Serveur) -> Result<(), String> {
+pub fn fenetre_terminal(s: &Serveur, programme: &str) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     // CREATE_NEW_CONSOLE : Windows ouvre sa fenêtre de terminal.
-    Command::new(outil("ssh")).args(arguments(s, &["-t"])).creation_flags(0x10).spawn().map(|_| ()).map_err(|e| e.to_string())
+    Command::new(programme).args(["ssh", &s.id, "--fenetre"]).creation_flags(0x10).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[cfg(unix)]
-pub fn fenetre_terminal(s: &Serveur) -> Result<(), String> {
-    Command::new("x-terminal-emulator").args(["-e", "grenserveur", "ssh", &s.id]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+pub fn fenetre_terminal(s: &Serveur, programme: &str) -> Result<(), String> {
+    Command::new("x-terminal-emulator").args(["-e", programme, "ssh", &s.id, "--fenetre"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .spawn().map(|_| ()).map_err(|_| "Aucun terminal n'est installé sur ce PC.".into())
 }
 
@@ -215,11 +257,20 @@ fn cle_refusee() -> String {
     t("The server no longer recognizes this PC. Link it again with a new code.", "Le serveur ne reconnaît plus ce PC. Relie-le avec un nouveau code.").into()
 }
 
+/// ssh écarte notre clé parce que d'autres comptes peuvent la lire. Il dit
+/// ensuite « permission denied », comme si le serveur nous avait oubliés.
+fn cle_ouverte(brut: &str) -> bool {
+    let b = brut.to_lowercase();
+    ["unprotected private key", "too open", "bad permissions", "bad owner"].iter().any(|x| b.contains(x))
+}
+
 /// Ce que ssh a dit, en français, pour quelqu'un qui n'est pas du métier.
 fn expliquer(s: &Serveur, brut: &str) -> String {
     let b = brut.to_lowercase();
     if b.contains("host key verification failed") || b.contains("identification has changed") || b.contains("no matching host key") {
         t("This isn't the same machine any more: its key changed. If you reinstalled it, link it again with a new code.", "Ce n'est plus la même machine : sa clé a changé. Si tu l'as réinstallée, relie-la avec un nouveau code.").into()
+    } else if cle_ouverte(brut) {
+        t("This PC's key can be read by other accounts, and SSH refuses it.", "La clé de ce PC peut être lue par d'autres comptes, et SSH la refuse.").into()
     } else if b.contains("permission denied") {
         cle_refusee()
     } else if b.contains("refused") || b.contains("timed out") || b.contains("no route") || b.contains("unreachable") || b.contains("resolve") || b.contains("closed") || b.contains("reset") {
@@ -227,7 +278,7 @@ fn expliquer(s: &Serveur, brut: &str) -> String {
     } else if b.trim().is_empty() {
         t("The connection was lost.", "La connexion s'est coupée.").into()
     } else {
-        brut.lines().last().unwrap_or("").trim().into()
+        brut.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("").trim().into()
     }
 }
 
@@ -311,7 +362,15 @@ impl Lien {
     }
 
     fn ouvrir_par(s: &Serveur) -> Result<Arc<Lien>, String> {
-        let mut enfant = ssh(s, &["-T"]).arg(format!("{} api", s.commande)).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+        match Lien::essayer(s) {
+            Err(brut) if cle_ouverte(&brut) && proteger_cle() => Lien::essayer(s),
+            r => r,
+        }.map_err(|brut| expliquer(s, &brut))
+    }
+
+    /// L'erreur est ce que ssh a dit, tel quel.
+    fn essayer(s: &Serveur) -> Result<Arc<Lien>, String> {
+        let mut enfant = ssh(s, &["-T"]).arg(commande(s, "api")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
             .map_err(|e| format!("{} ({e})", t("The OpenSSH client is missing", "Le client OpenSSH manque")))?;
         let (entree, sortie, erreurs) = (enfant.stdin.take().ok_or("ssh")?, enfant.stdout.take().ok_or("ssh")?, enfant.stderr.take().ok_or("ssh")?);
         let (tx, rx) = channel();
@@ -350,11 +409,14 @@ impl Lien {
             let _ = l2.enfant.lock().unwrap_or_else(|e| e.into_inner()).wait();
         });
         // Le serveur salue (« id 0 ») : la connexion est faite, la clé est bonne.
-        match rx.recv_timeout(Duration::from_secs(20)) {
+        // Un Windows 11 qui lance notre programme pour la première fois l'examine
+        // d'abord : trente secondes, vu le 23 décembre.
+        match rx.recv_timeout(Duration::from_secs(45)) {
             Ok(_) => Ok(l),
             Err(_) => {
                 l.fermer();
-                Err(l.pourquoi())
+                let brut = l.erreurs.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                Err(brut)
             }
         }
     }
@@ -488,7 +550,7 @@ fn copier(de: &mut dyn Read, vers: &mut dyn Write, total: u64, avance: &mut dyn 
 pub fn deposer(s: &Serveur, fichier: &Path, distant: &str, commun: bool, avance: &mut dyn FnMut(f64)) -> Result<(), String> {
     let mut f = std::fs::File::open(fichier).map_err(|e| e.to_string())?;
     let taille = f.metadata().map_err(|e| e.to_string())?.len();
-    let mut e = ssh(s, &["-T"]).arg(format!("{} recevoir {} {taille}{}", s.commande, hexa(distant.as_bytes()), if commun { " commun" } else { "" })).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    let mut e = ssh(s, &["-T"]).arg(commande(s, &format!("recevoir {} {taille}{}", hexa(distant.as_bytes()), if commun { " commun" } else { "" }))).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     let mut entree = e.stdin.take().ok_or("ssh")?;
     let copie = copier(&mut f, &mut entree, taille, avance);
     drop(entree);
@@ -505,7 +567,7 @@ pub fn prendre(s: &Serveur, distant: &str, dossier: &Path, commun: bool, avance:
     if nom.is_empty() || nom == ".." || nom == "." {
         return Err("Ce nom de fichier est refusé.".into());
     }
-    let mut e = ssh(s, &["-T"]).arg(format!("{} donner {}{}", s.commande, hexa(distant.as_bytes()), if commun { " commun" } else { "" })).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    let mut e = ssh(s, &["-T"]).arg(commande(s, &format!("donner {}{}", hexa(distant.as_bytes()), if commun { " commun" } else { "" }))).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     let mut sortie = BufReader::new(e.stdout.take().ok_or("ssh")?);
     let mut l = String::new();
     sortie.read_line(&mut l).map_err(|e| e.to_string())?;
@@ -548,7 +610,7 @@ pub fn retrouver(id: &str) -> Result<Serveur, String> {
         for port in &ports {
             for a in crate::appairage::ports_ouverts(adresses.clone(), *port) {
                 let essai = Serveur { adresse: a.to_string(), port: *port, ..s.clone() };
-                if ssh(&essai, &["-T"]).arg(format!("{} version", s.commande)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success()) {
+                if ssh(&essai, &["-T"]).arg(commande(&s, "version")).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success()) {
                     return modifier(id, None, Some(&essai.adresse), Some(*port));
                 }
             }
@@ -560,6 +622,23 @@ pub fn retrouver(id: &str) -> Result<Serveur, String> {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn un_windows_en_powershell_lance_aussi_notre_programme() {
+        let mut s: Serveur = serde_json::from_str(r#"{"id":"s1","nom":"pc","adresse":"192.168.1.20","port":22,"utilisateur":"lea","cle_hote":"","commande":"\"C:\\Program Files\\grenOS Serveur\\grenserveur.exe\"","systeme":"windows"}"#).unwrap();
+        assert_eq!(commande(&s, "api"), r#"cmd /c "C:\Program Files\grenOS Serveur\grenserveur.exe" api"#);
+        (s.commande, s.systeme) = ("grenserveur".into(), "linux".into());
+        assert_eq!(commande(&s, "api"), "grenserveur api");
+    }
+
+    #[test]
+    fn ce_que_ssh_a_dit() {
+        let s: Serveur = serde_json::from_str(r#"{"id":"s1","nom":"nas","adresse":"192.168.1.20","port":22,"utilisateur":"root","cle_hote":"","commande":"grenserveur","systeme":"linux"}"#).unwrap();
+        let ouverte = "@ WARNING: UNPROTECTED PRIVATE KEY FILE! @\nPermissions for 'cle' are too open.\nroot@192.168.1.20: Permission denied (publickey).";
+        assert!(cle_ouverte(ouverte) && expliquer(&s, ouverte) != cle_refusee());
+        assert_eq!(expliquer(&s, "root@192.168.1.20: Permission denied (publickey)."), cle_refusee());
+        assert_eq!(expliquer(&s, "Au caractere Ligne:1\nUnexpectedToken\n \n"), "UnexpectedToken");
+    }
 
     #[test]
     fn le_chemin_habituel_n_attend_pas_les_autres() {

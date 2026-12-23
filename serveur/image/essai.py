@@ -379,6 +379,8 @@ def devenir_serveur():
     code = m.attendre(r'"code":"([0-9A-Z]{4}-[0-9A-Z]{4})"', 30).group(1)
     print(pc("ajouter", code, f"127.0.0.1:{CODE}", "--port", str(HOTE)))
     m.attendre('"relie":', 10)
+    # Il finit d'explorer les réseaux avant de rendre la main.
+    m.attendre("# ", 30)
     exige("root\n" in pc("lancer", "essai-2", "--", "whoami"), "un PC ordinaire est devenu un serveur, root verrouillé et pare-feu allumé")
     exige(m.commande("stat -c %a /etc/grenos-serveur") == "755", "le dossier des clés n'est ouvert à personne d'autre")
     m.commande("chmod 775 /etc/grenos-serveur; dpkg -i --force-depends /root/app.deb", 60)

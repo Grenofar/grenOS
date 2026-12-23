@@ -119,21 +119,44 @@ pub fn cle_publique(texte: &str) -> Option<String> {
     bon.then(|| format!("{genre} {b64}"))
 }
 
+type Chemins = std::sync::mpsc::Receiver<(crate::passage::Appairage, Value)>;
+
 /// Ce que le serveur dit de lui au PC qui va le gérer.
 pub struct Moi {
     /// Les chemins vers ce serveur, prêts un peu après le code : demander un
-    /// passage au routeur prend deux secondes, et le code n'attend pas.
-    pub voies: std::sync::Mutex<Option<std::thread::JoinHandle<(crate::passage::Appairage, Value)>>>,
+    /// passage au routeur prend du temps, et le code n'attend pas.
+    pub voies: std::sync::Mutex<Option<Chemins>>,
     pub cle_hote: String,
     pub port: u16,
     pub utilisateur: String,
     pub commande: String,
 }
 
+impl Moi {
+    /// L'exploration des réseaux finit parfois après la réponse : on l'attend
+    /// avant de partir, pour refermer dans le routeur le port du code.
+    fn finir(&self) {
+        if let Some(v) = self.voies.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let _ = v.recv_timeout(Duration::from_secs(20));
+        }
+    }
+}
+
 // ---- Le serveur --------------------------------------------------------------
+
+/// L'autre PC attend au bout du fil. Explorer les réseaux prend plus de huit
+/// secondes à un Windows plein de cartes virtuelles, et il croyait le serveur
+/// muet. Passé ce délai, on répond avec ce qu'on sait ; le reste lui arrivera
+/// avec l'état du serveur. Venu par le passage du routeur, il n'attend pas :
+/// ouvrir ce passage était la dernière chose à faire.
+const PATIENCE: Duration = Duration::from_millis(2500);
 
 /// Un seul échange. Rend (clé publique, nom) du PC qui a prouvé le code.
 fn recevoir(conn: TcpStream, k: &[u8; 32], moi: &Moi) -> Result<(String, String), String> {
+    repondre(conn, k, moi, crate::hote::autoriser)
+}
+
+fn repondre(conn: TcpStream, k: &[u8; 32], moi: &Moi, autoriser: impl Fn(&str, &str) -> Result<(), String>) -> Result<(String, String), String> {
     conn.set_read_timeout(Some(Duration::from_secs(5))).ok();
     conn.set_write_timeout(Some(Duration::from_secs(5))).ok();
     let mut ecrit = conn.try_clone().map_err(|e| e.to_string())?;
@@ -155,13 +178,21 @@ fn recevoir(conn: TcpStream, k: &[u8; 32], moi: &Moi) -> Result<(String, String)
     }
     let d: Value = serde_json::from_str(&corps).map_err(|e| e.to_string())?;
     let publique = cle_publique(champ(&d, "cle")).ok_or("clé refusée")?;
-    let voies = moi.voies.lock().unwrap_or_else(|e| e.into_inner()).take().and_then(|f| f.join().ok());
+    // `voies` vit jusqu'à la fin de l'échange : le lâcher referme le passage.
+    let voies = {
+        let mut m = moi.voies.lock().unwrap_or_else(|e| e.into_inner());
+        let v = m.as_ref().and_then(|v| v.recv_timeout(PATIENCE).ok());
+        if v.is_some() {
+            *m = None;
+        }
+        v
+    };
     let nom = crate::commun::nom_propre(champ(&d, "nom")).unwrap_or_else(|| "pc".into());
-    crate::hote::autoriser(&publique, &nom)?;
+    autoriser(&publique, &nom)?;
     let reponse = json!({
         "nom": crate::commun::nom_machine(), "cle_hote": moi.cle_hote, "port": moi.port, "utilisateur": moi.utilisateur,
         "commande": moi.commande, "systeme": if cfg!(windows) { "windows" } else { "linux" }, "version": crate::VERSION,
-        "voies": voies.as_ref().map(|v| v.1.clone()),
+        "voies": voies.as_ref().map(|v| v.1.clone()).unwrap_or_else(crate::passage::voies),
     }).to_string();
     let p = preuve(k, "serveur", &[&na, &nb, &pa, &reponse]);
     ecrire(&mut ecrit, &json!({"corps": reponse, "preuve": p}))?;
@@ -175,7 +206,11 @@ pub fn attendre(moi: &Moi, port: u16, duree: Option<Duration>, prevenir: impl Fn
     prise.set_nonblocking(true).map_err(|e| e.to_string())?;
     let code = nouveau_code();
     let k = cle(&code);
-    *moi.voies.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::thread::spawn(move || crate::passage::Appairage::ouvrir(port)));
+    let (tx, rx) = std::sync::mpsc::channel();
+    *moi.voies.lock().unwrap_or_else(|e| e.into_inner()) = Some(rx);
+    std::thread::spawn(move || {
+        let _ = tx.send(crate::passage::Appairage::ouvrir(port));
+    });
     prevenir(&code);
     let debut = Instant::now();
     let mut rates = 0;
@@ -209,7 +244,7 @@ pub fn relier_pour_la_fenetre() -> i32 {
         println!("{v}");
         let _ = std::io::stdout().flush();
     };
-    let r = crate::hote::activer().and_then(|_| crate::hote::moi()).and_then(|moi| {
+    let r = crate::hote::activer_en_disant(&|p| dire(json!({"prepare": p}))).and_then(|_| crate::hote::moi()).and_then(|moi| {
         let _pare_feu = crate::hote::PareFeu::ouvrir(PORT);
         let ouverte = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
         let o = ouverte.clone();
@@ -217,10 +252,15 @@ pub fn relier_pour_la_fenetre() -> i32 {
             let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
             o.store(false, std::sync::atomic::Ordering::SeqCst);
         });
-        attendre(&moi, PORT, Some(Duration::from_secs(600)), |code| dire(json!({"code": afficher(code)})), || ouverte.load(std::sync::atomic::Ordering::SeqCst))
+        let r = attendre(&moi, PORT, Some(Duration::from_secs(600)), |code| dire(json!({"code": afficher(code)})), || ouverte.load(std::sync::atomic::Ordering::SeqCst));
+        if let Ok(Some(nom)) = &r {
+            dire(json!({"relie": nom}));
+        }
+        moi.finir();
+        r
     });
     match r {
-        Ok(Some(nom)) => dire(json!({"relie": nom})),
+        Ok(Some(_)) => {}
         Ok(None) => dire(json!({"erreur": "Personne n'est venu : le code n'est plus valable."})),
         Err(e) => {
             dire(json!({"erreur": e}));
@@ -258,7 +298,7 @@ pub fn commande_relier(args: &[String]) -> i32 {
         let _ = std::io::stdout().flush();
     }, || true);
     drop(pare_feu);
-    match r {
+    let code = match r {
         Ok(Some(nom)) => {
             ok(&format!("{} {nom}.", t("Linked. This server is now managed from", "C'est relié. Ce serveur se gère maintenant depuis")));
             0
@@ -271,7 +311,9 @@ pub fn commande_relier(args: &[String]) -> i32 {
             non(&e);
             1
         }
-    }
+    };
+    moi.finir();
+    code
 }
 
 // ---- Le PC qui gère ------------------------------------------------------------
@@ -299,7 +341,8 @@ pub enum Rate {
 fn echanger(adresse: SocketAddr, affichee: &str, k: &[u8; 32], publique: &str, nom: &str) -> Result<Trouve, Rate> {
     let autre = |e: String| Rate::Autre(e);
     let conn = TcpStream::connect_timeout(&adresse, Duration::from_secs(4)).map_err(|e| autre(e.to_string()))?;
-    conn.set_read_timeout(Some(Duration::from_secs(8))).ok();
+    // Un serveur d'une version d'avant répond parfois en plus de dix secondes.
+    conn.set_read_timeout(Some(Duration::from_secs(25))).ok();
     conn.set_write_timeout(Some(Duration::from_secs(5))).ok();
     let mut ecrit = conn.try_clone().map_err(|e| autre(e.to_string()))?;
     let mut lit = BufReader::new(conn);
@@ -347,7 +390,52 @@ pub fn adresses_locales() -> Vec<(Ipv4Addr, u8)> {
     interfaces().into_iter().map(|(_, a, p)| (a, p)).collect()
 }
 
-/// Les mêmes, avec le nom de la carte réseau (vide sous Windows).
+/// Les cartes allumées. Demandé à Windows lui-même : par PowerShell, c'était une
+/// à cinq secondes à chaque fois.
+#[cfg(windows)]
+fn cartes_windows() -> Vec<(String, Ipv4Addr, u8)> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{GetAdaptersAddresses, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH};
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
+    let mut v = Vec::new();
+    let mut taille = 32 * 1024u32;
+    // SAFETY: le tampon est aligné (u64) et fait `taille` octets ; Windows y
+    // écrit une liste chaînée qui ne montre que lui. On s'arrête aux pointeurs
+    // nuls, et le tampon vit jusqu'à la fin.
+    unsafe {
+        for _ in 0..3 {
+            let mut o = vec![0u64; taille as usize / 8 + 1];
+            let tete = o.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
+            match GetAdaptersAddresses(AF_INET as u32, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER, std::ptr::null(), tete, &mut taille) {
+                // ERROR_BUFFER_OVERFLOW : `taille` dit maintenant ce qu'il faut.
+                111 => continue,
+                0 => {}
+                _ => break,
+            }
+            let mut p = tete.cast_const();
+            while let Some(c) = p.as_ref() {
+                let mut n = 0;
+                while !c.FriendlyName.is_null() && *c.FriendlyName.add(n) != 0 {
+                    n += 1;
+                }
+                let nom = if n == 0 { String::new() } else { String::from_utf16_lossy(std::slice::from_raw_parts(c.FriendlyName, n)) };
+                let mut u = c.FirstUnicastAddress.cast_const();
+                while let Some(x) = u.as_ref() {
+                    // OperStatus 1 : la carte est branchée.
+                    if c.OperStatus == 1 && !x.Address.lpSockaddr.is_null() && (*x.Address.lpSockaddr).sa_family == AF_INET {
+                        let a = u32::from_be((*x.Address.lpSockaddr.cast::<SOCKADDR_IN>()).sin_addr.S_un.S_addr);
+                        v.push((nom.clone(), Ipv4Addr::from(a), x.OnLinkPrefixLength));
+                    }
+                    u = x.Next.cast_const();
+                }
+                p = c.Next.cast_const();
+            }
+            break;
+        }
+    }
+    v
+}
+
+/// Les mêmes, avec le nom de la carte réseau.
 pub fn interfaces() -> Vec<(String, Ipv4Addr, u8)> {
     #[cfg(unix)]
     let v: Vec<(String, Ipv4Addr, u8)> = {
@@ -374,9 +462,25 @@ pub fn interfaces() -> Vec<(String, Ipv4Addr, u8)> {
         v
     };
     #[cfg(windows)]
-    let v: Vec<(String, Ipv4Addr, u8)> = crate::commun::powershell("Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object { \"$($_.IPAddress)/$($_.PrefixLength)\" }").1
-        .lines().filter_map(|l| { let (a, p) = l.trim().split_once('/')?; Some((String::new(), a.parse().ok()?, p.parse().ok()?)) }).collect();
-    v.into_iter().filter(|(_, a, _)| !a.is_loopback() && !a.is_link_local()).collect()
+    let v = cartes_windows();
+    let mut v: Vec<_> = v.into_iter().filter(|(_, a, _)| !a.is_loopback() && !a.is_link_local()).collect();
+    // D'abord celle qui mène dehors : les autres sont souvent à des cartes
+    // virtuelles (WSL, Docker, VirtualBox), et la première est celle qu'on montre.
+    if let Some(m) = principale() {
+        v.sort_by_key(|(_, a, _)| *a != m);
+    }
+    v
+}
+
+/// L'adresse par laquelle ce PC sort de chez lui. Rien n'est envoyé : relier une
+/// prise UDP ne fait que choisir la route.
+pub fn principale() -> Option<Ipv4Addr> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("192.0.2.1:9").ok()?;
+    match s.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(a) if !a.is_unspecified() => Some(a),
+        _ => None,
+    }
 }
 
 /// Les voisins que ce PC a déjà vus : les conteneurs Docker y sont, alors que
@@ -518,6 +622,22 @@ mod essais {
         assert!(cle_publique(&format!("command=\"x\" {CLE}")).is_none());
         assert!(cle_publique("ssh-ed25519 AAAA").is_none());
         assert_eq!(cle_publique(&format!("{CLE}\nssh-rsa autre")).as_deref(), Some(CLE));
+    }
+
+    #[test]
+    fn un_serveur_lent_a_explorer_repond_quand_meme() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let ou = l.local_addr().unwrap();
+        let k = cle("K7Q2M9XA");
+        // L'exploration ne finit jamais, comme sur un Windows plein de cartes.
+        let (tx, rx) = std::sync::mpsc::channel();
+        let moi = Moi { voies: std::sync::Mutex::new(Some(rx)), cle_hote: CLE.into(), port: 22, utilisateur: "lea".into(), commande: "grenserveur".into() };
+        let debut = Instant::now();
+        let f = std::thread::spawn(move || repondre(l.accept().unwrap().0, &k, &moi, |_, _| Ok(())).map(|x| x.1));
+        let r = echanger(ou, "127.0.0.1", &k, CLE, "pc-de-lea").unwrap();
+        assert_eq!((r.port, r.utilisateur.as_str(), f.join().unwrap().as_deref()), (22, "lea", Ok("pc-de-lea")));
+        assert!(debut.elapsed() < Duration::from_secs(6));
+        drop(tx);
     }
 
     #[test]
