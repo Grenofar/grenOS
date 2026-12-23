@@ -5,6 +5,12 @@
 set -e
 if [ "$1" = configure ]; then
   [ -d /etc/grenos-serveur ] && chmod 755 /etc/grenos-serveur
-  [ -d /run/systemd/system ] && { systemctl daemon-reload || true; }
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    # Arrivé avec la 0.2.0 : un PC qui est déjà un serveur le reçoit aussi.
+    if systemctl is-enabled --quiet grenos-ssh.socket 2>/dev/null; then
+      systemctl enable --now grenos-passages.timer >/dev/null 2>&1 || true
+    fi
+  fi
 fi
 exit 0

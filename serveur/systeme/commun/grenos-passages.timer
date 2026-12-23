@@ -1,0 +1,10 @@
+[Unit]
+Description=grenOS Serveur : renouveler le passage dans le routeur
+
+[Timer]
+OnBootSec=40s
+OnUnitInactiveSec=30min
+RandomizedDelaySec=1min
+
+[Install]
+WantedBy=timers.target

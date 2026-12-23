@@ -7,7 +7,15 @@ use serde_json::{json, Value};
 /// octets reçus, octets envoyés).
 type Compteurs = (u64, u64, u64, u64);
 
+/// L'état de la machine, et les chemins qui y mènent : le PC qui gère garde
+/// ainsi une adresse valable même quand la box les change.
 pub fn etat() -> Value {
+    let mut v = mesurer();
+    v["voies"] = crate::passage::voies();
+    v
+}
+
+fn mesurer() -> Value {
     let a = compteurs();
     std::thread::sleep(std::time::Duration::from_millis(250));
     let b = compteurs();

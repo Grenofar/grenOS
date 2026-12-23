@@ -22,13 +22,17 @@ if [ -d /usr/lib/systemd/system ] && command -v systemctl >/dev/null; then
   # Seulement à la première installation : un service que la personne a
   # coupé ne revient pas à chaque mise à jour.
   if [ -z "$2" ]; then
-    systemctl enable grenos-ssh.socket grenos-bouton.service grenos-serveur-maj.timer grenos-heure.timer >/dev/null 2>&1 || true
+    systemctl enable grenos-ssh.socket grenos-bouton.service grenos-serveur-maj.timer grenos-heure.timer grenos-passages.timer >/dev/null 2>&1 || true
     # Ce dont un serveur sans écran ni bureau n'a pas besoin. logind demande
     # dbus ; le bouton d'arrêt est à grenos-bouton. apt-daily est remplacé
     # par notre vérification. getty-static ouvrirait cinq écrans de
     # connexion de plus, faute de logind.
     systemctl mask systemd-logind.service getty-static.service systemd-timesyncd.service apt-daily.timer apt-daily-upgrade.timer \
       dpkg-db-backup.timer e2scrub_all.timer e2scrub_reap.service >/dev/null 2>&1 || true
+  fi
+  # Arrivé avec la 0.2.0 : un serveur déjà installé le reçoit aussi.
+  if [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.2.0; then
+    systemctl enable grenos-passages.timer >/dev/null 2>&1 || true
   fi
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true

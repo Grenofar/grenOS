@@ -44,6 +44,8 @@ const TRACES = {
   loupe: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   ordinateur: '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19.5h20"/>',
   bouclier: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  ia: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM18.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/>',
+  copier: '<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 013 13.5v-9A1.5 1.5 0 014.5 3h9A1.5 1.5 0 0115 4.5V5"/>',
   page: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>',
 };
 
@@ -139,6 +141,20 @@ function saisir(titre, valeur, geste, aide = "") {
     d.fermer.apres = () => ok(rep);
     c.select();
   });
+}
+
+// Le presse-papiers du navigateur, ou l'ancienne façon s'il refuse.
+async function copier(texte) {
+  try { await navigator.clipboard.writeText(texte); } catch {
+    const z = el("textarea", { style: "position:fixed;opacity:0" });
+    z.value = texte;
+    document.body.append(z);
+    z.select();
+    const bien = document.execCommand("copy");
+    z.remove();
+    if (!bien) return toast("La copie n'a pas marché : sélectionne le texte à la main.", true);
+  }
+  toast("Copié.");
 }
 
 function taille(o) {

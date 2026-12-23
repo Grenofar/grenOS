@@ -54,6 +54,7 @@ function pageGerer() {
     menu.replaceChildren(
       x(vue.nom === "tous", tous, svg("grille"), "Tous les serveurs"),
       x(vue.nom === "commandes", commandes, svg("terminal"), "Commandes"),
+      x(vue.nom === "ia", ia, svg("ia"), "IA"),
       ...serveurs.map((s) => x(vue.s === s, () => ouvrir(s), point(s), el("span.gs-nom", s.nom), s.etat?.maj > 0 && el("span.gs-maj", { title: "Mises à jour" }, s.etat.maj))));
     menu.children[focus]?.focus();
   }
@@ -95,7 +96,7 @@ function pageGerer() {
       code.value = v.length > 4 ? `${v.slice(0, 4)}-${v.slice(4)}` : v;
     });
     const proche = el("div.gs-pas", el("p.sous", "Sur le serveur, tape ", el("code", "gren relier"), " (ou, dans GrenServeurs, « C'est un serveur »), puis recopie le code :"), code,
-      el("details", el("summary", "Il n'est pas sur mon réseau, ou il n'est pas trouvé"), el("p.note", "Donne son adresse. S'il est dans Docker, celle du PC qui le fait tourner."), adresse));
+      el("details", el("summary", "Il n'est pas trouvé"), el("p.note", "Il est cherché sur ton réseau, sur celui de ta box, et dans les autres mesh de la maison. Un mesh doit avoir l'UPnP allumé. Sinon, donne son adresse ; dans Docker, celle du PC qui le fait tourner."), adresse));
     const distant = el("div.gs-pas", el("p.sous", "Pour un serveur loué, sans code. Dans son terminal, colle :"), commande,
       el("p.sous", "Il répond par un lien. Colle-le ici, avec l'adresse du serveur :"), lien, adresse.cloneNode());
     distant.hidden = true;
@@ -207,6 +208,14 @@ function pageGerer() {
     corps.replaceChildren(el("header.gs-entete", el("div.gs-titre", el("h2", "Commandes"), el("p.note", "La même commande sur tous les serveurs choisis, en même temps."))), puces, el("div.sv-page.pleine", grande.page));
     grande.inviteDe();
     grande.entrer();
+  }
+
+  // ---- L'IA --------------------------------------------------------------------------
+  function ia() {
+    vue = { nom: "ia" };
+    onglet = null;
+    dessinerMenu();
+    corps.replaceChildren(el("header.gs-entete", el("div.gs-titre", el("h2", "IA"), el("p.note", "Demande à Claude, ou à une autre IA, de s'occuper de tes serveurs."))), pageIA());
   }
 
   // ---- Des fichiers lâchés sur la fenêtre --------------------------------------------

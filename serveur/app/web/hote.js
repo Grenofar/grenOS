@@ -44,7 +44,7 @@ function pageHote({ windows, admin }) {
     inter.disabled = !!attente;
     corps.replaceChildren(...[
       el("section.carte.ho-ligne", el("div", el("b", etat.actif ? "Ce PC est un serveur" : "Ce PC n'est pas un serveur"),
-        el("p.note", etat.actif ? `« ${etat.nom} », à l'adresse ${etat.adresses.join(" ou ") || "inconnue"}.${windows ? "" : " Rien ne tourne tant que personne n'est connecté."}` : "Allume l'interrupteur : un code s'affiche, à taper dans GrenServeurs sur l'autre PC.")), inter),
+        el("p.note", etat.actif ? `« ${etat.nom} », à l'adresse ${etat.adresses.join(" ou ") || "inconnue"}.${windows ? "" : " Rien ne tourne tant que personne n'est connecté."}${etat.passage ? " Il est derrière un mesh : ton réseau principal et les autres mesh de la maison peuvent aussi le joindre." : ""}` : "Allume l'interrupteur : un code s'affiche, à taper dans GrenServeurs sur l'autre PC.")), inter),
       attente ? el("section.carte.ho-code", ...(attente.code ? [
         el("p.sous", "Sur l'autre PC, ouvre GrenServeurs, « Ajouter un serveur », et tape :"),
         el("div.ho-grand", { "aria-live": "polite" }, attente.code),

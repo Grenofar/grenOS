@@ -24,6 +24,10 @@ pub struct Serveur {
     pub cle_hote: String,
     pub commande: String,
     pub systeme: String,
+    /// Les autres chemins vers lui : son adresse dans son réseau, le passage de
+    /// son mesh. On essaie tous ceux qui répondent.
+    #[serde(default)]
+    pub voies: Vec<(String, u16)>,
 }
 
 pub fn dossier() -> PathBuf {
@@ -100,7 +104,7 @@ pub fn garder(tr: Trouve) -> Result<Serveur, String> {
         nom = format!("{}-{n}", tr.nom);
         n += 1;
     }
-    let s = Serveur { id, nom, adresse: tr.adresse, port: tr.port, utilisateur: tr.utilisateur, cle_hote: tr.cle_hote, commande: tr.commande, systeme: tr.systeme };
+    let s = Serveur { id, nom, adresse: tr.adresse, port: tr.port, utilisateur: tr.utilisateur, cle_hote: tr.cle_hote, commande: tr.commande, systeme: tr.systeme, voies: tr.voies };
     v.push(s.clone());
     enregistrer(&v)?;
     Ok(s)
@@ -129,7 +133,7 @@ pub fn ajouter_par_lien(lien: &str, adresse: &str, port: Option<u16>) -> Result<
         nom: crate::commun::nom_propre(&x("nom")).ok_or_else(refus)?,
         cle_hote: cle_publique(&x("cle_hote")).ok_or_else(refus)?,
         port: port.or(d["port"].as_u64().and_then(|p| u16::try_from(p).ok())).unwrap_or(22),
-        utilisateur: x("utilisateur"), commande: x("commande"), systeme: x("systeme"),
+        utilisateur: x("utilisateur"), commande: x("commande"), systeme: x("systeme"), voies: Vec::new(),
     })
 }
 
@@ -207,13 +211,17 @@ pub fn fenetre_terminal(s: &Serveur) -> Result<(), String> {
         .spawn().map(|_| ()).map_err(|_| "Aucun terminal n'est installé sur ce PC.".into())
 }
 
+fn cle_refusee() -> String {
+    t("The server no longer recognizes this PC. Link it again with a new code.", "Le serveur ne reconnaît plus ce PC. Relie-le avec un nouveau code.").into()
+}
+
 /// Ce que ssh a dit, en français, pour quelqu'un qui n'est pas du métier.
 fn expliquer(s: &Serveur, brut: &str) -> String {
     let b = brut.to_lowercase();
     if b.contains("host key verification failed") || b.contains("identification has changed") || b.contains("no matching host key") {
         t("This isn't the same machine any more: its key changed. If you reinstalled it, link it again with a new code.", "Ce n'est plus la même machine : sa clé a changé. Si tu l'as réinstallée, relie-la avec un nouveau code.").into()
     } else if b.contains("permission denied") {
-        t("The server no longer recognizes this PC. Link it again with a new code.", "Le serveur ne reconnaît plus ce PC. Relie-le avec un nouveau code.").into()
+        cle_refusee()
     } else if b.contains("refused") || b.contains("timed out") || b.contains("no route") || b.contains("unreachable") || b.contains("resolve") || b.contains("closed") || b.contains("reset") {
         format!("{} ({}).", t("Off, or its address changed", "Éteint, ou son adresse a changé"), s.adresse)
     } else if b.trim().is_empty() {
@@ -235,8 +243,67 @@ pub struct Lien {
     erreurs: Mutex<String>,
 }
 
+/// Retient les chemins que le serveur annonce. Une adresse vide est celle d'un
+/// routeur qui ne sait pas la sienne : on garde celle qu'on lui connaissait.
+fn noter_voies(id: &str, annoncees: &Value) {
+    let Ok(a) = serde_json::from_value::<Vec<(String, u16)>>(annoncees.clone()) else { return };
+    let mut v = liste();
+    let Some(s) = v.iter_mut().find(|s| s.id == id) else { return };
+    let connues: Vec<(String, u16)> = std::iter::once((s.adresse.clone(), s.port)).chain(s.voies.clone()).collect();
+    let neuves = completer(&connues, a);
+    if !neuves.is_empty() && neuves != s.voies {
+        s.voies = neuves;
+        let _ = enregistrer(&v);
+    }
+}
+
+fn completer(connues: &[(String, u16)], annoncees: Vec<(String, u16)>) -> Vec<(String, u16)> {
+    let siennes: Vec<String> = annoncees.iter().map(|x| x.0.clone()).filter(|x| !x.is_empty()).collect();
+    annoncees.into_iter().filter_map(|(a, p)| {
+        let a = if a.is_empty() { connues.iter().find(|c| c.1 == p && !siennes.contains(&c.0)).map(|c| c.0.clone())? } else { a };
+        (adresse_valable(&a) && p > 0).then_some((a, p))
+    }).take(12).collect()
+}
+
+/// Lesquels de ces chemins répondent ? Tous essayés en même temps.
+fn repondent(voies: &[(String, u16)]) -> Vec<(String, u16)> {
+    use std::net::ToSocketAddrs;
+    std::thread::scope(|t| {
+        let fils: Vec<_> = voies.iter().map(|v| t.spawn(move || {
+            (v.0.as_str(), v.1).to_socket_addrs().ok()?.next().filter(|a| std::net::TcpStream::connect_timeout(a, Duration::from_millis(2500)).is_ok()).map(|_| v.clone())
+        })).collect();
+        fils.into_iter().filter_map(|f| f.join().ok().flatten()).collect()
+    })
+}
+
 impl Lien {
+    /// La connexion à ce serveur, par le premier chemin qui mène vraiment à lui.
+    /// Deux réseaux peuvent avoir la même adresse : c'est sa clé qui dit que
+    /// c'est lui, jamais l'adresse.
     pub fn ouvrir(s: &Serveur) -> Result<Arc<Lien>, String> {
+        let mut voies = vec![(s.adresse.clone(), s.port)];
+        s.voies.iter().for_each(|v| if !voies.contains(v) { voies.push(v.clone()) });
+        if voies.len() == 1 {
+            return Lien::ouvrir_par(s);
+        }
+        let (mut refus, mut autre) = (None, None);
+        for (adresse, port) in repondent(&voies) {
+            let essai = Serveur { adresse, port, ..s.clone() };
+            match Lien::ouvrir_par(&essai) {
+                Ok(l) => {
+                    if (&essai.adresse, essai.port) != (&s.adresse, s.port) {
+                        let _ = modifier(&s.id, None, Some(&essai.adresse), Some(essai.port));
+                    }
+                    return Ok(l);
+                }
+                Err(e) if e == cle_refusee() => refus = Some(e),
+                Err(e) => autre = Some(e),
+            }
+        }
+        Err(refus.or(autre).unwrap_or_else(|| expliquer(s, "connection timed out")))
+    }
+
+    fn ouvrir_par(s: &Serveur) -> Result<Arc<Lien>, String> {
         let mut enfant = ssh(s, &["-T"]).arg(format!("{} api", s.commande)).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
             .map_err(|e| format!("{} ({e})", t("The OpenSSH client is missing", "Le client OpenSSH manque")))?;
         let (entree, sortie, erreurs) = (enfant.stdin.take().ok_or("ssh")?, enfant.stdout.take().ok_or("ssh")?, enfant.stderr.take().ok_or("ssh")?);
@@ -325,7 +392,12 @@ impl Lien {
         match rx.recv_timeout(Duration::from_secs(60)) {
             Ok(r) => match r["erreur"].as_str() {
                 Some(e) => Err(e.into()),
-                None => Ok(r["ok"].clone()),
+                None => {
+                    if op == "etat" {
+                        noter_voies(&self.serveur.id, &r["ok"]["voies"]);
+                    }
+                    Ok(r["ok"].clone())
+                }
             },
             Err(RecvTimeoutError::Timeout) => Err(t("The server is taking too long to answer.", "Le serveur met trop longtemps à répondre.").into()),
             Err(_) => Err(self.pourquoi()),
@@ -456,10 +528,18 @@ pub fn prendre(s: &Serveur, distant: &str, dossier: &Path, avance: &mut dyn FnMu
 /// et c'est sa clé qui dit que c'est bien lui.
 pub fn retrouver(id: &str) -> Result<Serveur, String> {
     let s = trouver(id)?;
-    for a in crate::appairage::ports_ouverts(crate::appairage::candidats(), s.port) {
-        let essai = Serveur { adresse: a.to_string(), ..s.clone() };
-        if ssh(&essai, &["-T"]).arg(format!("{} version", s.commande)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success()) {
-            return modifier(id, None, Some(&essai.adresse), None);
+    let mut ports = vec![s.port];
+    s.voies.iter().for_each(|v| if !ports.contains(&v.1) { ports.push(v.1) });
+    // Notre réseau, puis celui de la box quand on est dans un mesh.
+    for tour in 0..2 {
+        let adresses = if tour == 0 { crate::appairage::candidats() } else { crate::appairage::candidats_amont() };
+        for port in &ports {
+            for a in crate::appairage::ports_ouverts(adresses.clone(), *port) {
+                let essai = Serveur { adresse: a.to_string(), port: *port, ..s.clone() };
+                if ssh(&essai, &["-T"]).arg(format!("{} version", s.commande)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success()) {
+                    return modifier(id, None, Some(&essai.adresse), Some(*port));
+                }
+            }
         }
     }
     Err(t("It isn't on your network right now. Is it switched on?", "Il n'est pas sur ton réseau en ce moment. Est-il allumé ?").into())
@@ -470,11 +550,23 @@ mod essais {
     use super::*;
 
     #[test]
+    fn les_chemins() {
+        let v = |x: &[(&str, u16)]| x.iter().map(|(a, p)| (a.to_string(), *p)).collect::<Vec<_>>();
+        // Le mesh n'a pas su dire son adresse : celle qui a marché reste.
+        let connues = v(&[("192.168.1.50", 47822), ("192.168.68.20", 47822)]);
+        assert_eq!(completer(&connues, v(&[("192.168.68.21", 47822), ("", 47822)])), v(&[("192.168.68.21", 47822), ("192.168.1.50", 47822)]));
+        assert_eq!(completer(&[], v(&[("", 47822), ("-oProxyCommand=x", 1), ("10.0.0.2", 22)])), v(&[("10.0.0.2", 22)]));
+        // Une liste d'avant la 0.2 se lit toujours.
+        let s: Serveur = serde_json::from_str(r#"{"id":"s1","nom":"nas","adresse":"192.168.1.20","port":22,"utilisateur":"root","cle_hote":"","commande":"grenserveur","systeme":"linux"}"#).unwrap();
+        assert!(s.voies.is_empty());
+    }
+
+    #[test]
     fn garder_renommer_retirer() {
         let d = std::env::temp_dir().join(format!("grenserveurs-{}", std::process::id()));
         std::env::set_var("GRENSERVEURS_DOSSIER", &d);
         let tr = |x: char, nom: &str| Trouve {
-            adresse: "192.168.1.20".into(), nom: nom.into(), port: 22, utilisateur: "root".into(), commande: "grenserveur".into(), systeme: "linux".into(),
+            adresse: "192.168.1.20".into(), nom: nom.into(), port: 22, utilisateur: "root".into(), commande: "grenserveur".into(), systeme: "linux".into(), voies: Vec::new(),
             cle_hote: format!("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI{}", x.to_string().repeat(43)),
         };
         let a = garder(tr('A', "salon")).unwrap();

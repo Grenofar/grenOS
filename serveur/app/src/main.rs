@@ -272,6 +272,38 @@ fn ouvrir_telechargements(app: AppHandle) -> Rep<()> {
     ouvrir(&app.path().download_dir().map_err(|e| e.to_string())?.to_string_lossy())
 }
 
+// ---- L'IA -------------------------------------------------------------------------
+
+/// Le programme que l'IA lancera. Sous Windows, il voyage dans l'application :
+/// on le pose chez la personne, à un endroit qui ne bouge pas.
+fn programme_ia() -> Rep<String> {
+    #[cfg(windows)]
+    {
+        let d = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA")?).join("GrenServeurs");
+        return poser_programme(&d).map(|f| f.to_string_lossy().into_owned());
+    }
+    #[cfg(unix)]
+    Ok("grenserveur".into())
+}
+
+#[tauri::command]
+async fn ia_etat() -> Rep<Value> {
+    ailleurs(|| Ok(json!({
+        "json": grenserveur::mcp::json_a_coller(&programme_ia()?), "permis": grenserveur::mcp::permis(),
+        "ia": grenserveur::mcp::ia_du_pc(), "journal": grenserveur::mcp::journal(),
+    }))).await
+}
+
+#[tauri::command]
+async fn ia_permettre(quoi: String) -> Rep<()> {
+    ailleurs(move || grenserveur::mcp::permettre(&quoi)).await
+}
+
+#[tauri::command]
+async fn ia_brancher(nom: String, oui: bool) -> Rep<()> {
+    ailleurs(move || grenserveur::mcp::brancher(&nom, &programme_ia()?, oui)).await
+}
+
 // ---- Être un serveur ----------------------------------------------------------------
 
 /// Peut-on changer ce PC sans rien demander de plus ? Sous Linux, pkexec pose
@@ -303,13 +335,17 @@ async fn hote_admin(app: AppHandle) -> Rep<()> {
 /// serait effacé un jour avec le reste.
 #[cfg(windows)]
 fn programme() -> Rep<PathBuf> {
+    poser_programme(&PathBuf::from(std::env::var_os("ProgramFiles").ok_or("ProgramFiles")?).join("grenOS Serveur"))
+}
+
+#[cfg(windows)]
+fn poser_programme(d: &Path) -> Rep<PathBuf> {
     const EXE: &[u8] = include_bytes!(env!("GRENSERVEUR_EXE"));
-    let d = PathBuf::from(std::env::var_os("ProgramFiles").ok_or("ProgramFiles")?).join("grenOS Serveur");
     let f = d.join("grenserveur.exe");
     if std::fs::read(&f).is_ok_and(|x| x == EXE) {
         return Ok(f);
     }
-    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     // Un PC connecté tient l'ancien fichier ouvert : Windows veut bien le
     // renommer, pas l'écraser.
     let _ = std::fs::remove_file(d.join("ancien.exe"));
@@ -414,7 +450,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             depart, choisir, hote_admin, serveurs, ma_cle, ajouter, modifier, retirer, retrouver, demander, suivre, signaler, raccrocher, terminal, ouvrir_page,
-            envoyer, prendre, ouvrir_telechargements, hote_etat, hote_agir, hote_relier, hote_annuler
+            envoyer, prendre, ouvrir_telechargements, ia_etat, ia_permettre, ia_brancher, hote_etat, hote_agir, hote_relier, hote_annuler
         ])
         .setup(|app| {
             let f = tauri::WebviewWindowBuilder::new(app, "principale", tauri::WebviewUrl::App("index.html".into()))

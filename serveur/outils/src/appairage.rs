@@ -121,6 +121,9 @@ pub fn cle_publique(texte: &str) -> Option<String> {
 
 /// Ce que le serveur dit de lui au PC qui va le gérer.
 pub struct Moi {
+    /// Les chemins vers ce serveur, prêts un peu après le code : demander un
+    /// passage au routeur prend deux secondes, et le code n'attend pas.
+    pub voies: std::sync::Mutex<Option<std::thread::JoinHandle<(crate::passage::Appairage, Value)>>>,
     pub cle_hote: String,
     pub port: u16,
     pub utilisateur: String,
@@ -152,11 +155,13 @@ fn recevoir(conn: TcpStream, k: &[u8; 32], moi: &Moi) -> Result<(String, String)
     }
     let d: Value = serde_json::from_str(&corps).map_err(|e| e.to_string())?;
     let publique = cle_publique(champ(&d, "cle")).ok_or("clé refusée")?;
+    let voies = moi.voies.lock().unwrap_or_else(|e| e.into_inner()).take().and_then(|f| f.join().ok());
     let nom = crate::commun::nom_propre(champ(&d, "nom")).unwrap_or_else(|| "pc".into());
     crate::hote::autoriser(&publique, &nom)?;
     let reponse = json!({
         "nom": crate::commun::nom_machine(), "cle_hote": moi.cle_hote, "port": moi.port, "utilisateur": moi.utilisateur,
         "commande": moi.commande, "systeme": if cfg!(windows) { "windows" } else { "linux" }, "version": crate::VERSION,
+        "voies": voies.as_ref().map(|v| v.1.clone()),
     }).to_string();
     let p = preuve(k, "serveur", &[&na, &nb, &pa, &reponse]);
     ecrire(&mut ecrit, &json!({"corps": reponse, "preuve": p}))?;
@@ -170,6 +175,7 @@ pub fn attendre(moi: &Moi, port: u16, duree: Option<Duration>, prevenir: impl Fn
     prise.set_nonblocking(true).map_err(|e| e.to_string())?;
     let code = nouveau_code();
     let k = cle(&code);
+    *moi.voies.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::thread::spawn(move || crate::passage::Appairage::ouvrir(port)));
     prevenir(&code);
     let debut = Instant::now();
     let mut rates = 0;
@@ -280,6 +286,8 @@ pub struct Trouve {
     pub utilisateur: String,
     pub commande: String,
     pub systeme: String,
+    /// Tous les chemins vers lui, le nôtre compris.
+    pub voies: Vec<(String, u16)>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -312,11 +320,22 @@ fn echanger(adresse: SocketAddr, affichee: &str, k: &[u8; 32], publique: &str, n
     }
     let d: Value = serde_json::from_str(corps).map_err(|e| autre(e.to_string()))?;
     let refus = || Rate::Autre("réponse incomplète".into());
+    // Une adresse vide est celle d'un routeur qui ne sait pas la sienne : c'est
+    // celle qui vient de répondre.
+    let mut voies: Vec<(String, u16)> = serde_json::from_value(d["voies"].clone()).unwrap_or_default();
+    voies.iter_mut().filter(|v| v.0.is_empty()).for_each(|v| v.0 = affichee.into());
+    voies.retain(|v| adresse_valable(&v.0) && v.1 > 0);
+    let port = d["port"].as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p > 0).ok_or_else(refus)?;
+    // On l'a trouvé à l'adresse d'un routeur : le port est celui du passage.
+    let port = voies.iter().find(|v| v.0 == affichee).map_or(port, |v| v.1);
+    voies.retain(|v| *v != (affichee.to_string(), port));
+    voies.insert(0, (affichee.into(), port));
     Ok(Trouve {
+        voies,
         adresse: affichee.into(),
         nom: crate::commun::nom_propre(champ(&d, "nom")).ok_or_else(refus)?,
         cle_hote: cle_publique(champ(&d, "cle_hote")).ok_or_else(refus)?,
-        port: d["port"].as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p > 0).ok_or_else(refus)?,
+        port,
         utilisateur: champ(&d, "utilisateur").into(),
         commande: champ(&d, "commande").into(),
         systeme: champ(&d, "systeme").into(),
@@ -325,8 +344,13 @@ fn echanger(adresse: SocketAddr, affichee: &str, k: &[u8; 32], publique: &str, n
 
 /// Les adresses IPv4 de ce PC et leur préfixe, sans la boucle locale.
 pub fn adresses_locales() -> Vec<(Ipv4Addr, u8)> {
+    interfaces().into_iter().map(|(_, a, p)| (a, p)).collect()
+}
+
+/// Les mêmes, avec le nom de la carte réseau (vide sous Windows).
+pub fn interfaces() -> Vec<(String, Ipv4Addr, u8)> {
     #[cfg(unix)]
-    let v: Vec<(Ipv4Addr, u8)> = {
+    let v: Vec<(String, Ipv4Addr, u8)> = {
         // getifaddrs plutôt que le programme `ip` : un conteneur nu ne l'a pas.
         let mut v = Vec::new();
         // SAFETY: la liste vient de getifaddrs, est lue telle quelle, puis rendue.
@@ -339,7 +363,8 @@ pub fn adresses_locales() -> Vec<(Ipv4Addr, u8)> {
                     if !i.ifa_addr.is_null() && !i.ifa_netmask.is_null() && (*i.ifa_addr).sa_family as i32 == libc::AF_INET {
                         let a = u32::from_be((*(i.ifa_addr as *const libc::sockaddr_in)).sin_addr.s_addr);
                         let m = u32::from_be((*(i.ifa_netmask as *const libc::sockaddr_in)).sin_addr.s_addr);
-                        v.push((Ipv4Addr::from(a), m.leading_ones() as u8));
+                        let nom = std::ffi::CStr::from_ptr(i.ifa_name).to_string_lossy().into_owned();
+                        v.push((nom, Ipv4Addr::from(a), m.leading_ones() as u8));
                     }
                     p = i.ifa_next;
                 }
@@ -349,9 +374,9 @@ pub fn adresses_locales() -> Vec<(Ipv4Addr, u8)> {
         v
     };
     #[cfg(windows)]
-    let v: Vec<(Ipv4Addr, u8)> = crate::commun::powershell("Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object { \"$($_.IPAddress)/$($_.PrefixLength)\" }").1
-        .lines().filter_map(|l| { let (a, p) = l.trim().split_once('/')?; Some((a.parse().ok()?, p.parse().ok()?)) }).collect();
-    v.into_iter().filter(|(a, _)| !a.is_loopback() && !a.is_link_local()).collect()
+    let v: Vec<(String, Ipv4Addr, u8)> = crate::commun::powershell("Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object { \"$($_.IPAddress)/$($_.PrefixLength)\" }").1
+        .lines().filter_map(|l| { let (a, p) = l.trim().split_once('/')?; Some((String::new(), a.parse().ok()?, p.parse().ok()?)) }).collect();
+    v.into_iter().filter(|(_, a, _)| !a.is_loopback() && !a.is_link_local()).collect()
 }
 
 /// Les voisins que ce PC a déjà vus : les conteneurs Docker y sont, alors que
@@ -359,6 +384,16 @@ pub fn adresses_locales() -> Vec<(Ipv4Addr, u8)> {
 fn voisins() -> Vec<Ipv4Addr> {
     let texte = if cfg!(windows) { crate::commun::sortie("arp", &["-a"]).1 } else { crate::commun::lire("/proc/net/arp") };
     texte.lines().filter_map(|l| l.split_whitespace().next()?.parse().ok()).collect()
+}
+
+/// Les réseaux au-dessus du nôtre : celui de la box, quand ce PC est dans un
+/// mesh. Un serveur y est peut-être, ou le routeur d'un autre mesh qui mène à
+/// lui.
+pub fn candidats_amont() -> Vec<Ipv4Addr> {
+    crate::passage::amonts().into_iter().flat_map(|a| {
+        let base = u32::from(a) & 0xffff_ff00;
+        (base + 1..base + 255).map(Ipv4Addr::from)
+    }).collect()
 }
 
 /// Toutes les adresses à essayer sur les réseaux de ce PC.
@@ -431,30 +466,35 @@ pub fn adresse_valable(a: &str) -> bool {
 /// Trouver le serveur qui affiche ce code, et s'y présenter.
 pub fn rejoindre(code: &str, adresse: Option<&str>, publique: &str, nom: &str) -> Result<Trouve, String> {
     let code = normaliser(code).ok_or(t("A code is 8 letters or digits, like K7Q2-M9XA.", "Un code fait 8 lettres ou chiffres, comme K7Q2-M9XA."))?;
-    let cibles: Vec<(SocketAddr, String)> = match adresse.map(str::trim).filter(|a| !a.is_empty()) {
-        Some(a) => vec![resoudre(a)?],
-        None => ports_ouverts(candidats(), PORT).into_iter().map(|a| (SocketAddr::new(IpAddr::V4(a), PORT), a.to_string())).collect(),
-    };
-    if cibles.is_empty() {
-        return Err(t("No server is waiting on your network. On the server, type: grenserveur link", "Aucun serveur n'attend sur ton réseau. Sur le serveur, tape : grenserveur relier").into());
-    }
     let k = cle(&code);
     let mut derniere = None;
-    // 127.0.0.1 en dernier : un conteneur publié sur ce PC répond aussi par sa
-    // vraie adresse, qui reste valable depuis ailleurs.
-    let (boucle, mut ordre): (Vec<_>, Vec<_>) = cibles.into_iter().partition(|(a, _)| a.ip().is_loopback());
-    ordre.extend(boucle);
-    for (a, affichee) in ordre {
-        match echanger(a, &affichee, &k, publique, nom) {
-            Ok(tr) => return Ok(tr),
-            // Un autre serveur, avec un autre code, peut attendre aussi.
-            Err(e) => if derniere != Some(Rate::MauvaisCode) { derniere = Some(e) },
+    let scruter = |v: Vec<Ipv4Addr>| ports_ouverts(v, PORT).into_iter().map(|a| (SocketAddr::new(IpAddr::V4(a), PORT), a.to_string())).collect::<Vec<_>>();
+    // D'abord notre réseau. Puis celui au-dessus : ce PC est peut-être dans un
+    // mesh, et le serveur derrière la box ou dans un autre mesh.
+    for tour in 0..2 {
+        let cibles: Vec<(SocketAddr, String)> = match (adresse.map(str::trim).filter(|a| !a.is_empty()), tour) {
+            (Some(a), 0) => vec![resoudre(a)?],
+            (Some(_), _) => break,
+            (None, 0) => scruter(candidats()),
+            (None, _) => scruter(candidats_amont()),
+        };
+        // 127.0.0.1 en dernier : un conteneur publié sur ce PC répond aussi par sa
+        // vraie adresse, qui reste valable depuis ailleurs.
+        let (boucle, mut ordre): (Vec<_>, Vec<_>) = cibles.into_iter().partition(|(a, _)| a.ip().is_loopback());
+        ordre.extend(boucle);
+        for (a, affichee) in ordre {
+            match echanger(a, &affichee, &k, publique, nom) {
+                Ok(tr) => return Ok(tr),
+                // Un autre serveur, avec un autre code, peut attendre aussi.
+                Err(e) => if derniere != Some(Rate::MauvaisCode) { derniere = Some(e) },
+            }
         }
     }
     Err(match derniere {
         Some(Rate::MauvaisCode) => t("That's not the code shown on the server.", "Ce n'est pas le code affiché sur le serveur.").into(),
         Some(Rate::Autre(e)) => format!("{} ({e})", t("The server doesn't answer. Is it still showing its code?", "Le serveur ne répond pas. Affiche-t-il encore son code ?")),
-        None => String::new(),
+        None => t("No server is waiting, neither on your network nor behind your box. On the server, type: grenserveur link. If it is behind a mesh, that mesh must allow UPnP.",
+            "Aucun serveur n'attend, ni sur ton réseau ni derrière ta box. Sur le serveur, tape : grenserveur relier. S'il est derrière un mesh, l'UPnP doit y être allumé.").into(),
     })
 }
 

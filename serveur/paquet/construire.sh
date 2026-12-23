@@ -45,7 +45,7 @@ programme() {
 services() { # port
   sed "s/@PORT@/$1/" "$ici/systeme/commun/grenos-ssh.socket" > "$travail/socket"
   pose 644 "$travail/socket" /usr/lib/systemd/system/grenos-ssh.socket
-  pose 644 "$ici/systeme/commun/grenos-ssh@.service" /usr/lib/systemd/system/grenos-ssh@.service
+  for u in grenos-ssh@.service grenos-passages.service grenos-passages.timer; do pose 644 "$ici/systeme/commun/$u" "/usr/lib/systemd/system/$u"; done
   echo "$1" > "$travail/port"
   pose 644 "$travail/port" /usr/share/grenos-serveur/port
 }
