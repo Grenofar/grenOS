@@ -318,7 +318,7 @@ fn principal(args: &[String]) -> i32 {
             0
         }
         "etat" | "status" => if un(1).is_empty() { etats(gestion::liste()) } else { serveur(&|s| etats(vec![s])) },
-        "ssh" => serveur(&|s| gestion::terminal(&s)),
+        "ssh" => serveur(&|s| gestion::terminal(&s, args.iter().any(|a| a == "--fenetre"))),
         "lancer" | "run" => lancer(reste),
         "envoyer" | "send" => serveur(&|s| {
             let mut code = 0;

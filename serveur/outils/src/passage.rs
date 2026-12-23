@@ -36,6 +36,17 @@ struct Interface {
 }
 
 fn interfaces() -> Vec<Interface> {
+    #[cfg(windows)]
+    {
+        // Les cartes de WSL, VirtualBox ou d'un VPN ne mènent à aucun mesh, et
+        // chacune prend des secondes à explorer. Sauf si c'est par elle que ce PC
+        // sort (un commutateur Hyper-V prend la place de la vraie carte).
+        let m = crate::appairage::principale();
+        return crate::appairage::interfaces().into_iter()
+            .filter(|(n, a, _)| prive(*a) && (Some(*a) == m || !["vethernet", "virtualbox", "vmware", "hyper-v", "tailscale", "wireguard", "zerotier", "vpn", "tap-"].iter().any(|p| n.to_lowercase().contains(p))))
+            .map(|(nom, adresse, _)| Interface { nom, adresse }).collect();
+    }
+    #[cfg(not(windows))]
     crate::appairage::interfaces().into_iter()
         .filter(|(n, a, _)| prive(*a) && !["docker", "br-", "veth", "virbr", "lxc", "tun", "tap", "wg", "tailscale", "podman"].iter().any(|p| n.starts_with(p)))
         .map(|(nom, adresse, _)| Interface { nom, adresse }).collect()

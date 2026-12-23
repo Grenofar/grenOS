@@ -161,3 +161,8 @@ code { font-family: var(--mono); font-size: .92em; padding: 2px 7px; border-radi
 .ho .ligne .bouton-icone svg { width: 17px; height: 17px; }
 .ho-savoir { display: flex; gap: 14px; background: none; }
 .ho-savoir svg { width: 22px; height: 22px; flex: none; color: var(--accent-clair); }
+
+.ho-code .progression { width: min(420px, 100%); }
+
+/* Une nouvelle version, sous Windows. */
+.nouvelle { position: fixed; right: 20px; bottom: 20px; z-index: 30; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 14px; background: var(--surface-pleine); border: 1px solid var(--bord); box-shadow: var(--ombre); font-size: 13px; }

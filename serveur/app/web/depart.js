@@ -22,4 +22,9 @@ function pageChoix() {
   document.body.prepend(el("div.aurore", el("div.tache.t1"), el("div.tache.t2")));
   const role = sessionStorage.role || d.role;
   (role === "gerer" ? pageGerer : role === "hote" ? pageHote : pageChoix)(d);
+  const v = await api.appeler("nouvelle_version").catch(() => null);
+  if (v) {
+    const b = el("div.nouvelle", { role: "status" }, el("span", el("b", `GrenServeurs ${v} est sorti.`), ` Tu as la ${d.version}.`), bouton("Télécharger", "prendre", () => api.appeler("telecharger_version"), ".petit.principal"), outil("Plus tard", "croix", () => b.remove()));
+    document.body.append(b);
+  }
 })();

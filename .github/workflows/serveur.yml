@@ -164,7 +164,7 @@ jobs:
           Get-ChildItem dist
       - name: Un vrai Windows devient un serveur, et se gere
         shell: pwsh
-        run: ./serveur/windows/essai.ps1 serveur\outils\target\release\grenserveur.exe dist\GrenServeurs.exe "$PWD\fenetre.png"
+        run: ./serveur/windows/essai.ps1 serveur\outils\target\release\grenserveur.exe dist\GrenServeurs.exe "$PWD\fenetre.png" -Linux
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -175,9 +175,32 @@ jobs:
         with:
           name: windows
           path: dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-programme
+          path: serveur\outils\target\release\grenserveur.exe
+          retention-days: 7
+
+  # Le Windows des gens. SSH n'y est pas, et Windows met des minutes a l'ajouter :
+  # c'est ce que les Windows Server de GitHub ne montrent pas.
+  windows-11:
+    needs: windows
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-programme
+          path: prog
+      - name: Un vrai Windows 11 devient un serveur, et se gere
+        shell: pwsh
+        run: ./serveur/windows/essai.ps1 "$PWD\prog\grenserveur.exe"
 
   publier:
-    needs: [paquets, image, windows]
+    needs: [paquets, image, windows, windows-11]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20

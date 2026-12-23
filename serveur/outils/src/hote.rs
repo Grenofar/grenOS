@@ -18,10 +18,42 @@ const MINUTEUR: &str = "grenos-passages.timer";
 
 pub fn fichier_autorises() -> PathBuf {
     if cfg!(windows) {
-        PathBuf::from(std::env::var_os("ProgramData").unwrap_or_else(|| "C:\\ProgramData".into())).join("ssh").join("administrators_authorized_keys")
+        if cles_des_administrateurs(&lire(reglages_windows())) {
+            dossier_ssh_windows().join("administrators_authorized_keys")
+        } else {
+            crate::commun::maison().join(".ssh").join("authorized_keys")
+        }
     } else {
         dossier_serveur().join("authorized_keys")
     }
+}
+
+fn dossier_ssh_windows() -> PathBuf {
+    PathBuf::from(std::env::var_os("ProgramData").unwrap_or_else(|| "C:\\ProgramData".into())).join("ssh")
+}
+
+fn reglages_windows() -> PathBuf {
+    dossier_ssh_windows().join("sshd_config")
+}
+
+/// Les lignes qui comptent de sshd_config : (mot en minuscules, reste).
+fn reglages(texte: &str) -> impl Iterator<Item = (String, &str)> {
+    texte.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(|l| {
+        let (k, v) = l.split_once(|c: char| c.is_whitespace() || c == '=').unwrap_or((l, ""));
+        (k.to_ascii_lowercase(), v.trim_matches(|c: char| c.is_whitespace() || c == '='))
+    })
+}
+
+/// Où sshd cherche-t-il la clé d'un administrateur ? D'origine, dans un fichier
+/// à part ; beaucoup de guides font enlever ces deux lignes, et c'est alors dans
+/// le dossier de la personne. Pas encore de réglages : ceux d'origine.
+fn cles_des_administrateurs(texte: &str) -> bool {
+    texte.trim().is_empty() || reglages(texte).any(|(k, v)| k == "authorizedkeysfile" && v.contains("administrators_authorized_keys"))
+}
+
+/// Les réglages généraux, avant le premier « Match ».
+fn reglage<'a>(texte: &'a str, nom: &str) -> Option<&'a str> {
+    reglages(texte).take_while(|(k, _)| k != "match").find(|(k, _)| k == nom).map(|(_, v)| v)
 }
 
 /// Les PC autorisés : (clé, nom).
@@ -89,7 +121,14 @@ fn poser(lignes: &[String]) -> Result<(), String> {
         // administrateurs peut y écrire. Les SID, pas les noms : « Administrateurs »
         // ne s'écrit pas pareil dans toutes les langues.
         let c = f.to_string_lossy().into_owned();
-        if !reussit("icacls", &[&c, "/inheritance:r", "/grant:r", "*S-1-5-32-544:F", "/grant:r", "*S-1-5-18:F"]) {
+        #[cfg_attr(unix, allow(unused_mut))]
+        let mut a = vec![c, "/inheritance:r".into(), "/grant:r".into(), "*S-1-5-32-544:F".into(), "/grant:r".into(), "*S-1-5-18:F".into()];
+        #[cfg(windows)]
+        if !f.starts_with(dossier_ssh_windows()) {
+            // Dans le dossier de la personne, ce fichier reste aussi à elle.
+            a.extend(crate::commun::mon_sid().into_iter().flat_map(|m| ["/grant:r".to_string(), format!("*{m}:F")]));
+        }
+        if !reussit("icacls", &a.iter().map(String::as_str).collect::<Vec<_>>()) {
             return Err("Windows a refusé de protéger le fichier des clés.".into());
         }
     }
@@ -115,6 +154,9 @@ fn cle_hote() -> Result<String, String> {
 }
 
 pub fn port_ssh() -> u16 {
+    if cfg!(windows) {
+        return reglage(&lire(reglages_windows()), "port").and_then(|p| p.parse().ok()).unwrap_or(22);
+    }
     std::env::var("GRENOS_PORT_SSH").ok().and_then(|v| v.parse().ok())
         .or_else(|| lire(dossier_serveur().join("port")).trim().parse().ok())
         .or_else(|| lire("/usr/share/grenos-serveur/port").trim().parse().ok())
@@ -258,7 +300,14 @@ pub fn etat() -> Value {
 }
 
 pub fn activer() -> Result<(), String> {
+    activer_en_disant(&|_| {})
+}
+
+/// `dire` : où en est Windows, en pour cent, quand il doit d'abord installer
+/// son serveur SSH. Cinq minutes parfois : sans rien voir, on croit à une panne.
+pub fn activer_en_disant(dire: &dyn Fn(u32)) -> Result<(), String> {
     if cfg!(windows) {
+        installer_ssh_windows(dire);
         return activer_windows();
     }
     cle_hote()?;
@@ -277,6 +326,7 @@ pub fn desactiver() -> Result<(), String> {
         // Le serveur SSH était là avant nous : il est à la personne, on ne fait
         // qu'oublier les PC autorisés ici.
         if !marque_ssh().exists() {
+            crate::commun::powershell("Remove-NetFirewallRule -Name grenserveur-ssh");
             return oublier(None).map(|_| ());
         }
         reussit("schtasks", &["/Delete", "/F", "/TN", "grenOS Serveur"]);
@@ -298,6 +348,38 @@ pub fn desactiver() -> Result<(), String> {
 /// « C'est grenOS Serveur qui a ajouté OpenSSH à ce Windows. »
 fn marque_ssh() -> PathBuf {
     dossier_serveur().join("ssh-ajoute")
+}
+
+/// Par DISM, et non par PowerShell : lui dit où il en est, et ne commence pas
+/// par chercher des minutes durant ce que Windows Update propose. S'il échoue,
+/// `activer_windows` réessaie à sa façon.
+fn installer_ssh_windows(dire: &dyn Fn(u32)) {
+    if crate::commun::powershell("(Get-Service sshd -ErrorAction SilentlyContinue).Name").1.trim() == "sshd" {
+        return;
+    }
+    dire(0);
+    let dism = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("System32\\Dism.exe");
+    let Ok(mut e) = crate::commun::programme(&dism.to_string_lossy()).args(["/Online", "/NoRestart", "/Add-Capability", "/CapabilityName:OpenSSH.Server~~~~0.0.1.0"])
+        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn() else { return };
+    if let Some(mut s) = e.stdout.take() {
+        use std::io::Read;
+        let (mut t, mut texte) = ([0u8; 256], String::new());
+        while let Ok(n @ 1..) = s.read(&mut t) {
+            texte.push_str(&String::from_utf8_lossy(&t[..n]));
+            if let Some(p) = pourcentage(&texte) {
+                dire(p);
+            }
+            texte = texte.split_off(texte.char_indices().rev().nth(120).map_or(0, |x| x.0));
+        }
+    }
+    let _ = e.wait();
+}
+
+/// Le dernier « 40.0% » (ou « 40,0 % ») d'un texte.
+fn pourcentage(t: &str) -> Option<u32> {
+    let avant = t[..t.rfind('%')?].trim_end();
+    let debut = avant.rfind(|c: char| !c.is_ascii_digit() && c != '.' && c != ',').map_or(0, |i| i + avant[i..].chars().next().map_or(1, char::len_utf8));
+    avant[debut..].split(['.', ',']).next()?.parse().ok().filter(|p| *p <= 100)
 }
 
 /// Le serveur OpenSSH de Microsoft. S'il était déjà là, ses réglages sont
@@ -326,19 +408,61 @@ if ($neuf) {
   Set-Content "$env:ProgramData\grenserveur\ssh-ajoute" 'grenOS Serveur'
   New-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -DisplayName 'grenOS Serveur (SSH)' -Direction Inbound -Protocol TCP -LocalPort 22 -RemoteAddress LocalSubnet -Action Allow | Out-Null
 }
+if ("$((Get-Service sshd).Status)" -ne 'Running') { throw 'arrete' }
 if (Test-Path "$env:ProgramData\grenserveur\ssh-ajoute") {
   # La maison entiere, pas seulement ce reseau : un PC derriere la box, un autre mesh.
   Set-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -RemoteAddress LocalSubnet,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12
+} else {
+  # SSH etait deja la : ses reglages restent a la personne. Mais Windows ne le
+  # laisse souvent entrer que sur un reseau dit prive, et le Wi-Fi de la maison
+  # est presque toujours dit public. Une regle a nous, pour la maison seulement.
+  $port = 22
+  foreach ($l in Get-Content "$env:ProgramData\ssh\sshd_config") { if ($l -match '^\s*Match\s') { break }; if ($l -match '^\s*Port\s+(\d+)') { $port = [int]$Matches[1]; break } }
+  Get-NetFirewallRule -Name 'grenserveur-ssh' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+  New-NetFirewallRule -Name 'grenserveur-ssh' -DisplayName 'grenOS Serveur (SSH)' -Direction Inbound -Protocol TCP -LocalPort $port -Profile Any -RemoteAddress LocalSubnet,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12 -Action Allow | Out-Null
 }
 'ok'
 "#;
     let (bien, s) = crate::commun::powershell(SCRIPT);
     if !bien || !s.contains("ok") {
-        return Err("Windows n'a pas pu installer son serveur SSH. Il faut Internet et un compte administrateur.".into());
+        return Err("Windows n'a pas pu installer ou allumer son serveur SSH. Il faut Internet et un compte administrateur.".into());
+    }
+    if reglage(&lire(reglages_windows()), "pubkeyauthentication").is_some_and(|v| v.eq_ignore_ascii_case("no")) {
+        return Err("Le serveur SSH de ce Windows est réglé pour refuser les clés (PubkeyAuthentication no, dans C:\\ProgramData\\ssh\\sshd_config). Enlève cette ligne, puis réessaie.".into());
     }
     if let Ok(soi) = std::env::current_exe() {
         reussit("schtasks", &["/Create", "/F", "/RU", "SYSTEM", "/SC", "MINUTE", "/MO", "30", "/TN", "grenOS Serveur", "/TR", &format!("\"{}\" passages", soi.display())]);
     }
     std::fs::create_dir_all(crate::stockage::racine()).map_err(|e| e.to_string())?;
     cle_hote().map(|_| ())
+}
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+
+    const DE_MICROSOFT: &str = "#Port 22\r\nAuthorizedKeysFile\t.ssh/authorized_keys\r\nMatch Group administrators\r\n       AuthorizedKeysFile __PROGRAMDATA__/ssh/administrators_authorized_keys\r\n";
+
+    #[test]
+    fn ou_windows_cherche_les_cles() {
+        assert!(cles_des_administrateurs("") && cles_des_administrateurs(DE_MICROSOFT));
+        let guide = DE_MICROSOFT.replace("Match Group", "#Match Group").replace("       Auth", "#      Auth");
+        assert!(!cles_des_administrateurs(&guide));
+    }
+
+    #[test]
+    fn ou_en_est_dism() {
+        assert_eq!(pourcentage("\r[==          4.5%            ] "), Some(4));
+        assert_eq!(pourcentage("[=====20.0%   ]\r[=========  40,0 %==   ]"), Some(40));
+        assert_eq!(pourcentage("[==========================100.0%==========================]\r\nTermin\u{fffd}."), Some(100));
+        assert_eq!((pourcentage("Outil Gestion"), pourcentage("%"), pourcentage("é%")), (None, None, None));
+    }
+
+    #[test]
+    fn les_reglages_de_ssh() {
+        assert_eq!(reglage(DE_MICROSOFT, "port"), None);
+        assert_eq!(reglage(&format!("Port 2222\n{DE_MICROSOFT}"), "port"), Some("2222"));
+        assert_eq!(reglage("PubkeyAuthentication = no\nMatch User x\nPort 5", "pubkeyauthentication"), Some("no"));
+        assert_eq!(reglage("Match User x\nPort 5", "port"), None);
+    }
 }

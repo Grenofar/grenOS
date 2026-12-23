@@ -2,6 +2,12 @@
   "lisez-moi": "Les nouveautés de grenOS Serveur et de GrenServeurs, à eux : ni celles de grenOS, ni celles de la Console. La première entrée porte la version de serveur/VERSION (serveur.yml le vérifie) et devient le texte de la publication.",
   "nouveautes": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-23",
+      "titre": "Windows : la connexion SSH, réparée et visible",
+      "texte": "Un Windows avec plusieurs cartes réseau (WSL, VirtualBox, un VPN) affichait son code, puis l'autre PC disait « Le serveur ne répond pas » : il répond maintenant tout de suite. Sur Windows 11, installer le serveur SSH prend parfois cinq minutes, et rien ne le montrait : la fenêtre dit maintenant où il en est. Un Windows dont le terminal SSH est PowerShell, dont le SSH était déjà réglé à la main, ou dont le réseau est dit « public » répond enfin. Une clé que d'autres comptes pouvaient lire est refermée toute seule. L'adresse à donner n'est plus celle d'une carte virtuelle. Le terminal qui n'arrive pas à s'ouvrir dit pourquoi, au lieu de disparaître. Et GrenServeurs prévient, sous Windows, quand une nouvelle version est sortie."
+    },
+    {
       "version": "0.4.0",
       "date": "2026-12-23",
       "titre": "« sudo » et les mots de passe, dans la page Commandes",
