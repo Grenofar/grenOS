@@ -1,0 +1,10 @@
+#!/bin/sh
+# grenserveurs : un PC devenu serveur avec la 0.1.0 ou la 0.1.1, par la fenêtre,
+# a un dossier de clés ouvert au groupe, et son serveur SSH refuse toutes les
+# clés. La mise à jour le répare : pas besoin de le relier de nouveau.
+set -e
+if [ "$1" = configure ]; then
+  [ -d /etc/grenos-serveur ] && chmod 755 /etc/grenos-serveur
+  [ -d /run/systemd/system ] && { systemctl daemon-reload || true; }
+fi
+exit 0

@@ -2,6 +2,12 @@
   "lisez-moi": "Les nouveautés de grenOS Serveur et de GrenServeurs, à eux : ni celles de grenOS, ni celles de la Console. La première entrée porte la version de serveur/VERSION (serveur.yml le vérifie) et devient le texte de la publication.",
   "nouveautes": [
     {
+      "version": "0.1.2",
+      "date": "2026-12-23",
+      "titre": "Un PC devenu serveur par la fenêtre accepte enfin le tien",
+      "texte": "Le code était accepté, puis « Le serveur ne reconnaît plus ce PC » : le dossier des clés était créé avec des droits trop larges, et le serveur SSH les refusait toutes. C'est corrigé. Sur un PC déjà relié, la mise à jour suffit : pas de nouveau code."
+    },
+    {
       "version": "0.1.1",
       "date": "2026-12-22",
       "titre": "Le créateur de clé USB sait mettre grenOS Serveur sur une clé",

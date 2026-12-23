@@ -65,12 +65,23 @@ fn raccrocher() {
     }
 }
 
+/// Le dossier des clés, à root seul en écriture : sinon dropbear écarte tout
+/// ce qu'il contient. Répare aussi un dossier né avant la 0.1.2.
+#[cfg(unix)]
+fn serrer() {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(dossier_serveur(), std::fs::Permissions::from_mode(0o755));
+}
+#[cfg(windows)]
+fn serrer() {}
+
 fn poser(lignes: &[String]) -> Result<(), String> {
     let f = fichier_autorises();
     let texte = if lignes.is_empty() { String::new() } else { lignes.join("\n") + "\n" };
     // Lisible par tous : des clés PUBLIQUES, et la fenêtre montre qui gère ce PC
     // sans demander le mot de passe.
     crate::commun::ecrire(&f, &texte, false).map_err(|e| format!("{} : {e}", f.display()))?;
+    serrer();
     if cfg!(windows) {
         // sshd refuse ce fichier si quelqu'un d'autre que SYSTEM et les
         // administrateurs peut y écrire. Les SID, pas les noms : « Administrateurs »
@@ -228,6 +239,7 @@ pub fn activer() -> Result<(), String> {
         return activer_windows();
     }
     cle_hote()?;
+    serrer();
     std::fs::create_dir_all(crate::stockage::racine()).map_err(|e| e.to_string())?;
     if !reussit("systemctl", &["enable", "--now", SOCKET]) {
         return Err("Le service SSH de grenOS Serveur n'a pas démarré.".into());

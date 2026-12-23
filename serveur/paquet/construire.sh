@@ -89,6 +89,7 @@ pose 755 "$app" /usr/bin/grenserveurs
 pose 644 "$ici/systeme/grenserveurs.desktop" /usr/share/applications/grenserveurs.desktop
 pose 644 "$ici/systeme/grenserveurs.policy" /usr/share/polkit-1/actions/fr.grenos.serveur.policy
 pose 644 "$ici/app/icons/icon.png" /usr/share/icons/hicolor/256x256/apps/grenserveurs.png
+install -m 755 "$ici/paquet/app.postinst" "$r/DEBIAN/postinst"
 install -m 755 "$ici/paquet/app.prerm" "$r/DEBIAN/prerm"
 install -m 755 "$ici/paquet/app.postrm" "$r/DEBIAN/postrm"
 fini grenserveurs "libc6, libgcc-s1, openssh-client, dropbear-bin, polkitd, pkexec, libwebkit2gtk-4.1-0, libgtk-3-0t64 | libgtk-3-0" "Conflicts: grenos-serveur" "GrenServeurs : gérer ses serveurs, ou faire de ce PC un serveur"

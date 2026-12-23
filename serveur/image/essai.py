@@ -173,11 +173,16 @@ def devenir_serveur():
     # Sans WebKit : ici on n'essaie pas la fenêtre, mais ce qu'elle lance.
     m.commande("dpkg -i --force-depends /root/app.deb", 60)
     exige("disabled" in m.commande("systemctl is-enabled grenos-ssh.socket") and not salue(HOTE), "installer l'application n'ouvre rien")
-    m.taper("grenserveur hote relier\n")
+    # Par la fenêtre : pkexec garde le « umask » du bureau (essai du 23 décembre,
+    # le serveur refusait toutes les clés).
+    m.taper("(umask 002; grenserveur hote relier)\n")
     code = m.attendre(r'"code":"([0-9A-Z]{4}-[0-9A-Z]{4})"', 30).group(1)
     print(pc("ajouter", code, f"127.0.0.1:{CODE}", "--port", str(HOTE)))
     m.attendre('"relie":', 10)
     exige("root\n" in pc("lancer", "essai-2", "--", "whoami"), "un PC ordinaire est devenu un serveur, root verrouillé et pare-feu allumé")
+    exige(m.commande("stat -c %a /etc/grenos-serveur") == "755", "le dossier des clés n'est ouvert à personne d'autre")
+    m.commande("chmod 775 /etc/grenos-serveur; dpkg -i --force-depends /root/app.deb", 60)
+    exige("root\n" in pc("lancer", "essai-2", "--", "whoami"), "la mise à jour répare un PC relié par une version d'avant")
     regles = m.commande("ufw status")
     exige("47822" in regles and "192.168.0.0/16" in regles and "47812" not in regles and "Anywhere" not in regles, "le pare-feu ne laisse entrer que le réseau local")
     m.commande("grenserveur hote desactiver")
