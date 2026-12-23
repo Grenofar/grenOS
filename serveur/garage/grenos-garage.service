@@ -1,0 +1,32 @@
+[Unit]
+Description=Garage : le stockage commun à plusieurs serveurs
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/grenos-serveur/garage.toml
+
+[Service]
+# Un compte d'un jour, sans droits : il ne voit que son dossier. Le secret du
+# groupe lui est prêté par systemd, il reste à root sur le disque.
+DynamicUser=yes
+StateDirectory=garage
+StateDirectoryMode=0700
+LoadCredential=garage.toml:/etc/grenos-serveur/garage.toml
+Environment=GARAGE_CONFIG_FILE=%d/garage.toml RUST_LOG=garage=warn RUST_BACKTRACE=0
+ExecStart=/usr/bin/garage server
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=42000
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

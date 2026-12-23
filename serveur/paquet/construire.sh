@@ -8,6 +8,9 @@
 #   grenserveurs     l'application de GrenPlace : gérer des serveurs, ou faire
 #                    de ce PC un serveur. UN SEUL .deb, complet à lui seul.
 #
+# (grenos-garage, le stockage commun, est à part : ../garage/construire.sh. Il
+# ne va que sur les serveurs qu'on réunit.)
+#
 # Les deux portent le même programme `grenserveur` et ne vont jamais ensemble.
 #
 # GRENSERVEUR_BINAIRE et GRENSERVEURS_BINAIRE : les programmes déjà compilés.
@@ -40,6 +43,8 @@ fini() { # nom, dépendances, autres champs, description
 programme() {
   pose 755 "$bin" /usr/bin/grenserveur
   pose 644 "$ici/catalogue.json" /usr/share/grenos-serveur/catalogue.json
+  # Pour brancher le dépôt d'où vient grenos-garage (outils/src/garage.rs).
+  pose 644 "$ici/systeme/grenos-apt.gpg" /usr/share/grenos-serveur/grenos-apt.gpg
 }
 
 services() { # port
@@ -54,7 +59,6 @@ services() { # port
 nouveau grenos-serveur
 programme
 services 22
-pose 644 "$ici/systeme/grenos-apt.gpg" /usr/share/grenos-serveur/grenos-apt.gpg
 for u in grenos-bouton.service grenos-serveur-maj.service grenos-serveur-maj.timer grenos-heure.service grenos-heure.timer; do pose 644 "$ici/systeme/os/$u" "/usr/lib/systemd/system/$u"; done
 pose 644 "$ici/systeme/os/journald.conf" /usr/lib/systemd/journald.conf.d/50-grenos-serveur.conf
 pose 644 "$ici/systeme/os/sysctl.conf" /usr/lib/sysctl.d/50-grenos-serveur.conf

@@ -47,7 +47,7 @@ jobs:
       - name: Relire
         run: |
           for f in serveur/app/web/*.js; do node --check "$f"; done
-          for f in serveur/paquet/*.sh serveur/paquet/os.p* serveur/paquet/app.* serveur/systeme/os/heure serveur/systeme/os/profil.sh serveur/image/*.sh; do sh -n "$f"; done
+          for f in serveur/paquet/*.sh serveur/garage/*.sh serveur/paquet/os.p* serveur/paquet/app.* serveur/systeme/os/heure serveur/systeme/os/profil.sh serveur/image/*.sh; do sh -n "$f"; done
           bash -n serveur/image/installateur
           python3 -m py_compile serveur/image/*.py
       - uses: actions/cache@v4
@@ -74,6 +74,7 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" serveur cargo
           GRENSERVEURS_BINAIRE=$PWD/serveur/app/target/release/grenserveurs sh serveur/paquet/construire.sh dist
           cp serveur/outils/target/release/grenserveur dist/
+          sh serveur/garage/construire.sh dist
           for f in dist/*.deb; do echo "== $f"; dpkg-deb --info "$f"; dpkg-deb --contents "$f"; done
       - uses: actions/upload-artifact@v4
         with:
@@ -83,7 +84,7 @@ jobs:
   image:
     needs: paquets
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       VERSION: ${{ needs.paquets.outputs.version }}
     steps:
@@ -125,6 +126,8 @@ jobs:
           bien=0; wait $a || bien=1; wait $b || bien=1; wait $c || bien=1
           cat bios.txt; echo "=== UEFI"; cat uefi.txt; echo "=== CLÉ"; cat cle.txt
           exit $bien
+      - name: Un stockage commun à trois serveurs, dont un qu'on débranche
+        run: python3 serveur/image/essai.py "images/grenos-serveur-$VERSION-amd64.iso" dist/grenserveur --commun dist/grenos-garage_*_amd64.deb
       - uses: actions/upload-artifact@v4
         with:
           name: images

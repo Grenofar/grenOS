@@ -123,13 +123,15 @@ function ongletServices(s) {
   return { page: el("div.sv-colonne", el("div.sv-barre", recherche("Chercher un service", (m) => { mot = m; dessiner(); }), el("label.sv-auto", "Montrer ceux du système", c)), el("section.carte", liste)) };
 }
 
-function ongletStockage(s) {
+// Le stockage d'un serveur, ou celui que plusieurs se partagent (`commun`) :
+// les mêmes gestes, sur la même fenêtre.
+function ongletStockage(s, commun = false) {
   let ici = "";
   const chemin = el("nav.sv-chemin", { "aria-label": "Dossier" });
   const liste = el("div.lignes");
   const avance = el("div.sv-avance");
   const vers = (n) => (ici ? `${ici}/${n}` : n);
-  const demander = (op, args) => api.appeler("demander", { id: s.id, op, args });
+  const demander = (op, args) => api.appeler("demander", { id: s.id, op, args: { ...args, commun } });
   async function aller(d) {
     let v;
     try { v = await demander("stockage", { chemin: d }); } catch (e) { toast(e, true); if (d && d !== ici) return; if (d) return aller(""); liste.replaceChildren(el("p.note", String(e))); return; }
@@ -140,13 +142,14 @@ function ongletStockage(s) {
       const p = vers(f.nom);
       const nom = el("button.sv-fichier", { onclick: () => (f.dossier ? aller(p) : prendre(p)) }, el("span.nom", f.nom), el("div.detail", f.dossier ? "Dossier" : `${taille(f.taille)} · ${new Date(f.date * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`));
       return el("div.ligne", el("span.icone", svg(f.dossier ? "dossier" : "fichier")), nom, el("span.valeur.sv-gestes",
+        commun && !f.dossier && outil("Où est-il ?", "loupe", () => montrerOu(f.nom, p)),
         !f.dossier && outil("Télécharger", "prendre", () => prendre(p)),
         outil("Renommer", "crayon", async () => {
           const n = await saisir(`Renommer « ${f.nom} »`, f.nom, "Renommer");
           if (n && n !== f.nom) { if (n.includes("/")) return toast("Un nom ne contient pas de « / ».", true); try { await demander("renommer", { de: p, vers: vers(n) }); } catch (e) { toast(e, true); } aller(ici); }
         }),
         outil("Supprimer", "poubelle", async () => {
-          if (!await confirmer(`Supprimer « ${f.nom} » ?`, f.dossier ? "Le dossier et tout ce qu'il contient seront effacés du serveur, sans corbeille." : "Il sera effacé du serveur, sans corbeille.", "Supprimer")) return;
+          if (!await confirmer(`Supprimer « ${f.nom} » ?`, f.dossier ? `Le dossier et tout ce qu'il contient seront effacés ${commun ? "de tous les serveurs" : "du serveur"}, sans corbeille.` : `Il sera effacé ${commun ? "de tous les serveurs" : "du serveur"}, sans corbeille.`, "Supprimer")) return;
           try { await demander("effacer", { chemin: p }); } catch (e) { toast(e, true); }
           aller(ici);
         })));
@@ -163,8 +166,8 @@ function ongletStockage(s) {
   async function envoyer(chemins = null) {
     const x = suivi(), d = ici;
     try {
-      const n = await api.appeler("envoyer", { id: s.id, dossier: d, chemins, cle: x.cle });
-      if (n) toast(n > 1 ? `${n} fichiers rangés sur ${s.nom}.` : `C'est rangé sur ${s.nom}.`);
+      const n = await api.appeler("envoyer", { id: s.id, dossier: d, chemins, commun, cle: x.cle });
+      if (n) toast(commun ? (n > 1 ? `${n} fichiers rangés.` : "C'est rangé.") : n > 1 ? `${n} fichiers rangés sur ${s.nom}.` : `C'est rangé sur ${s.nom}.`);
     } catch (e) { toast(e, true); }
     x.fini();
     if (ici === d) aller(ici);
@@ -172,7 +175,7 @@ function ongletStockage(s) {
   async function prendre(p) {
     const x = suivi();
     try {
-      const n = await api.appeler("prendre", { id: s.id, chemin: p, cle: x.cle });
+      const n = await api.appeler("prendre", { id: s.id, chemin: p, commun, cle: x.cle });
       toast(`« ${n} » est dans tes Téléchargements.`);
     } catch (e) { toast(e, true); }
     x.fini();

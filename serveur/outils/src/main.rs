@@ -159,6 +159,7 @@ fn aide() -> i32 {
     l(t("find NAME", "retrouver NOM"), t("its address changed: look for it", "son adresse a changé : le chercher"));
     l(t("rename NAME NEW", "renommer NOM NOUVEAU"), "");
     l(t("remove NAME", "retirer NOM"), t("stop managing it from here", "ne plus le gérer d'ici"));
+    l(t("shared", "commun"), t("one storage over several servers", "un seul stockage, sur plusieurs serveurs"));
     l("mcp json", t("the JSON to paste so an AI drives your servers", "le JSON à coller pour qu'une IA commande tes serveurs"));
     l(t("networks", "reseaux"), t("what this PC sees: box, mesh, passages", "ce que ce PC voit : box, mesh, passages"));
     println!();
@@ -169,6 +170,68 @@ fn aide() -> i32 {
     l(t("forget [PC]", "oublier [PC]"), t("one of them, or all", "l'un d'eux, ou tous"));
     l(t("host on|off", "hote activer|desactiver"), t("this PC becomes a server, or stops", "ce PC devient un serveur, ou arrête"));
     0
+}
+
+/// `grenserveur commun …` : le stockage commun à plusieurs serveurs.
+fn commun(a: &[String]) -> i32 {
+    use grenserveur::reunion::{self, Voulu};
+    let un = |i: usize| a.get(i).map(String::as_str).unwrap_or("");
+    let liens = gestion::Liens::default();
+    let dire = |s: &str, t: &str| println!("  {} {t}", c(BLEU, &ljust(if s.is_empty() { "·" } else { s }, 16)));
+    // NOM, NOM=ADRESSE, NOM:PLACE (en Go), ou les deux.
+    let voulu = |x: &String| -> Result<Voulu, String> {
+        let (x, place) = x.rsplit_once(':').and_then(|(x, p)| p.trim_end_matches(['G', 'o', 'B']).parse::<u64>().ok().map(|p| (x, Some(p * 1_000_000_000)))).unwrap_or((x, None));
+        let (nom, adresse) = x.split_once('=').map_or((x, None), |(n, a)| (n, Some(a.to_string())));
+        Ok(Voulu { serveur: gestion::trouver(nom)?, adresse, place })
+    };
+    let r: Result<(), String> = match un(0) {
+        "creer" | "create" => {
+            let copies = a.iter().position(|x| x == "--copies").and_then(|i| a.get(i + 1)?.parse().ok());
+            let noms: Vec<&String> = a[1..].iter().take_while(|x| *x != "--copies").collect();
+            noms.iter().map(|x| voulu(x)).collect::<Result<Vec<_>, _>>().and_then(|v| reunion::creer(&liens, &v, copies.unwrap_or(v.len().min(2) as u64), &dire))
+        }
+        "ajouter" | "add" => a.get(1).ok_or_else(|| t("Which server?", "Quel serveur ?").to_string()).and_then(&voulu).and_then(|v| reunion::ajouter(&liens, &v, &dire)),
+        "retirer" | "remove" => {
+            let v = reunion::vue(&liens);
+            let id = v["commun"]["serveurs"].as_array().into_iter().flatten().find(|s| s["nom"] == un(1)).and_then(|s| s["id"].as_str().map(String::from));
+            id.ok_or_else(|| t("This server isn't in it.", "Ce serveur n'en fait pas partie.").to_string()).and_then(|id| reunion::retirer(&liens, &id, &dire))
+        }
+        "defaire" | "destroy" if un(1) == "--oui" || un(1) == "--yes" => reunion::defaire(&liens, &dire),
+        "defaire" | "destroy" => Err(t("This erases every file in it, everywhere. Add --yes.", "Ça efface tous ses fichiers, partout. Ajoute --oui.").into()),
+        "liste" | "list" => reunion::porte(&liens).and_then(|s| liens.vers(&s.id)?.demander("stockage", json!({"chemin": un(1), "commun": true}))).map(|v| {
+            for f in v.as_array().into_iter().flatten() {
+                println!("  {} {}", if f["dossier"] == true { c(BLEU, &ljust("dossier", 10)) } else { c(GRIS, &ljust(&taille(f["taille"].as_u64().unwrap_or(0)), 10)) }, f["nom"].as_str().unwrap_or(""));
+            }
+        }),
+        "envoyer" | "send" => reunion::porte(&liens).and_then(|s| a[1..].iter().try_for_each(|f| {
+            let nom = std::path::Path::new(f).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            gestion::deposer(&s, f.as_ref(), &nom, true, &mut barre())
+        })),
+        "prendre" | "get" => reunion::porte(&liens).and_then(|s| gestion::prendre(&s, un(1), ".".as_ref(), true, &mut barre())).map(|_| ()),
+        "ou" | "where" => reunion::ou(&liens, un(1)).map(|v| {
+            for s in v["sur"].as_array().into_iter().flatten() {
+                println!("  {} {} / {}", c(BLEU, &ljust(s["nom"].as_str().unwrap_or(""), 16)), s["morceaux"], v["morceaux"]);
+            }
+        }),
+        "cle" | "key" if !un(1).is_empty() => reunion::porte(&liens).and_then(|s| liens.vers(&s.id)?.demander("commun", json!({"action": "cle_creer", "nom": un(1), "ecrire": !a.iter().any(|x| x == "--lecture")}))).map(|k| println!("{}", serde_json::to_string_pretty(&k).unwrap_or_default())),
+        "" | "etat" | "status" => {
+            let v = reunion::vue(&liens);
+            if v["commun"].is_null() {
+                println!("{}", t("No shared storage yet: grenserveur shared create NAME NAME …", "Pas encore de stockage commun : grenserveur commun creer NOM NOM …"));
+            } else {
+                println!("{}", serde_json::to_string_pretty(&v["commun"]).unwrap_or_default());
+            }
+            liens.fermer_tout();
+            return 0;
+        }
+        _ => Err(t("create, add, remove, status, list, send, get, where, key, destroy", "creer, ajouter, retirer, etat, liste, envoyer, prendre, ou, cle, defaire").into()),
+    };
+    liens.fermer_tout();
+    // Une question a déjà sa réponse à l'écran, parfois du JSON pour un programme.
+    if r.is_ok() && ["liste", "list", "ou", "where", "cle", "key"].contains(&un(0)) {
+        return 0;
+    }
+    dit(r, t("Done.", "C'est fait."))
 }
 
 /// Le bouton d'arrêt de la machine. systemd-logind s'en charge d'habitude,
@@ -206,7 +269,7 @@ fn principal(args: &[String]) -> i32 {
         // Appelés par la machine, pas par une personne.
         "api" => grenserveur::api::servir(),
         "recevoir" => match (de_hexa(un(1)), un(2).parse()) {
-            (Some(c), Ok(n)) => match grenserveur::stockage::recevoir(&c, n, &mut std::io::stdin().lock()) {
+            (Some(c), Ok(n)) => match if un(3) == "commun" { grenserveur::s3::recevoir } else { grenserveur::stockage::recevoir }(&c, n, &mut std::io::stdin().lock()) {
                 Ok(()) => 0,
                 Err(e) => {
                     eprintln!("{e}");
@@ -215,13 +278,14 @@ fn principal(args: &[String]) -> i32 {
             },
             _ => 2,
         },
-        "donner" => match de_hexa(un(1)).ok_or_else(String::new).and_then(|c| grenserveur::stockage::donner(&c, &mut std::io::stdout().lock())) {
+        "donner" => match de_hexa(un(1)).ok_or_else(String::new).and_then(|c| if un(2) == "commun" { grenserveur::s3::donner } else { grenserveur::stockage::donner }(&c, &mut std::io::stdout().lock())) {
             Ok(()) => 0,
             Err(e) => {
                 eprintln!("{e}");
                 1
             }
         },
+        "commun" | "shared" => commun(reste),
         "mcp" => match un(1) {
             "" => grenserveur::mcp::servir(),
             "json" => {
@@ -261,13 +325,13 @@ fn principal(args: &[String]) -> i32 {
             for f in args.get(2..).unwrap_or(&[]) {
                 let nom = std::path::Path::new(f).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 println!("  {nom}");
-                if let Err(e) = gestion::deposer(&s, f.as_ref(), &nom, &mut barre()) {
+                if let Err(e) = gestion::deposer(&s, f.as_ref(), &nom, false, &mut barre()) {
                     code = rate(e);
                 }
             }
             code
         }),
-        "prendre" | "get" => serveur(&|s| match gestion::prendre(&s, un(2), ".".as_ref(), &mut barre()) {
+        "prendre" | "get" => serveur(&|s| match gestion::prendre(&s, un(2), ".".as_ref(), false, &mut barre()) {
             Ok(p) => dit(Ok(()), &p.display().to_string()),
             Err(e) => rate(e),
         }),

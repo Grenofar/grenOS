@@ -3,6 +3,7 @@
 virtuelle, démarrée, reliée par son code, commandée, éteinte par son bouton.
 
     python3 serveur/image/essai.py <image.iso> <grenserveur> [--uefi] [--cle] [--rapide] [--application <grenserveurs.deb>]
+    python3 serveur/image/essai.py <image.iso> <grenserveur> --commun <grenos-garage.deb> [<grenos-serveur.deb>]
 
 --cle : démarrer (en UEFI) sur une clé USB FAT32 où les fichiers de l'ISO ont été
 copiés, ce que fait le créateur de clé (createur/), au lieu de l'ISO elle-même.
@@ -10,6 +11,9 @@ copiés, ce que fait le créateur de clé (createur/), au lieu de l'ISO elle-mê
 --application : la machine devient ensuite un PC ordinaire (pare-feu fermé,
 compte root verrouillé, comme sur grenOS) qui installe le .deb de GrenPlace et
 choisit d'être un serveur.
+--commun : trois serveurs sur un même réseau, réunis en un stockage commun ; on
+en ajoute un, on le retire, on le débranche pendant qu'il part, il revient. Le deuxième .deb
+met d'abord à jour l'OS de l'ISO (pour essayer sans la refaire).
 Demande qemu-system-x86 (et ovmf pour --uefi ; xorriso, mtools, dosfstools et
 fdisk pour --cle), le client OpenSSH, et KVM.
 """
@@ -22,6 +26,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 iso, prog = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -40,18 +45,25 @@ def port_libre():
 
 
 SSH, CODE, HOTE = port_libre(), port_libre(), port_libre()
+COMMUN = [os.path.abspath(x) for x in sys.argv[sys.argv.index("--commun") + 1:]] if "--commun" in sys.argv else None
 
 
 class Machine:
-    def __init__(self, memoire, cd=False):
-        serie, self.qmp = f"{D}/serie", f"{D}/qmp"
+    def __init__(self, memoire, cd=False, d=None, ports=None, voisin=None):
+        """`d` : son dossier (disque.qcow2). `voisin` : (port, rang) d'un
+        réseau partagé avec d'autres machines."""
+        d = d or D
+        ports = ports or {SSH: 22, CODE: 47812, HOTE: 47822}
+        serie, self.qmp = f"{d}/serie", f"{d}/qmp"
         for f in (serie, self.qmp):
             if os.path.exists(f):
                 os.unlink(f)
         a = ["qemu-system-x86_64", "-machine", "q35", "-m", str(memoire), "-smp", "2", "-display", "none", "-no-user-config",
-             "-drive", f"file={D}/disque.qcow2,if=virtio,format=qcow2,cache=unsafe",
-             "-netdev", f"user,id=n,hostfwd=tcp:127.0.0.1:{SSH}-:22,hostfwd=tcp:127.0.0.1:{CODE}-:47812,hostfwd=tcp:127.0.0.1:{HOTE}-:47822", "-device", "virtio-net-pci,netdev=n",
+             "-drive", f"file={d}/disque.qcow2,if=virtio,format=qcow2,cache=unsafe",
+             "-netdev", "user,id=n," + ",".join(f"hostfwd=tcp:127.0.0.1:{ici}-:{la}" for ici, la in ports.items()), "-device", "virtio-net-pci,netdev=n",
              "-chardev", f"socket,id=s,path={serie},server=on,wait=off", "-serial", "chardev:s", "-qmp", f"unix:{self.qmp},server=on,wait=off"]
+        if voisin:
+            a += ["-netdev", f"socket,id=lan,mcast=230.0.0.1:{voisin[0]},localaddr=127.0.0.1", "-device", f"virtio-net-pci,netdev=lan,mac=52:54:00:aa:bb:{voisin[1]:02x}"]
         if os.access("/dev/kvm", os.W_OK):
             a += ["-accel", "kvm", "-cpu", "host"]
         if UEFI:
@@ -167,6 +179,158 @@ def salue(port):
         return False
 
 
+def stockage_commun():
+    """Trois serveurs, un seul stockage."""
+    noms, lan, serveurs = ["site", "fichiers", "sauvegardes"], port_libre(), {}
+    s3 = {}
+
+    def allumer(nom, ssh, code):
+        return Machine(320, d=f"{D}/{nom}", ports={ssh: 22, code: 47812, s3[nom]: 3900}, voisin=(lan, noms.index(nom) + 1)), ssh, code
+
+    def entrer(nom):
+        """Se connecte, et lui donne son adresse sur le réseau des trois."""
+        i, v = noms.index(nom), serveurs[nom][0]
+        v.attendre("login: ", 90)
+        v.taper("root\n"); v.attendre("(?i)password: "); v.taper(MDP + "\n"); v.attendre("# ", 20)
+        v.commande(f"stty cols 200; export TERM=dumb NO_COLOR=1; hostname {nom}; echo {nom} > /etc/hostname; c=$(ip -o link | grep -i aa:bb:0{i + 1} | cut -d: -f2); ip link set $c up; ip addr add 192.168.77.2{i}/24 dev $c; until ip -4 addr | grep -q 10.0.2.; do sleep 0.3; done")
+
+    try:
+        for i, nom in enumerate(noms):
+            os.makedirs(f"{D}/{nom}")
+            subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-b", f"{D}/disque.qcow2", "-F", "qcow2", f"{D}/{nom}/disque.qcow2"], check=True)
+            ssh, code, s3[nom] = port_libre(), port_libre(), port_libre()
+            serveurs[nom] = allumer(nom, ssh, code)
+        for nom in noms:
+            v, ssh, code = serveurs[nom]
+            entrer(nom)
+            v.taper("gren relier\n")
+            k = v.attendre(r"Code\S*\s+\S*?([0-9A-Z]{4}-[0-9A-Z]{4})", 20).group(1)
+            pc("ajouter", k, f"127.0.0.1:{code}", "--port", str(ssh))
+            v.attendre("C'est relié", 10)
+            for f in reversed(COMMUN):
+                pc("envoyer", nom, f)
+                v.commande(f"dpkg -i '/srv/stockage/{os.path.basename(f)}'; rm '/srv/stockage/{os.path.basename(f)}'", 90)
+        dit("trois serveurs reliés, sur le même réseau")
+        ou = lambda nom: f"{nom}=192.168.77.2{noms.index(nom)}:2"
+        print(pc("commun", "creer", ou("site"), ou("fichiers"), "--copies", "2"))
+        e = json.loads(pc("commun", "etat"))
+        exige(e["sante"]["etat"] == "healthy" and len(e["serveurs"]) == 2 and e["copies"] == 2, "deux serveurs réunis, deux copies de tout")
+        exige(serveurs["site"][0].commande("ps -o user= -C garage").strip() not in ("", "root"), "Garage tourne sans droits")
+        print("mémoire de Garage :", serveurs["site"][0].commande("ps -o rss= -C garage"), "Ko")
+        with open(f"{D}/film été.bin", "wb") as f:
+            f.write(os.urandom(24_000_000))
+        pc("commun", "envoyer", f"{D}/film été.bin")
+        exige("film été.bin" in pc("commun", "liste"), "un fichier rangé")
+        print(pc("commun", "ajouter", ou("sauvegardes")))
+        e = json.loads(pc("commun", "etat"))
+        exige(e["sante"]["etat"] == "healthy" and len(e["serveurs"]) == 3, "un troisième serveur entre")
+        def repartis():
+            """Garage attend une minute avant de déplacer quoi que ce soit."""
+            avant = []
+            for _ in range(80):
+                m = [int(x) for x in re.findall(r"(\d+) / 23", pc("commun", "ou", "film été.bin"))]
+                if len(m) == 3 and min(m) > 0 and m == avant:
+                    return m
+                avant = m
+                time.sleep(3)
+            sys.exit(f"ÉCHEC : les morceaux ne se répartissent pas : {m}")
+
+        morceaux = repartis()
+        exige(len(morceaux) == 3 and min(morceaux) > 0 and sum(morceaux) >= 46, f"ses 23 morceaux vont aussi chez le nouveau : {morceaux}")
+
+        def reprendre(quoi):
+            d = tempfile.mkdtemp(dir=D)
+            r = subprocess.run([prog, "commun", "prendre", "film été.bin"], cwd=d, env=dict(os.environ, GRENSERVEURS_DOSSIER=f"{D}/pc", LANG="fr_FR.UTF-8"), capture_output=True, text=True)
+            exige(r.returncode == 0 and open(f"{d}/film été.bin", "rb").read() == open(f"{D}/film été.bin", "rb").read(), quoi)
+
+        reprendre("il revient identique, en entier")
+        # Un programme à toi, avec sa clé, par N'IMPORTE lequel des serveurs.
+        k = json.loads(pc("commun", "cle", "monappli"))
+        curl = lambda nom, *a: subprocess.run(["curl", "-s", "-m", "20", "--aws-sigv4", "aws:amz:garage:s3", "--user", f"{k['acces']}:{k['secret']}", "-w", "%{http_code}", *a[:-1], f"http://127.0.0.1:{s3[nom]}/commun/{a[-1]}"], capture_output=True, text=True).stdout
+        exige(curl("site", "-X", "PUT", "-d", "coucou", "note.txt") == "200", "un programme écrit, par le serveur « site »")
+        exige([curl(n, "note.txt") for n in noms] == ["coucou200"] * 3, "et relit la même chose par les trois serveurs")
+        l = json.loads(pc("commun", "cle", "lecteur", "--lecture"))
+        k = l
+        exige(curl("site", "note.txt") == "coucou200" and curl("site", "-X", "PUT", "-d", "x", "note.txt").endswith("403"), "une clé « lecture » ne peut pas écrire")
+
+        # La même chose par une IA : dossiers, renommer, effacer.
+        def ia(*appels):
+            t = "".join(json.dumps({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": n, "arguments": a}}) + "\n" for i, (n, a) in enumerate(appels))
+            r = subprocess.run([prog, "mcp"], input=t, capture_output=True, text=True, env=dict(os.environ, GRENSERVEURS_DOSSIER=f"{D}/pc"))
+            return [x["result"] for x in sorted((json.loads(x) for x in r.stdout.splitlines()), key=lambda x: x["id"])]
+        for a in (("ranger", {"serveur": "commun", "action": "creer", "chemin": "notes"}), ("ranger", {"serveur": "commun", "action": "renommer", "chemin": "note.txt", "vers": "notes/à lire & garder.txt"}),
+                  ("ranger", {"serveur": "commun", "action": "renommer", "chemin": "notes", "vers": "archives 2026"})):
+            r = ia(a)[0]
+            exige(not r["isError"], f"l'IA : {a[1]['action']} ({r['content'][0]['text']})")
+        exige([x["nom"] for x in json.loads(ia(("fichiers", {"serveur": "commun", "chemin": "archives 2026"}))[0]["content"][0]["text"])] == ["à lire & garder.txt"], "le dossier renommé a gardé son fichier")
+        exige(not ia(("ranger", {"serveur": "commun", "action": "effacer", "chemin": "archives 2026"}))[0]["isError"] and pc("commun", "liste").count("\n") == 1, "effacer un dossier efface ce qu'il contient, et rien d'autre")
+
+        print(pc("commun", "retirer", "sauvegardes", delai=900))
+        e = json.loads(pc("commun", "etat"))
+        exige(len(e["serveurs"]) == 2 and e["sante"]["etat"] == "healthy", "le troisième est reparti, après avoir rendu ses morceaux")
+        exige(serveurs["sauvegardes"][0].commande("ls /etc/grenos-serveur/garage.toml /var/lib/garage 2>/dev/null | wc -l; systemctl is-active grenos-garage").split() == ["0", "inactive"], "chez lui, tout est nettoyé")
+        reprendre("le fichier est toujours entier")
+        exige("ajoute d'abord un autre serveur" in pc("commun", "retirer", "fichiers", bon=False), "on ne peut pas descendre sous le nombre de copies")
+
+        pc("commun", "ajouter", ou("sauvegardes"))
+        repartis()
+
+        def sortir_un_mort(attendu, avant=None):
+            """Le retire pendant qu'il meurt : Garage le croit encore vivant près
+            d'une minute, et ne finit jamais seul d'attendre sa réponse."""
+            v, ssh, code = serveurs["sauvegardes"]
+            if not avant:
+                v.p.kill(); v.p.wait()
+            r = subprocess.Popen([prog, "commun", "retirer", "sauvegardes"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ, GRENSERVEURS_DOSSIER=f"{D}/pc", LANG="fr_FR.UTF-8", HOME=D))
+            garde = threading.Timer(300, r.kill); garde.start()
+            lu = ""
+            while avant and avant not in lu:
+                ligne = r.stdout.readline()
+                if not ligne:
+                    sys.exit(f"ÉCHEC : le retrait s'est arrêté avant la panne\n{lu}")
+                lu += ligne
+            if avant:
+                v.p.kill(); v.p.wait()
+            dit("--- « sauvegardes » est débranché d'un coup")
+            reprendre("un serveur mort : le fichier est toujours là, en entier")
+            lu += r.stdout.read()
+            garde.cancel()
+            print(lu)
+            exige(r.wait() == 0 and attendu in lu, "il est retiré, sans attendre sa réponse")
+            for _ in range(60):
+                if (m := re.findall(r"(\d+) / 23", pc("commun", "ou", "film été.bin"))) == ["23", "23"]:
+                    break
+                time.sleep(3)
+            exige(m == ["23", "23"], "les copies manquantes sont refaites, sans lui")
+
+        sortir_un_mort("il ne répond pas : les autres refont ses copies")
+        serveurs["sauvegardes"] = allumer("sauvegardes", *serveurs["sauvegardes"][1:])
+        entrer("sauvegardes")
+        for _ in range(30):
+            if not (r := pc("commun", "ajouter", ou("sauvegardes"), bon=False)).count("en fait déjà partie"):
+                break
+            time.sleep(3)
+        e = json.loads(pc("commun", "etat"))
+        exige(e["sante"]["etat"] == "healthy" and len(e["serveurs"]) == 3, "il se rallume, et peut revenir")
+        repartis()
+        sortir_un_mort("il s'est éteint : les autres refont ses copies", avant="il rend ses fichiers aux autres")
+        reprendre("après tout ça, le fichier est toujours entier")
+        pc("commun", "envoyer", COMMUN[0])
+        exige(os.path.basename(COMMUN[0]) in pc("commun", "liste"), "et on peut de nouveau écrire")
+        pc("commun", "defaire", "--oui")
+        exige("Pas encore" in pc("commun", "etat"), "défait : plus de stockage commun")
+        print(f"\nTOUT EST BON en {time.time() - debut:.0f} s")
+    except SystemExit as e:
+        print(e, flush=True)
+        for nom, (v, *_) in serveurs.items():
+            if v.p.poll() is None:
+                print(f"--- {nom}\n", v.commande("journalctl -b --no-pager -u grenos-garage -o cat | tail -12; free -m | sed -n 2p", 20))
+        raise
+    finally:
+        for v, *_ in serveurs.values():
+            v.p.kill()
+
+
 def devenir_serveur():
     pc("envoyer", "essai", APPLICATION)
     m.commande(f"mv '/srv/stockage/{os.path.basename(APPLICATION)}' /root/app.deb; apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ufw >/dev/null 2>&1; dpkg -P grenos-serveur >/dev/null 2>&1; rm -rf /srv/stockage; ufw --force enable; passwd -l root", 180)
@@ -215,6 +379,10 @@ try:
     m.p.terminate(); m.p.wait()
     if os.environ.get("ESSAI_DISQUE"):
         shutil.copy(f"{D}/disque.qcow2", os.environ["ESSAI_DISQUE"])
+
+    if COMMUN:
+        stockage_commun()
+        sys.exit(0)
 
     # 256 Mo : le plus petit serveur qu'on loue.
     m = Machine(256)

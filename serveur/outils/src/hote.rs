@@ -151,6 +151,24 @@ fn ufw_actif() -> bool {
     lire("/etc/ufw/ufw.conf").lines().any(|l| matches!(l.trim().to_lowercase().as_str(), "enabled=yes" | "enabled=\"yes\""))
 }
 
+/// Ouvre un port pour de bon, au réseau de la maison seulement, jamais à
+/// Internet. Sans pare-feu actif, ne fait rien.
+pub fn ufw_ouvrir(port: u16, pourquoi: &str) {
+    if ufw_actif() {
+        for r in PRIVES {
+            reussit("ufw", &["allow", "from", r, "to", "any", "port", &port.to_string(), "proto", "tcp", "comment", pourquoi]);
+        }
+    }
+}
+
+pub fn ufw_fermer(port: u16) {
+    if ufw_actif() {
+        for r in PRIVES {
+            reussit("ufw", &["delete", "allow", "from", r, "to", "any", "port", &port.to_string(), "proto", "tcp"]);
+        }
+    }
+}
+
 impl PareFeu {
     pub fn ouvrir(port: u16) -> PareFeu {
         if cfg!(windows) {
@@ -250,12 +268,7 @@ pub fn activer() -> Result<(), String> {
         return Err("Le service SSH de grenOS Serveur n'a pas démarré.".into());
     }
     reussit("systemctl", &["enable", "--now", MINUTEUR]);
-    if ufw_actif() {
-        // Le réseau de la maison seulement, jamais Internet.
-        for r in PRIVES {
-            reussit("ufw", &["allow", "from", r, "to", "any", "port", &port_ssh().to_string(), "proto", "tcp", "comment", "grenOS Serveur"]);
-        }
-    }
+    ufw_ouvrir(port_ssh(), "grenOS Serveur");
     Ok(())
 }
 
@@ -278,11 +291,7 @@ pub fn desactiver() -> Result<(), String> {
     crate::passage::refermer();
     // Les PC déjà connectés sont mis dehors aussi : « désactiver » veut dire fermé.
     raccrocher();
-    if ufw_actif() {
-        for r in PRIVES {
-            reussit("ufw", &["delete", "allow", "from", r, "to", "any", "port", &port_ssh().to_string(), "proto", "tcp"]);
-        }
-    }
+    ufw_fermer(port_ssh());
     Ok(())
 }
 

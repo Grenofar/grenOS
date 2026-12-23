@@ -2,6 +2,12 @@
   "lisez-moi": "Les nouveautés de grenOS Serveur et de GrenServeurs, à eux : ni celles de grenOS, ni celles de la Console. La première entrée porte la version de serveur/VERSION (serveur.yml le vérifie) et devient le texte de la publication.",
   "nouveautes": [
     {
+      "version": "0.3.0",
+      "date": "2026-12-23",
+      "titre": "Le stockage commun : un seul stockage, sur plusieurs serveurs",
+      "texte": "On choisit ses serveurs et la place que chacun donne, et GrenServeurs fait le reste depuis le PC principal : il installe Garage partout et les réunit. Chaque fichier est découpé et copié sur plusieurs serveurs ; n'importe lequel le rend en entier, même quand un autre est éteint. Un site ou une API s'en sert avec une clé, par le serveur de son choix. Ajouter ou retirer un serveur se fait d'un clic, et rien n'est effacé chez lui avant que les autres aient tout. L'IA y a accès aussi."
+    },
+    {
       "version": "0.2.0",
       "date": "2026-12-23",
       "titre": "D'un mesh à l'autre, et une IA aux commandes",
