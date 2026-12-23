@@ -55,9 +55,11 @@
   }
 
   function carteJeu(j) {
+    // Fortnite « fonctionne », mais pas sur un PC sans 3D ou au TPM trop ancien.
+    const ici = j.etat === "marche" && !(j.action === "epic-eac" && (!v.vulkan || (v.anti_triche || {}).tpm_ancien));
     const c = el("section.carte.verre.jx-jeu",
       el("div.jx-entete", el("strong", j.nom),
-        el(`span.${j.etat === "marche" ? "jx-marche" : "jx-nuage"}`, j.etat === "marche" ? "fonctionne" : "en nuage")),
+        el(`span.${ici ? "jx-marche" : "jx-nuage"}`, ici ? "fonctionne" : "en nuage")),
       el("p.note", j.note));
     const rangee = (...e) => el("div.jx-rangee", ...e);
     if (j.action === "steam") {
@@ -96,12 +98,22 @@
   // puis le seul geste qui manque. Le BIOS ne se règle pas d'ici : on le dit.
   function carteFortnite(c, rangee) {
     const a = v.anti_triche || {};
-    const nuage = (texte) => c.append(el("p.note", texte),
+    const nuage = (texte, style = "discret") => c.append(el("p.note", texte),
       v.fortnite_pose
-        ? rangee(bouton("Jouer en nuage", "discret", () => ouvrir("fortnite")))
-        : rangee(bouton("Installer Fortnite en nuage", "discret", poserFortnite)));
+        ? rangee(bouton("Jouer en nuage", style, () => ouvrir("fortnite")))
+        : rangee(bouton("Installer Fortnite en nuage", style, poserFortnite)));
     // Sans 3D, le jeu ne démarrerait pas : on ne propose que le nuage.
     if (!v.vulkan) { nuage("Cette carte graphique n'a pas de 3D (Vulkan) : Fortnite ne peut pas tourner sur ce PC. Il se joue en nuage, gratuitement."); return; }
+    // Une puce TPM 1.2 ne devient pas une 2.0 : on le dit avant de faire régler
+    // le démarrage et le BIOS pour rien. Seule issue : le TPM du processeur.
+    if (a.tpm_ancien) {
+      c.append(el("p.note", "L'anti-triche de Fortnite exige un TPM 2.0. La puce de ce PC est en version 1.2, et aucun réglage ne la fait passer en 2.0 : Fortnite ne peut sans doute pas tourner ici."));
+      nuage("Il se joue en nuage, gratuitement, sans TPM ni réglage.", "principal");
+      c.append(el("p.note", "Une exception : un PC de 2016 ou plus récent peut avoir un second TPM dans son processeur. Cherche « PTT » (Intel) ou « fTPM » (AMD) dans le BIOS. Si tu ne trouves ni l'un ni l'autre, ce PC n'en a pas."),
+        rangee(bouton("Redémarrer dans le BIOS", "discret", redemarrerBios),
+          el("span.note", "Enregistre ton travail : le PC redémarre tout de suite.")));
+      return;
+    }
     const coche = (ok, texte) => el("li", `${ok ? "✓" : "✗"} ${texte}`);
     c.append(el("ul.jx-pas",
       coche(a.secure_boot, "Secure Boot allumé (BIOS)"),

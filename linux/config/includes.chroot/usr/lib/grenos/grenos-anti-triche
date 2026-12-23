@@ -39,6 +39,7 @@ set -eu
 SERVICE_URL="https://modules-cdn.eac-prod.on.epicgames.com/service/linux_x64/easyanticheat_eos_setup"
 SERVICE=/usr/local/bin/easyanticheat_eos
 DEMARRAGE=/etc/default/grub.d/eac.cfg
+TPM=${GRENOS_TPM:-/sys/class/tpm/tpm0}
 
 oui_non() { if "$@"; then echo oui; else echo non; fi; }
 
@@ -53,7 +54,12 @@ sans_cles() {
     f=$(ls /sys/firmware/efi/efivars/SetupMode-* 2>/dev/null | head -n1)
     [ -n "$f" ] && [ "$(od -An -t u1 -j4 -N1 "$f" 2>/dev/null | tr -d ' ')" = 1 ]
 }
-tpm() { [ -e /sys/class/tpm/tpm0 ]; }
+# Epic veut un TPM 2.0. Une puce 1.2 (PC d'avant 2016 environ) apparaît aussi
+# sous tpm0 : la compter comme bonne envoyait la personne dans son BIOS pour
+# rien (vu le 23 décembre sur un PC de 2013).
+tpm_version() { cat "$TPM/tpm_version_major" 2>/dev/null || true; }
+tpm() { [ "$(tpm_version)" = 2 ]; }
+tpm_ancien() { [ "$(tpm_version)" = 1 ]; }
 # La table ACPI de l'IOMMU n'existe que si le BIOS l'a allumé (DMAR chez
 # Intel, IVRS chez AMD).
 iommu_bios() { [ -e /sys/firmware/acpi/tables/DMAR ] || [ -e /sys/firmware/acpi/tables/IVRS ]; }
@@ -81,6 +87,7 @@ etat() {
     echo "secure_boot=$(oui_non secure_boot)"
     echo "sans_cles=$(oui_non sans_cles)"
     echo "tpm=$(oui_non tpm)"
+    echo "tpm_ancien=$(oui_non tpm_ancien)"
     echo "iommu_bios=$(oui_non iommu_bios)"
     echo "iommu=$(oui_non iommu_actif)"
     echo "verrou=$(oui_non verrou)"

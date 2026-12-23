@@ -12,7 +12,8 @@
 # Lancé par grenos-session. Il attend que le lanceur Epic ait fini d'installer
 # Fortnite, puis dit UNE fois ce qui manque ; il reparle seulement si ce qui
 # manque a changé (le démarrage est posé, il reste le BIOS). Il s'arrête quand
-# tout est prêt. Il ne règle rien lui-même : c'est la personne qui clique.
+# tout est prêt, ou quand la puce TPM est trop ancienne : elle ne changera pas
+# pendant la session. Il ne règle rien lui-même : c'est la personne qui clique.
 #
 #   grenos-fortnite-prevenir             la veille de la session
 #   grenos-fortnite-prevenir --une-fois  une lecture : ce qui manque, sans boucle
@@ -32,11 +33,14 @@ installe() {
     echo "$ligne" | grep -Eq '"complete" *: *true'
 }
 
-# preparer | redemarrer | bios … | pret, ou rien si l'état ne se lit pas.
+# tpm_ancien | preparer | redemarrer | bios … | pret, ou rien si l'état ne se lit pas.
 manque() {
     e=$("$ETAT" etat 2>/dev/null) || return 0
     a() { echo "$e" | grep -qx "$1"; }
     a 'service=.*' || return 0
+    # En premier : inutile de faire régler le démarrage et le BIOS d'un PC que
+    # l'anti-triche refusera de toute façon.
+    if a tpm_ancien=oui; then echo tpm_ancien; return 0; fi
     if a service=non || a demarrage=non; then echo preparer; return 0; fi
     if a cle_grenos=oui && a cle_utile=non && a cle_retrait=non; then echo preparer; return 0; fi
     bios=""
@@ -62,6 +66,8 @@ passe() {
         # fermée entre-temps ne doit pas faire répéter la notification.
         mkdir -p "$(dirname "$VU")" && echo "$m" > "$VU"
         case "$m" in
+            tpm_ancien) prevenir "Fortnite ne peut sans doute pas tourner sur ce PC" \
+                "Son anti-triche exige un TPM 2.0, et la puce de ce PC est en version 1.2. Jeux t'explique, et te propose d'y jouer en nuage." ;;
             preparer) prevenir "Fortnite n'est pas encore prêt" \
                 "Son anti-triche demande des réglages de démarrage. Dans Jeux, « Préparer Fortnite » les pose pour toi ; il faudra ensuite redémarrer." ;;
             bios*) prevenir "Fortnite : il reste le BIOS" \
@@ -72,4 +78,7 @@ passe() {
 }
 
 if [ "${1:-}" = --une-fois ]; then passe; exit 0; fi
-while [ "$(passe)" != pret ]; do sleep 20; done
+while :; do
+    case "$(passe)" in pret|tpm_ancien) exit 0 ;; esac
+    sleep 20
+done
