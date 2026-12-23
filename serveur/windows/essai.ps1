@@ -54,6 +54,11 @@ Exige ($LASTEXITCODE -eq 0) 'un fichier envoye'
 $r = Join-Path $env:RUNNER_TEMP 'retour'; New-Item -ItemType Directory -Force $r | Out-Null
 Push-Location $r; & $p prendre $nom 'une photo.bin'; Pop-Location
 Exige ((Get-FileHash $f).Hash -eq (Get-FileHash "$r\une photo.bin").Hash) 'il revient identique'
+$v = & $p activite json | ConvertFrom-Json
+$m = @($v.serveurs.PSObject.Properties)[0].Value
+"apercu : $($v.requetes) requetes, $($v.ratees) ratees, allume $($m.allume) s, disque $($m.disque -join ' / ')"
+Exige (($v.recentes.op -join ' ') -eq 'prendre envoyer commande etat etat' -and $v.requetes -eq 5 -and $v.aujourdhui -eq 5) 'l apercu compte chaque requete, une seule fois'
+Exige ($m.allume -gt 0 -and $m.disque[0] -gt 0 -and $m.disque[0] -lt $m.disque[1]) 'il connait la place et le temps allume'
 $c = Get-Content "$env:ProgramData\ssh\sshd_config" | Where-Object { $_ -match '^PasswordAuthentication' }
 Exige ($c -eq 'PasswordAuthentication no') 'le serveur SSH ajoute refuse les mots de passe'
 

@@ -72,6 +72,21 @@ code { font-family: var(--mono); font-size: .92em; padding: 2px 7px; border-radi
 .gs-copie { display: block; padding: 10px 12px; overflow-wrap: anywhere; font-size: 12px; user-select: all; -webkit-user-select: all; }
 .gs-champ { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--texte-2); }
 
+/* ---- L'aperçu ---- */
+.ap-tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+.ap-tuile { display: grid; gap: 6px; padding: 18px 20px; align-content: start; }
+.ap-tuile > b { font-family: var(--titres); font-size: 30px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
+.ap-pcs { display: grid; margin-top: 6px; }
+.ap-pc { display: grid; grid-template-columns: minmax(150px, 1.1fr) minmax(200px, 1.6fr) 84px 118px; align-items: center; gap: 22px; padding: 14px 10px; margin: 0 -10px; border: 0; border-bottom: 1px solid var(--bord); border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ap-pc:last-child { border-bottom: 0; }
+.ap-pc:hover { background: var(--surface-survol); border-radius: 11px; }
+.ap-nom { display: flex; align-items: center; gap: 13px; min-width: 0; }
+.ap-pc .note, .ap-pc .progression { display: block; }
+.ap-fait { text-align: right; }
+.ap-fait b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ap-plus { justify-self: center; margin-top: 12px; }
+@media (max-width: 1000px) { .ap-pc { grid-template-columns: 1fr auto auto; } .ap-pc .jauge { grid-column: 1 / -1; grid-row: 2; } }
+
 /* ---- L'IA ---- */
 .ia-bloc { display: grid; gap: 14px; }
 .ia-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

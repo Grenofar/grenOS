@@ -152,6 +152,7 @@ fn aide() -> i32 {
     titre(t("From the PC that manages", "Depuis le PC qui gère"));
     l(t("add CODE [address]", "ajouter CODE [adresse]"), t("link a server (its code is shown by “link”)", "relier un serveur (son code s'affiche avec « relier »)"));
     l(t("status [NAME]", "etat [NOM]"), t("all your servers at a glance", "tous tes serveurs d'un coup d'œil"));
+    l(t("activity", "activite"), t("requests made, space left, time switched on", "les requêtes faites, la place restante, le temps allumé"));
     l(t("ssh NAME", "ssh NOM"), t("a terminal on it", "un terminal dessus"));
     l(t("run NAME|--all -- command", "lancer NOM|--tous -- commande"), t("one command, on one or on all", "une commande, sur un ou sur tous"));
     l(t("send NAME file…", "envoyer NOM fichier…"), t("into its storage", "vers son stockage"));
@@ -169,6 +170,30 @@ fn aide() -> i32 {
     l(t("pcs", "pc"), t("the PCs that manage it", "les PC qui le gèrent"));
     l(t("forget [PC]", "oublier [PC]"), t("one of them, or all", "l'un d'eux, ou tous"));
     l(t("host on|off", "hote activer|desactiver"), t("this PC becomes a server, or stops", "ce PC devient un serveur, ou arrête"));
+    0
+}
+
+/// Ce que ce PC a demandé à ses serveurs, la place, et le temps allumé.
+fn activite() -> i32 {
+    let v = grenserveur::activite::vue();
+    let n = |x: &serde_json::Value| x.as_u64().unwrap_or(0);
+    let temps = |s: u64| match (s / 86400, s / 3600 % 24, s / 60 % 60) {
+        (0, 0, m) => format!("{m} min"),
+        (0, h, m) => format!("{h} h {m} min"),
+        (j, h, _) => format!("{j} {} {h} h", t("d", "j")),
+    };
+    titre(&format!("{} : {}", t("Requests", "Requêtes"), n(&v["requetes"])));
+    println!("  {}", c(GRIS, &format!("{} {}, {} {}, {} {}", n(&v["aujourdhui"]), t("today", "aujourd'hui"), n(&v["ia"]), t("by the AI", "par l'IA"), n(&v["ratees"]), t("failed", "ratées"))));
+    for s in gestion::liste() {
+        let m = &v["serveurs"][&s.id];
+        let (u, tt) = (n(&m["disque"][0]), n(&m["disque"][1]));
+        if tt == 0 {
+            println!("  {} {}", c(BLEU, &ljust(&s.nom, 18)), c(GRIS, t("not seen yet", "pas encore vu")));
+            continue;
+        }
+        println!("  {} {} {} {}, {} {} · {} {} · {} {}", c(BLEU, &ljust(&s.nom, 18)), jauge(u as f64 / tt as f64), taille(u), t("used", "utilisés"), taille(tt.saturating_sub(u)), t("left", "restants"),
+            t("on for", "allumé"), temps(n(&m["allume"])), n(&m["requetes"]), t("requests", "requêtes"));
+    }
     0
 }
 
@@ -318,6 +343,14 @@ fn principal(args: &[String]) -> i32 {
             0
         }
         "etat" | "status" => if un(1).is_empty() { etats(gestion::liste()) } else { serveur(&|s| etats(vec![s])) },
+        "activite" | "activity" => match un(1) {
+            "json" => {
+                println!("{}", grenserveur::activite::vue());
+                0
+            }
+            "effacer" | "clear" => dit(grenserveur::activite::effacer(), t("The list of requests is empty. The totals remain.", "La liste des requêtes est vide. Les nombres restent.")),
+            _ => activite(),
+        },
         "ssh" => serveur(&|s| gestion::terminal(&s, args.iter().any(|a| a == "--fenetre"))),
         "lancer" | "run" => lancer(reste),
         "envoyer" | "send" => serveur(&|s| {

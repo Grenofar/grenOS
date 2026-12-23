@@ -458,6 +458,10 @@ try:
     os.makedirs(f"{D}/retour")
     r = subprocess.run([prog, "prendre", "essai", "photo é.bin"], cwd=f"{D}/retour", env=dict(os.environ, GRENSERVEURS_DOSSIER=f"{D}/pc"), capture_output=True, text=True)
     exige(r.returncode == 0 and open(f"{D}/retour/photo é.bin", "rb").read() == open(f"{D}/photo é.bin", "rb").read(), "un fichier stocké revient identique")
+    a = json.loads(pc("activite", "json"))
+    s = next(iter(a["serveurs"].values()))
+    exige([x["op"] for x in a["recentes"]] == ["prendre", "envoyer", "commande", "etat"] and a["requetes"] == a["aujourdhui"] == 4 and a["ratees"] == 0, "l'aperçu compte chaque requête, une seule fois")
+    exige(s["requetes"] == 4 and s["allume"] > 0 and 0 < s["disque"][0] < s["disque"][1], "il connaît la place du serveur et son temps allumé")
     ssh = ["ssh", "-F", "/dev/null", "-p", str(SSH), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "IdentityFile=/dev/null", "-o", "NumberOfPasswordPrompts=0", "root@127.0.0.1", "true"]
     r = subprocess.run(ssh, capture_output=True, text=True, timeout=30)
     exige(r.returncode != 0 and "publickey" in r.stderr and "password" not in r.stderr, "sans clé : refusé, et aucun mot de passe proposé")

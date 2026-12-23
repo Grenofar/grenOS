@@ -18,6 +18,7 @@ document.addEventListener("mousedown", (e) => {
 // Des icônes en traits, dans la page : aucun thème à charger.
 const TRACES = {
   serveur: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/>',
+  apercu: '<path d="M3 20.5h18M6.5 17v-5M12 17V4.5M17.5 17V9"/>',
   grille: '<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="13" width="7.5" height="7.5" rx="1.5"/>',
   terminal: '<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 9l3 3-3 3M13 15h4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',

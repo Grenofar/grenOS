@@ -29,6 +29,20 @@ minutes et une seule fois. On le recopie dans GrenServeurs. C'est tout.
 
 En terminal, sur le PC qui gère : `grenserveur aide`.
 
+## L'aperçu
+
+La page « Aperçu », ou `grenserveur activite` : les requêtes faites aux serveurs
+(par la fenêtre, la commande ou l'IA), la place prise et restante, et le temps
+allumé de chaque PC. Le PC qui gère compte tout chez lui, dans `activite.json`,
+que lui seul peut lire : rien de plus ne tourne sur les serveurs. Les
+vérifications que la fenêtre fait toute seule sont comptées à part. Le détail des
+300 dernières requêtes contient les commandes tapées, jamais ce qu'on répond à
+une demande de mot de passe ; il s'efface d'un clic, ou `activite effacer`.
+
+Un serveur dit depuis quand il est allumé : une visite suffit à compter les
+heures où GrenServeurs était fermé. Ce qui se perd, c'est un allumage pendant
+lequel ce PC n'est jamais passé.
+
 ## Une IA aux commandes
 
 `grenserveur mcp` parle MCP : une IA voit et commande tous les serveurs reliés à

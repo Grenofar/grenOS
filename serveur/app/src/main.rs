@@ -306,6 +306,18 @@ async fn commun_ou(chemin: String) -> Rep<Value> {
     ailleurs(move || reunion::ou(&LIENS, &chemin)).await
 }
 
+// ---- L'aperçu ---------------------------------------------------------------------
+
+#[tauri::command]
+async fn activite() -> Rep<Value> {
+    ailleurs(|| Ok(grenserveur::activite::vue())).await
+}
+
+#[tauri::command]
+async fn activite_effacer() -> Rep<()> {
+    ailleurs(grenserveur::activite::effacer).await
+}
+
 // ---- L'IA -------------------------------------------------------------------------
 
 /// Le programme que l'IA lancera. Sous Windows, il voyage dans l'application :
@@ -515,6 +527,7 @@ fn hote_annuler() {
 }
 
 fn main() {
+    grenserveur::activite::je_suis("fenetre");
     // WebKitGTK sur une carte NVIDIA : fenêtre blanche sans ce réglage (le même
     // que pour les autres fenêtres de grenOS).
     #[cfg(target_os = "linux")]
@@ -525,7 +538,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             depart, choisir, hote_admin, serveurs, ma_cle, ajouter, modifier, retirer, retrouver, demander, suivre, signaler, raccrocher, terminal, ouvrir_page,
-            envoyer, prendre, ouvrir_telechargements, ia_etat, ia_permettre, ia_brancher, commun_vue, commun_agir, commun_ou, hote_etat, hote_agir, hote_relier, hote_annuler, nouvelle_version, telecharger_version
+            envoyer, prendre, ouvrir_telechargements, activite, activite_effacer, ia_etat, ia_permettre, ia_brancher, commun_vue, commun_agir, commun_ou, hote_etat, hote_agir, hote_relier, hote_annuler, nouvelle_version, telecharger_version
         ])
         .setup(|app| {
             let f = tauri::WebviewWindowBuilder::new(app, "principale", tauri::WebviewUrl::App("index.html".into()))
@@ -547,6 +560,7 @@ fn main() {
             if let tauri::RunEvent::Exit = e {
                 hote_annuler();
                 LIENS.fermer_tout();
+                grenserveur::activite::garder();
             }
         });
 }
