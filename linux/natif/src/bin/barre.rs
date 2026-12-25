@@ -23,7 +23,8 @@ use gtk::{gdk, gdk_pixbuf, glib, pango};
 use natif::applications::{self as apps, Application, Epingle};
 use natif::fenetres::{Ecran, Fenetre};
 use natif::processus;
-use natif::{classe, dire, image_de, lancer, poser_infobulle};
+use natif::repli::Repli;
+use natif::{chemin_arrondi, classe, dire, image_de, lancer, poser_infobulle};
 
 const HAUTEUR: i32 = 52;
 // Le dock (G12) : plus haut pour des icônes plus grandes, et décollé du bord.
@@ -211,6 +212,8 @@ struct Barre {
     minuteur_apercu: RefCell<Option<glib::SourceId>>,
     /// Le pointeur est-il sur la bulle ? Alors elle reste.
     survol_apercu: std::cell::Cell<bool>,
+    /// Le dock qui se cache et devient un trait (25 décembre, voir natif::repli).
+    repli: RefCell<Option<Rc<Repli>>>,
 }
 
 fn taille_menu() -> (i32, i32) {
@@ -541,6 +544,7 @@ impl Barre {
             apercu: RefCell::new(None),
             minuteur_apercu: RefCell::new(None),
             survol_apercu: std::cell::Cell::new(false),
+            repli: RefCell::new(None),
         });
 
         vboite.pack_start(&barre.pied(), false, false, 0);
@@ -551,6 +555,42 @@ impl Barre {
     /// La bande du bas que la barre occupe (dock : avec l'air dessous).
     fn bande(&self) -> i32 {
         natif::bande_reservee(if self.dock { HAUTEUR_DOCK } else { HAUTEUR }, MARGE_DOCK, true)
+    }
+
+    /// Garder la place du bas pour la barre, ou la rendre aux fenêtres : un
+    /// dock qui se cache ne réserve rien, il sort par-dessus.
+    fn reserver_la_place(&self, garder: bool) {
+        let (Some(ecran), Some(f)) = (&self.ecran, self.panneau.window()) else { return };
+        let Ok(x) = f.downcast::<gdkx11::X11Window>() else { return };
+        let bande = if garder {
+            natif::bande_racine(natif::taille_ecran().1, self.oy, self.hauteur_ecran, self.bande())
+        } else {
+            0
+        };
+        ecran.reserver(x.xid() as u32, bande, self.ox.max(0) as u32, (self.ox + self.largeur - 1).max(0) as u32);
+    }
+
+    /// Le dock se cache tout seul (25 décembre). La barre pleine largeur, elle,
+    /// reste : c'est le choix de qui veut la voir toujours.
+    fn se_cacher(self: &Rc<Self>) {
+        if !self.dock {
+            return;
+        }
+        let (b1, b2, b3) = (self.clone(), self.clone(), self.clone());
+        let ouvert = |m: &RefCell<Option<gtk::Menu>>| m.borrow().as_ref().is_some_and(|m| m.is_visible());
+        *self.repli.borrow_mut() = Repli::poser(
+            &self.panneau,
+            (self.ox, self.oy, self.largeur, self.hauteur_ecran),
+            natif::repli::Barre {
+                occupe: Box::new(move || {
+                    b1.menu.is_visible() || b1.apercu.borrow().is_some() || ouvert(&b1.menu_contextuel) || ouvert(&b1.menu_coulisses)
+                }),
+                plein_ecran: Box::new(move || {
+                    b2.ecran.as_ref().is_some_and(|e| e.plein_ecran_devant((b2.ox, b2.oy, b2.largeur, b2.hauteur_ecran)))
+                }),
+                reserver: Box::new(move |garder| b3.reserver_la_place(garder)),
+            },
+        );
     }
 
     fn icone(&self) -> i32 {
@@ -608,15 +648,7 @@ impl Barre {
         let b = self.clone();
         self.bouton_coulisses.connect_clicked(move |bouton| b.ouvrir_coulisses(bouton));
         let b = self.clone();
-        self.panneau.connect_realize(move |p| {
-            if let (Some(ecran), Some(f)) = (&b.ecran, p.window()) {
-                if let Ok(x) = f.downcast::<gdkx11::X11Window>() {
-                    let hauteur_racine = natif::taille_ecran().1;
-                    let bande = natif::bande_racine(hauteur_racine, b.oy, b.hauteur_ecran, b.bande());
-                    ecran.reserver(x.xid() as u32, bande, b.ox.max(0) as u32, (b.ox + b.largeur - 1).max(0) as u32);
-                }
-            }
-        });
+        self.panneau.connect_realize(move |_| b.reserver_la_place(true));
 
         // Lâcher une application sur le dock l'épingle. Pas de HIGHLIGHT : le
         // cadre que GTK dessinerait autour jurerait avec le dock arrondi.
@@ -1473,6 +1505,10 @@ impl Barre {
     fn ouvrir_menu(self: &Rc<Self>) {
         let (l, h) = taille_menu();
         self.menu.set_size_request(l, h);
+        // La touche Windows, dock rangé : il sort avec son menu.
+        if let Some(r) = self.repli.borrow().as_ref() {
+            r.sortir();
+        }
         let (mx, my) = (((self.largeur - l) / 2).max(8), (self.hauteur_ecran - self.bande() - h - 8).max(8));
         self.menu.move_(self.ox + mx, self.oy + my);
         self.relire_applications();
@@ -1823,7 +1859,6 @@ impl Barre {
     }
 }
 
-/// Un rectangle aux coins arrondis, en chemin cairo (pour découper).
 // ---- Les dispositions en glissant une fenêtre (20 novembre) -----------------
 //
 // Grenofar, avec une capture de Windows 11 : en haut, pendant qu'on fait
@@ -1902,7 +1937,8 @@ fn suivre_glisse(b: &Rc<Barre>, fenetre: &gtk::Window, dessin: &gtk::DrawingArea
             fenetre.hide();
             if let (true, Some((d, c))) = (g.bouge, g.survol) {
                 let (mx, my, ml, mh) = g.ecran;
-                let travail = (mx, my, ml, mh - natif::bande_basse());
+                let cache = b.repli.borrow().as_ref().is_some_and(|r| r.actif());
+                let travail = (mx, my, ml, mh - if cache { 0 } else { natif::bande_basse() });
                 let (rx, ry, rl, rh) = dispo::en_pixels(dispo::dispositions()[d][c], travail, DISPO_AIR);
                 let xid = g.xid;
                 let b = b.clone();
@@ -2021,17 +2057,6 @@ fn dessiner_dispositions(cr: &gtk::cairo::Context, l: f64, h: f64, g: &Glisse) {
     }
 }
 
-fn chemin_arrondi(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
-    use std::f64::consts::PI;
-    let r = r.min(w / 2.0).min(h / 2.0);
-    cr.new_sub_path();
-    cr.arc(x + w - r, y + r, r, -PI / 2.0, 0.0);
-    cr.arc(x + w - r, y + h - r, r, 0.0, PI / 2.0);
-    cr.arc(x + r, y + h - r, r, PI / 2.0, PI);
-    cr.arc(x + r, y + r, r, PI, 1.5 * PI);
-    cr.close_path();
-}
-
 fn pactl(args: &[&str]) -> Option<String> {
     let sortie = std::process::Command::new("pactl").args(args).output().ok()?;
     sortie.status.success().then(|| String::from_utf8_lossy(&sortie.stdout).into_owned())
@@ -2132,6 +2157,7 @@ fn main() {
     let style = natif::Style::poser(STYLE);
     let barre = Barre::nouvelle();
     barre.panneau.show_all();
+    barre.se_cacher();
     barre.surveiller_applications();
     // grenos-theme : le thème ou l'accent a changé (toutes les barres).
     // Le son et le réseau ont une variante par moment (claire la nuit, sombre
@@ -2140,6 +2166,10 @@ fn main() {
     natif::sur_signal(natif::SIGUSR1, move || {
         style.repeindre();
         b.repeindre_icones();
+        // Réglages › Apparence vient peut-être de le changer.
+        if let Some(r) = b.repli.borrow().as_ref() {
+            r.verifier();
+        }
     });
 
     if let Some(n) = natif::ecran_secondaire() {
