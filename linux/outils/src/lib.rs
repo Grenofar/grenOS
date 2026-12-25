@@ -23,6 +23,7 @@ pub mod navigateur;
 pub mod pont;
 pub mod premier;
 pub mod reglages;
+pub mod repos;
 pub mod sante;
 pub mod sober;
 pub mod steam;

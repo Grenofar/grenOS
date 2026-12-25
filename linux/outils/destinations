@@ -12,6 +12,7 @@ grenos-steam-menus usr/lib/grenos/grenos-steam-menus
 grenos-steam-manettes usr/lib/grenos/grenos-steam-manettes
 grenos-sober-manettes usr/lib/grenos/grenos-sober-manettes
 grenos-alt-codes usr/lib/grenos/grenos-alt-codes
+grenos-ecran-repos usr/lib/grenos/grenos-ecran-repos
 grenos-navigateur usr/bin/grenos-navigateur
 grenos-parametres usr/bin/grenos-parametres
 grenos-fichiers usr/bin/grenos-fichiers

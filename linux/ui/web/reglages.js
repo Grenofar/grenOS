@@ -72,6 +72,22 @@
     return null;
   }
 
+  // ÉTEINDRE L'ÉCRAN (25 décembre) : il restait allumé pour toujours, même sur
+  // un portable sur batterie. « Jamais » reste le choix de départ.
+  async function carteRepos() {
+    const minutes = await api.appeler("reglages_ecran_repos_lire");
+    const dire = el("p.note");
+    const essayer = bouton("Essayer", "", async () => {
+      try { await api.appeler("reglages_ecran_repos_essayer"); dire.textContent = "L'écran s'éteint. Bouge la souris pour le rallumer."; } catch (e) { dire.textContent = String(e); }
+    });
+    essayer.hidden = !minutes;
+    return carte(ligne("Éteindre l'écran", el("div.rg-rangee", essayer,
+      choix([["0", "Jamais"], ...[5, 10, 15, 30].map((m) => [String(m), `Après ${m} minutes`])], String(minutes), async (v) => {
+        try { dire.textContent = await api.appeler("reglages_ecran_repos", { minutes: Number(v) }); essayer.hidden = v === "0"; } catch (e) { dire.textContent = String(e); }
+      }))), dire,
+      note("Quand tu ne touches ni au clavier ni à la souris. Jamais pendant une vidéo, un appel ou un jeu qui demande de le laisser allumé, ni devant une fenêtre en plein écran. Un geste le rallume."));
+  }
+
   // LE NAVIGATEUR PRINCIPAL (23 novembre). Grenofar : « si je veux me
   // connecter à Google, je choisis juste mon compte, celui enregistré dans
   // mon navigateur principal ». Tous les liens — et les « Se connecter avec
@@ -140,7 +156,8 @@
     async ecran() {
       const affichage = carteAffichage(await R("reglages_affichage").catch(() => null));
       const v = await R("reglages_ecran", { nom: D.ecranChoisi || "" });
-      if (!v.ecran) return [titre("Écran"), affichage, carte(note("Aucun écran interrogeable ici."))].filter(Boolean);
+      const repos = await carteRepos().catch(() => null);
+      if (!v.ecran) return [titre("Écran"), affichage, carte(note("Aucun écran interrogeable ici.")), repos].filter(Boolean);
       const e = v.ecran;
       // PLUSIEURS ÉCRANS (21 novembre). Grenofar : « fais qu'on puisse choisir
       // l'écran auquel changer les paramètres, ça ne fait que pour un seul ».
@@ -230,7 +247,8 @@
           ligne("Plusieurs écrans", bouton("Disposer les écrans", "", () => ouvrirProgramme("grenos-disposer-ecrans"))),
           v.virtuelle
             ? note(`grenOS tourne dans une machine virtuelle (${v.virtuelle}) : son écran est virtuel, et c'est ${v.virtuelle === "oracle" ? "VirtualBox" : "l'hyperviseur"} qui le recopie sur ton vrai écran, à sa propre cadence. Choisir une fréquence plus haute ici n'y changerait rien ; sur un vrai PC, toutes celles de ton écran sont proposées.`)
-            : note("grenOS ne propose que ce que ton écran annonce : rien au-delà de ses limites. Après « Appliquer », rien n'est gardé tant que tu n'as pas cliqué « Garder » : si l'image disparaît, attends 15 secondes, l'ancien réglage revient tout seul."))].filter(Boolean);
+            : note("grenOS ne propose que ce que ton écran annonce : rien au-delà de ses limites. Après « Appliquer », rien n'est gardé tant que tu n'as pas cliqué « Garder » : si l'image disparaît, attends 15 secondes, l'ancien réglage revient tout seul.")),
+        repos].filter(Boolean);
     },
 
     async son() {

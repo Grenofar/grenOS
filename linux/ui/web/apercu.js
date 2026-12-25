@@ -256,6 +256,8 @@
           window.APERCU_APPLIS = window.APERCU_APPLIS.filter((x) => x.identifiant !== a.identifiant);
           return { fait: `${nom} est désinstallée.`, souci: "", raccourcis: a.identifiant === "com.discordapp.Discord" ? 1 : 0 }; }
       case "reglages_dispositions_lire": return true;
+      case "reglages_ecran_repos_lire": return window.APERCU_REPOS ?? 10;
+      case "reglages_ecran_repos": window.APERCU_REPOS = a.minutes; return a.minutes ? `L'écran s'éteindra après ${a.minutes} minutes sans clavier ni souris.` : "L'écran reste allumé.";
       case "reglages_dispositions": return "En faisant glisser une fenêtre vers le haut, la barre des dispositions apparaît.";
       case "reglages_barre_lire": return window.APERCU_BARRE || "dock";
       case "reglages_barre": window.APERCU_BARRE = a.disposition; return a.disposition === "dock" ? "Dock : la barre flotte, centrée, et ne prend que la place de ce qu'elle porte." : "Barre : pleine largeur, collée en bas de l'écran.";

@@ -436,6 +436,33 @@ pub fn reglages_dispositions(actif: bool) -> Result<String, String> {
     })
 }
 
+/// Éteindre l'écran quand on ne touche à rien (25 décembre), en minutes ; 0,
+/// jamais. grenos-ecran-repos relit ce réglage toutes les cinq secondes.
+#[tauri::command]
+pub fn reglages_ecran_repos_lire() -> u32 {
+    outils::repos::minutes()
+}
+
+#[tauri::command]
+pub fn reglages_ecran_repos(minutes: u32) -> Result<String, String> {
+    if !outils::repos::CHOIX.contains(&minutes) {
+        return Err("délai inconnu".into());
+    }
+    crate::systeme::ecrire_reglage(outils::repos::REGLAGE, &minutes.to_string())?;
+    dire(&format!("reglages : ecran eteint apres {minutes} min"));
+    Ok(if minutes == 0 {
+        "L'écran reste allumé.".into()
+    } else {
+        format!("L'écran s'éteindra après {minutes} minutes sans clavier ni souris.")
+    })
+}
+
+/// « Essayer » : éteint maintenant. Un geste le rallume.
+#[tauri::command]
+pub fn reglages_ecran_repos_essayer() -> Result<(), String> {
+    crate::systeme::detacher("/usr/lib/grenos/grenos-ecran-repos", &["--maintenant"])
+}
+
 // ------------------------------------------- la clé de sécurité (FIDO2/U2F)
 //
 // 19 novembre, Grenofar : « ajoute un système de clé d'accès » (une clé de
