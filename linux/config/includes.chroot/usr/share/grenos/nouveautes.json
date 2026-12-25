@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-25-ecran-repos",
+      "date": "2026-12-25",
+      "genre": "nouveaute",
+      "titre": "L'écran peut s'éteindre quand tu ne touches à rien",
+      "texte": "Dans Paramètres › Écran, choisis après combien de temps : 5, 10, 15 ou 30 minutes. Sans choix, il reste allumé, comme avant. Il ne s'éteint pas pendant une vidéo, un appel ou un jeu qui demande de le laisser allumé, ni devant une fenêtre en plein écran. Bouge la souris ou appuie sur une touche pour le rallumer. Le bouton « Essayer » montre ce que ça donne chez toi."
+    },
+    {
       "id": "2026-12-25-assistant-petits-ecrans",
       "date": "2026-12-25",
       "genre": "correctif",

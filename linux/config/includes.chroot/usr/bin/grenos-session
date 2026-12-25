@@ -248,7 +248,8 @@ fi
 # n'en a pas. Jamais sur un portable (pavé numérique dans les lettres).
 /usr/lib/grenos/grenos-verr-num 2>/dev/null || true
 
-# L'écran reste allumé, et le pointeur est une flèche dès la première seconde.
+# L'écran reste allumé (grenos-ecran-repos l'éteindra, si la personne l'a
+# demandé), et le pointeur est une flèche dès la première seconde.
 xset s off -dpms s noblank 2>/dev/null || true
 # Une touche tenue se répète : 400 ms, puis 30 par seconde (20 décembre). Le
 # serveur part déjà avec ces valeurs (75-grenos-repetition.conf) ; on les
@@ -454,6 +455,15 @@ fi
 # pour toutes ; puis il s'arrête (pas de grenos-veilleur).
 if [ -x /usr/lib/grenos/grenos-trousseau ]; then
     nice -n 10 /usr/lib/grenos/grenos-trousseau &
+fi
+
+# L'ÉCRAN S'ÉTEINT QUAND ON NE TOUCHE À RIEN (25 décembre), si la personne l'a
+# choisi dans Paramètres › Écran ; sinon jamais, comme avant. Il répond aussi
+# aux « n'éteins pas l'écran » des vidéos, des appels et de GameMode, qui
+# échouaient tous faute de réponse. La Console, elle, est toujours en plein
+# écran : il ne l'éteint pas.
+if [ -x /usr/lib/grenos/grenos-ecran-repos ]; then
+    grenos-veilleur /usr/lib/grenos/grenos-ecran-repos &
 fi
 
 # L'historique du presse-papier (Win+V, todo G31) : il doit écouter dès le
