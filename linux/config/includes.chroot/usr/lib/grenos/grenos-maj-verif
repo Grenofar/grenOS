@@ -20,7 +20,25 @@ chmod 0755 "$DOSSIER"
 
 export DEBIAN_FRONTEND=noninteractive
 
-if ! apt-get update -qq >/dev/null 2>&1; then
+# UNE INSTALLATION COUPÉE (23 décembre, voir grenos-reprise) : apt refuserait
+# tout, pour toujours. On arme le prochain démarrage, qui la finit avant le
+# bureau. UNE seule fois tant qu'elle n'est pas réparée : une réparation qui
+# échoue ne doit pas ralentir chaque démarrage. La marque part avec elle ; la
+# fenêtre Mises à jour, elle, peut toujours réessayer.
+MARQUE_REPRISE=/var/lib/grenos/reprise-tentee
+if /usr/lib/grenos/grenos-reprise etat; then
+    if [ ! -e "$MARQUE_REPRISE" ]; then
+        mkdir -p /var/lib/grenos && : > "$MARQUE_REPRISE"
+        systemctl enable grenos-maj-demarrage.service >/dev/null 2>&1 || true
+        echo "grenos: maj : installation coupee, elle finira au prochain demarrage" > /dev/ttyS0 2>/dev/null || true
+    fi
+else
+    rm -f "$MARQUE_REPRISE" 2>/dev/null || true
+fi
+
+# grenos-lire-depots : un dépôt d'un autre éditeur illisible ne rend plus
+# « inconnu », et l'absence de réseau ne rend plus « à jour ».
+if ! /usr/lib/grenos/grenos-lire-depots -q >/dev/null 2>&1; then
     # Sans réseau, on ne sait rien — et « rien » n'est pas « zéro ».
     echo "inconnu" > "$DOSSIER/maj"
     exit 0

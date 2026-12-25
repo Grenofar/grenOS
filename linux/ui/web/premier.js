@@ -87,6 +87,8 @@
       el("li", { class: i < rang ? "fait" : i === rang ? "ici" : "" },
         el("span.puce", i < rang ? svg("coche") : svg(ICONES[c] || "etoile")),
         el("span", COURTS[c] || c))));
+    // Une quinzaine d'étapes dépassent d'un petit écran : l'étape en cours se voit.
+    D.rail.children[rang]?.scrollIntoView({ block: "nearest" });
     D.barre.style.width = `${(rang / Math.max(1, l.length - 1)) * 100}%`;
   }
 
@@ -357,14 +359,24 @@
     const form = el("div.connexion", { hidden: true });
     const champ = el("input.champ", { type: "password", placeholder: "Mot de passe du réseau", "data-entree": "1" });
     const msg = el("div.erreur");
+    // Une clé de box fait vingt signes : la taper sans la voir, c'est se
+    // tromper. Comme dans Connexions.
+    const voir = el("input", { type: "checkbox" });
+    voir.addEventListener("change", () => { champ.type = voir.checked ? "text" : "password"; champ.focus(); });
+    const aller = el("button.bouton.principal", { onclick: () => connecter(), type: "button" }, "Se connecter");
     const connecter = async () => {
+      // Un deuxième clic lançait une deuxième connexion, qui coupait la première.
+      if (aller.disabled) return;
+      if (r.protege && !champ.value) { msg.textContent = "Tape d'abord le mot de passe du réseau."; champ.focus(); return; }
+      aller.disabled = true;
       msg.textContent = "Connexion…";
       try { await api.appeler("reseau_connecter", { nom: r.nom, motDePasse: champ.value || null }); msg.textContent = ""; apres(); }
-      catch (e) { msg.textContent = String(e); }
+      catch (e) { msg.textContent = String(e); champ.select(); }
+      finally { aller.disabled = false; }
     };
     champ.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); connecter(); } });
-    if (r.protege) form.append(champ);
-    form.append(el("button.bouton.principal", { onclick: connecter, type: "button" }, "Se connecter"), msg);
+    if (r.protege) form.append(champ, el("label.voir-mot", voir, "Afficher"));
+    form.append(aller, msg);
     return el("div.tuile.reseau", { "aria-checked": String(r.actif) },
       el("div.rangee", { onclick: () => { form.hidden = !form.hidden; if (!form.hidden && r.protege) champ.focus(); } },
         barres, el("b", r.nom), r.protege ? el("span.cadenas", svg("cadenas")) : null,

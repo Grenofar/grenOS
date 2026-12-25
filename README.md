@@ -128,10 +128,15 @@ The taskbar, the menu, the desktop, the file explorer and the settings are **wri
 
 Every image is **built, booted and photographed by a machine** before it is published: the desktop opens, UEFI boot passes, the update installs, and it boots with no disk and no network card. Without those five proofs, it is not released.
 
-### ⚠️ What doesn't work yet, said before you download
+### 💻 Seen working on real PCs
 
-- **Wi-Fi** has only been tried on a Realtek RTL8851BE card so far.
-- **Installing to a disk** has been carried all the way through on a single PC so far: back up your files first. The VirtualBox machine is safe.
+- **Wi-Fi** works: connect, remember the network, reconnect on its own.
+- **Installing to a disk** works, NVMe included, and the installed machine receives updates.
+
+### 💡 Good to know before you download
+
+- **Try it from the USB stick first**: you see right away whether your Wi-Fi, sound and screen work, with nothing installed. A rare or brand-new Wi-Fi card may still lack a driver.
+- **Back up your files** before installing, as with any system. The VirtualBox machine is safe.
 
 <br>
 

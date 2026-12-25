@@ -331,9 +331,12 @@ pub async fn lance_vue(images: bool) -> Vue {
 }
 
 fn detacher(programme: &str, arguments: &[&str]) -> Result<(), String> {
-    Command::new(programme).args(arguments)
+    let mut enfant = Command::new(programme).args(arguments)
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
-        .spawn().map(|_| ()).map_err(|e| format!("Impossible de lancer {programme} : {e}"))
+        .spawn().map_err(|e| format!("Impossible de lancer {programme} : {e}"))?;
+    // Ramassé quand il se ferme, comme dans systeme::detacher.
+    std::thread::spawn(move || { let _ = enfant.wait(); });
+    Ok(())
 }
 
 fn steam(url: &str) -> Result<(), String> {
@@ -431,8 +434,8 @@ struct Fin { identifiant: String, bien: bool, texte: String }
 /// Si le système refuse, on retombe sur l'installation personnelle.
 #[tauri::command]
 pub fn lance_installer(app: tauri::AppHandle, identifiant: String) -> Result<(), String> {
-    let permis = identifiant.split('.').count() >= 3
-        && identifiant.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-');
+    // La règle du magasin : un nom qui commence par « - » serait une option.
+    let permis = identifiant.split('.').count() >= 3 && crate::installer::identifiant_sain(&identifiant);
     if !permis {
         return Err("identifiant refusé".into());
     }
@@ -442,7 +445,8 @@ pub fn lance_installer(app: tauri::AppHandle, identifiant: String) -> Result<(),
             let _ = app.emit("lance-progres", Progres { identifiant: identifiant.clone(), part: 2, texte: "Préparation…".into() });
             let Ok(mut enfant) = Command::new("flatpak")
                 .args(["install", portee, "-y", "--noninteractive", "flathub", &identifiant])
-                .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+                // Personne ne lit ses erreurs ici : un tube plein l'arrêterait net.
+                .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
             else { break };
             if let Some(mut sortie) = enfant.stdout.take() {
                 // flatpak réécrit sa ligne avec \r : on découpe sur les deux.

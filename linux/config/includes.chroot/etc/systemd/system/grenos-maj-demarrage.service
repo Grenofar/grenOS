@@ -54,9 +54,14 @@ Environment=DEBIAN_FRONTEND=noninteractive
 # Le script rend toujours 0 : un echec de mise a jour ne doit pas empecher la
 # machine de demarrer. Il ecrit son verdict dans /run/grenos/maj-resultat.
 ExecStart=/usr/lib/grenos/grenos-maj-demarrage
-# Vingt minutes : au-dela, systemd passe a la suite et le bureau s'ouvre. Mieux
-# vaut une mise a jour inachevee qu'un ecran noir sans fin.
-TimeoutStartSec=1200
+# Une heure, et non plus vingt minutes (23 decembre). Au-dela, systemd TUE tout
+# ce que ce service a lance, dpkg compris : c'est ainsi qu'une installation se
+# coupe au milieu, et qu'apt refuse ensuite toute mise a jour. Or l'instantane
+# a droit a dix minutes a lui seul, avant meme que dpkg ne commence : sur un PC
+# lent, les vingt minutes y passaient. Chaque etape qui peut attendre pour rien
+# (depots, instantane, Flatpak, travaux) a sa propre limite dans le script, et
+# la barre avance a l'ecran. Une coupure se repare : voir grenos-reprise.
+TimeoutStartSec=3600
 StandardOutput=journal
 StandardError=journal
 TTYPath=/dev/tty1

@@ -538,27 +538,14 @@ pub async fn reseau_liste() -> Vec<Reseau> {
     liste
 }
 
+/// Le même chemin que la fenêtre Connexions (25 décembre). Ici, un mauvais mot
+/// de passe laissait son profil enregistré, et nmcli le reprenait à l'essai
+/// suivant : le bon était refusé à son tour, dès le premier démarrage.
 #[tauri::command]
 pub async fn reseau_connecter(nom: String, mot_de_passe: Option<String>) -> Result<(), String> {
-    let mut arguments = vec!["45".to_string(), "nmcli".into(), "device".into(), "wifi".into(), "connect".into(), nom.clone()];
-    if let Some(m) = mot_de_passe.filter(|m| !m.is_empty()) {
-        arguments.push("password".into());
-        arguments.push(m);
-    }
-    let fin = Command::new("timeout").args(&arguments).output().map_err(|e| e.to_string())?;
-    if fin.status.success() {
-        dire(&format!("premier : reseau — connecte a {nom}"));
-        Ok(())
-    } else {
-        let texte = String::from_utf8_lossy(&fin.stderr).to_lowercase();
-        Err(if texte.contains("secrets") || texte.contains("password") {
-            "Mot de passe refusé par le réseau.".into()
-        } else if fin.status.code() == Some(124) {
-            "Le réseau n'a pas répondu à temps.".into()
-        } else {
-            "La connexion a échoué.".into()
-        })
-    }
+    crate::connexions::connexions_wifi_connecter(nom, mot_de_passe.unwrap_or_default()).await?;
+    dire("premier : reseau — connecte en Wi-Fi");
+    Ok(())
 }
 
 #[cfg(test)]

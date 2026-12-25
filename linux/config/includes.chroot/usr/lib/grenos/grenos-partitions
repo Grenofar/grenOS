@@ -78,11 +78,20 @@ protege() {
 type_de() { lsblk -dno TYPE "$1" 2>/dev/null | tr -d ' '; }
 
 # Démonter tout ce que porte la partition (une clé ouverte dans Fichiers).
+#
+# Par PÉRIPHÉRIQUE, pas par dossier (23 décembre) : lsblk écrit un espace
+# « \x20 », et « Disque ssd » ne se démontait donc jamais, d'où « La partition
+# est utilisée » sans que rien n'y soit ouvert.
+#
+# Et JAMAIS `umount -l` : il cache le dossier, mais un programme qui y écrit
+# continue, sur une partition qu'on réduit ou formate au même moment. C'est
+# ainsi qu'on perd tout. Occupée, on le dit, et rien n'est touché.
 demonter_tout() {
-    for point in $(lsblk -nro MOUNTPOINTS "$1" 2>/dev/null | sort -r); do
-        [ -n "$point" ] || continue
-        umount "$point" 2>/dev/null || umount -l "$point" 2>/dev/null \
-            || refus "La partition est utilisée (montée sur $point) : ferme ce qui y est ouvert."
+    for d in $(lsblk -nrpo NAME "$1" 2>/dev/null | sort -r); do
+        ou=$(findmnt -rno TARGET --source "$d" 2>/dev/null | head -n 1)
+        [ -n "$ou" ] || continue
+        umount --all-targets "$d" 2>/dev/null \
+            || refus "La partition est utilisée (ouverte dans $(printf '%s' "$ou" | sed 's/\\x20/ /g')) : ferme ce qui y est ouvert, puis réessaie."
     done
 }
 

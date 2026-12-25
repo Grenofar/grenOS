@@ -39,12 +39,16 @@ use std::io::{self, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 pub const PORT: u16 = 53317;
 const BASE_LS: &str = "/api/localsend/v2";
 const BASE_GRENOS: &str = "/api/grenos/v1";
+/// Au-delà, les connexions neuves sont refermées : chacune tient un fil, et
+/// n'importe quel appareil du réseau peut en ouvrir.
+const CONNEXIONS_MAX: usize = 64;
 
 /// Ce que le service sait pendant qu'il tourne.
 pub struct Etat {
@@ -67,6 +71,28 @@ struct SessionRecue {
 
 fn dire(texte: &str) {
     eprintln!("grenlink : {texte}");
+}
+
+/// Le verrou, même si un fil a paniqué en le tenant : une demande ratée ne
+/// doit pas faire refuser toutes les suivantes jusqu'à la fin de la session.
+fn prendre<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Une connexion en cours ; rend sa place en partant, quoi qu'il arrive.
+struct Place(Arc<AtomicUsize>);
+
+impl Place {
+    fn prendre(places: &Arc<AtomicUsize>) -> Option<Place> {
+        let p = Place(places.clone());
+        (places.fetch_add(1, Ordering::SeqCst) < CONNEXIONS_MAX).then_some(p)
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// Le certificat de la machine, fabriqué au premier lancement (10 ans).
@@ -162,6 +188,7 @@ pub fn localsend_ouvert() -> bool {
 /// seules les NOUVELLES connexions vont à LocalSend.
 pub fn servir(etat: Arc<Etat>) -> io::Result<()> {
     let mut deja_dit = false;
+    let places = Arc::new(AtomicUsize::new(0));
     loop {
         if localsend_ouvert() {
             if !deja_dit {
@@ -196,9 +223,13 @@ pub fn servir(etat: Arc<Etat>) -> io::Result<()> {
                     // Une connexion acceptée par une écoute non bloquante doit
                     // redevenir bloquante : tout le reste lit et écrit en
                     // attendant, avec ses propres délais.
-                    c.set_nonblocking(false)?;
+                    if c.set_nonblocking(false).is_err() {
+                        continue;
+                    }
+                    let Some(place) = Place::prendre(&places) else { continue };
                     let etat = etat.clone();
                     std::thread::spawn(move || {
+                        let _place = place;
                         if let Err(e) = connexion(c, &etat) {
                             if e.kind() != io::ErrorKind::UnexpectedEof && e.kind() != io::ErrorKind::BrokenPipe {
                                 dire(&format!("connexion : {e}"));
@@ -259,7 +290,7 @@ fn router(r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()> {
             ("POST", "/prepare-upload") => preparer_envoi(r, l, etat),
             ("POST", "/upload") => recevoir_fichier(r, l, etat),
             ("POST", "/cancel") => {
-                if let Some(s) = etat.session.lock().unwrap().as_mut() {
+                if let Some(s) = prendre(&etat.session).as_mut() {
                     if r.query.get("sessionId") == Some(&s.id) {
                         s.annulee = true;
                     }
@@ -311,12 +342,27 @@ pub fn reserver(dossier: &Path, propose: &str) -> io::Result<PathBuf> {
     Err(io::Error::other("trop de fichiers du même nom"))
 }
 
+/// Le corps d'une notification est du balisage : « 2 < 3 » le coupait, et un
+/// appareil pouvait y glisser un lien.
+fn sans_balises(texte: &str) -> String {
+    texte.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
 fn notifier(titre: &str, texte: &str) {
-    let _ = Command::new("notify-send")
-        .args(["--app-name=GrenLink", "--icon=grenos-grenlink", titre, texte])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
+    // « -- » : un message qui commence par un tiret n'est pas une option.
+    crate::commun::lancer_sans_attendre(
+        Command::new("notify-send")
+            .args(["--app-name=GrenLink", "--icon=grenos-grenlink", "--", titre, &sans_balises(texte)])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null()),
+    );
+}
+
+/// Le nom qu'un appareil se donne, tel qu'on peut l'écrire dans un journal ou
+/// une notification : une ligne, soixante signes.
+fn nom_affichable(nom: &str) -> String {
+    let n: String = nom.chars().filter(|c| !c.is_control()).take(60).collect();
+    if n.trim().is_empty() { "Un appareil".into() } else { n }
 }
 
 fn preparer_envoi(r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()> {
@@ -327,10 +373,11 @@ fn preparer_envoi(r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()> {
     let Ok(demande) = serde_json::from_slice::<Value>(&corps) else {
         return http::repondre(l.get_mut(), 400, "", b"");
     };
-    let expediteur = demande.pointer("/info/alias").and_then(Value::as_str).unwrap_or("Un appareil").to_string();
+    let expediteur = demande.pointer("/info/alias").and_then(Value::as_str).unwrap_or("");
+    let expediteur = nom_affichable(expediteur);
     let empreinte = demande.pointer("/info/fingerprint").and_then(Value::as_str).unwrap_or("");
     let reg = lire_reglages();
-    let connu = reg.telephones.iter().any(|t| t.empreinte == empreinte);
+    let connu = !empreinte.is_empty() && reg.telephones.iter().any(|t| t.empreinte == empreinte);
     if !connu && !reg.tous {
         dire(&format!("envoi de « {expediteur} » refusé : appareil non appairé"));
         return http::json(l.get_mut(), 403, &json!({"message": "Appareil non appairé : appaire-le dans GrenLink sur le PC."}));
@@ -351,9 +398,12 @@ fn preparer_envoi(r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()> {
             return http::repondre(l.get_mut(), 204, "", b"");
         }
     }
-    let mut session = etat.session.lock().unwrap();
+    let mut session = prendre(&etat.session);
     if let Some(s) = session.as_ref() {
         if s.derniere.elapsed() < Duration::from_secs(60) && !s.annulee {
+            // Le verrou d'abord : répondre à un appareil lent ne doit pas
+            // figer l'envoi en cours d'un autre.
+            drop(session);
             return http::repondre(l.get_mut(), 409, "", b"");
         }
     }
@@ -381,19 +431,23 @@ fn preparer_envoi(r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()> {
 }
 
 fn recevoir_fichier(r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()> {
+    recevoir_dans(&dossier_recus(), r, l, etat)
+}
+
+fn recevoir_dans(dossier: &Path, r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()> {
     let q = |k: &str| r.query.get(k).cloned().unwrap_or_default();
     let (sid, fid, jeton) = (q("sessionId"), q("fileId"), q("token"));
-    let nom = {
-        let session = etat.session.lock().unwrap();
+    let fichier = {
+        let session = prendre(&etat.session);
         match session.as_ref() {
             Some(s) if s.id == sid && !s.annulee && s.jetons.get(&fid) == Some(&jeton) && !s.faits.contains(&fid) => {
-                s.fichiers.get(&fid).map(|f| f.0.clone())
+                s.fichiers.get(&fid).cloned()
             }
             _ => None,
         }
     };
-    let Some(nom) = nom else { return http::repondre(l.get_mut(), 403, "", b"") };
-    let chemin = reserver(&dossier_recus(), &nom)?;
+    let Some((nom, taille)) = fichier else { return http::repondre(l.get_mut(), 403, "", b"") };
+    let chemin = reserver(dossier, &nom)?;
     let resultat = (|| -> io::Result<u64> {
         let mut f = fs::File::create(&chemin)?;
         let mut corps = Corps::new(l, r);
@@ -404,10 +458,15 @@ fn recevoir_fichier(r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()>
             if n == 0 {
                 break;
             }
-            f.write_all(&tampon[..n])?;
             total += n as u64;
+            // La taille annoncée est celle qui a été acceptée : au-delà, un
+            // appareil remplirait le disque sous le nom d'une petite photo.
+            if taille > 0 && total > taille {
+                return Err(io::Error::other("plus grand qu'annoncé"));
+            }
+            f.write_all(&tampon[..n])?;
             if total % (8 * 1024 * 1024) < n as u64 {
-                let mut s = etat.session.lock().unwrap();
+                let mut s = prendre(&etat.session);
                 match s.as_mut() {
                     Some(s) if s.id == sid && !s.annulee => s.derniere = Instant::now(),
                     _ => return Err(io::Error::other("annulé")),
@@ -420,7 +479,7 @@ fn recevoir_fichier(r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()>
         let _ = fs::remove_file(&chemin);
         return http::repondre(l.get_mut(), 500, "", b"");
     }
-    let mut session = etat.session.lock().unwrap();
+    let mut session = prendre(&etat.session);
     if let Some(s) = session.as_mut().filter(|s| s.id == sid) {
         s.faits.push(fid);
         s.derniere = Instant::now();
@@ -459,7 +518,7 @@ fn grenos(route: &str, r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<
             dire(&format!("veille demandée par « {} »", telephone.nom));
             http::repondre(l.get_mut(), 200, "", b"")?;
             // Laisser partir la réponse avant de dormir.
-            let _ = Command::new("sh").args(["-c", "sleep 1; systemctl suspend"]).spawn();
+            crate::commun::lancer_sans_attendre(Command::new("sh").args(["-c", "sleep 1; systemctl suspend"]));
             Ok(())
         }
         ("POST", "/verrouiller") => {
@@ -527,7 +586,7 @@ fn claude_route(route: &str, r: &Requete, l: &mut Lecteur, etat: &Etat, reg: &Re
                 .into_iter()
                 .map(|d| json!({"id": d.id, "dossier": d.dossier, "titre": d.titre, "date": d.date}))
                 .collect();
-            let en_cours: Vec<String> = etat.claude.lock().unwrap().keys().cloned().collect();
+            let en_cours: Vec<String> = prendre(&etat.claude).keys().cloned().collect();
             http::json(l.get_mut(), 200, &json!({"discussions": liste, "enCours": en_cours, "dossiers": claude::dossiers()}))
         }
         ("GET", "/claude/messages") => {
@@ -540,7 +599,7 @@ fn claude_route(route: &str, r: &Requete, l: &mut Lecteur, etat: &Etat, reg: &Re
         ("POST", "/claude/envoyer") => claude_envoyer(r, l, etat, reg, &programme),
         ("POST", "/claude/arreter") => {
             let id = r.query.get("id").cloned().unwrap_or_default();
-            if let Some(pid) = etat.claude.lock().unwrap().get(&id) {
+            if let Some(pid) = prendre(&etat.claude).get(&id) {
                 // SAFETY: un simple signal à un enfant que nous avons lancé.
                 unsafe { libc::kill(*pid as i32, libc::SIGINT) };
             }
@@ -576,13 +635,13 @@ fn claude_envoyer(r: &Requete, l: &mut Lecteur, etat: &Etat, reg: &Reglages, pro
     dire(&format!("claude : un tour dans {} ({mode})", dossier.display()));
     let pid = enfant.id();
     let cle = std::sync::Mutex::new(reprise.clone().unwrap_or_else(|| format!("nouveau-{pid}")));
-    etat.claude.lock().unwrap().insert(cle.lock().unwrap().clone(), pid);
+    prendre(&etat.claude).insert(cle.lock().unwrap().clone(), pid);
     let mut morceaux = http::Morceaux::commencer(l.get_mut())?;
     let present = claude::suivre(&mut enfant, |e| {
         if e["type"] == "session" {
             if let Some(id) = e["id"].as_str() {
                 let mut c = cle.lock().unwrap();
-                let mut en_cours = etat.claude.lock().unwrap();
+                let mut en_cours = prendre(&etat.claude);
                 en_cours.remove(&*c);
                 en_cours.insert(id.to_string(), pid);
                 *c = id.to_string();
@@ -590,7 +649,7 @@ fn claude_envoyer(r: &Requete, l: &mut Lecteur, etat: &Etat, reg: &Reglages, pro
         }
         morceaux.ligne(e).is_ok()
     });
-    etat.claude.lock().unwrap().remove(&*cle.lock().unwrap());
+    prendre(&etat.claude).remove(&*cle.lock().unwrap());
     if present {
         morceaux.finir()?;
     }
@@ -668,6 +727,84 @@ mod essais {
         assert!(est_localsend("localsend_app"));
         assert!(!est_localsend("grenos-grenlink"));
         assert!(!est_localsend("localsend-cli"));
+    }
+
+    #[test]
+    fn ce_qu_un_appareil_dit_de_lui() {
+        assert_eq!(nom_affichable("iPhone de Léa"), "iPhone de Léa");
+        assert_eq!(nom_affichable("a\nb\u{1b}[31m"), "ab[31m");
+        assert_eq!(nom_affichable(" \n"), "Un appareil");
+        assert_eq!(nom_affichable(&"é".repeat(500)).chars().count(), 60);
+        assert_eq!(sans_balises("2 < 3 & <a href='x'>ici</a>"), "2 &lt; 3 &amp; &lt;a href='x'&gt;ici&lt;/a&gt;");
+    }
+
+    #[test]
+    fn les_places_se_rendent() {
+        let places = Arc::new(AtomicUsize::new(0));
+        let prises: Vec<_> = (0..CONNEXIONS_MAX).map(|_| Place::prendre(&places).unwrap()).collect();
+        assert!(Place::prendre(&places).is_none());
+        assert_eq!(places.load(Ordering::SeqCst), CONNEXIONS_MAX, "un refus rend sa place");
+        drop(prises);
+        assert!(Place::prendre(&places).is_some());
+    }
+
+    /// Un envoi entier, par le vrai aiguillage : (code rendu, contenu reçu).
+    fn envoyer(annonce: u64, corps: &[u8]) -> (u16, Option<Vec<u8>>) {
+        struct Prise(io::Cursor<Vec<u8>>, Arc<Mutex<Vec<u8>>>);
+        impl io::Read for Prise {
+            fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+                self.0.read(b)
+            }
+        }
+        impl Write for Prise {
+            fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+                self.1.lock().unwrap().extend_from_slice(b);
+                Ok(b.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut tls = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls()).unwrap();
+        tls.set_verify(openssl::ssl::SslVerifyMode::NONE);
+        let etat = Etat {
+            tls: tls.build(),
+            empreinte: String::new(),
+            session: Mutex::new(Some(SessionRecue {
+                id: "s".into(),
+                expediteur: "Léa".into(),
+                // Deux fichiers annoncés : la session reste ouverte, et aucune
+                // notification ne part pendant l'essai.
+                fichiers: HashMap::from([("1".into(), ("photo.jpg".into(), annonce)), ("2".into(), ("b".into(), 1))]),
+                jetons: HashMap::from([("1".into(), "j".into()), ("2".into(), "k".into())]),
+                faits: Vec::new(),
+                derniere: Instant::now(),
+                annulee: false,
+            })),
+            claude: Mutex::new(HashMap::new()),
+        };
+        let maison = std::env::temp_dir().join(format!("grenlink-envoi-{}-{annonce}-{}", std::process::id(), corps.len()));
+        let _ = fs::remove_dir_all(&maison);
+        let mut brut = format!("POST {BASE_LS}/upload?sessionId=s&fileId=1&token=j HTTP/1.1\r\nContent-Length: {}\r\n\r\n", corps.len()).into_bytes();
+        brut.extend_from_slice(corps);
+        let sortie = Arc::new(Mutex::new(Vec::new()));
+        let flux: Box<dyn http::Flux> = Box::new(Prise(io::Cursor::new(brut), sortie.clone()));
+        let mut l = BufReader::new(flux);
+        let r = http::lire_tete(&mut l, "10.0.0.2".into(), false).unwrap();
+        recevoir_dans(&maison, &r, &mut l, &etat).unwrap();
+        let rendu = String::from_utf8_lossy(&sortie.lock().unwrap()).into_owned();
+        let recu = fs::read(maison.join("photo.jpg")).ok();
+        let _ = fs::remove_dir_all(&maison);
+        (rendu.split_whitespace().nth(1).unwrap().parse().unwrap(), recu)
+    }
+
+    #[test]
+    fn la_taille_annoncee_est_tenue() {
+        assert_eq!(envoyer(5, b"hello"), (200, Some(b"hello".to_vec())));
+        // Plus grand qu'annoncé : refusé, et rien ne reste sur le disque.
+        assert_eq!(envoyer(4, b"hello"), (500, None));
+        // Taille inconnue (0) : accepté, comme avant.
+        assert_eq!(envoyer(0, b"hello"), (200, Some(b"hello".to_vec())));
     }
 
     #[test]

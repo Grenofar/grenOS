@@ -25,8 +25,20 @@ mkdir -p "$DOSSIER" 2>/dev/null || true
 etape() { printf '@etape %s %s\n' "$1" "$2"; }
 fin() { printf '@fin %s %s\n' "$1" "$2"; exit 0; }
 
+# UNE INSTALLATION COUPÉE (23 décembre, voir grenos-reprise) : apt refuse
+# jusqu'au téléchargement. On ne la finit pas ici, sous le bureau ouvert : on
+# arme le prochain démarrage, qui la termine puis installe le reste.
+if /usr/lib/grenos/grenos-reprise etat; then
+    if systemctl enable grenos-maj-demarrage.service 2>&1; then
+        fin ok "Une installation précédente a été coupée. Redémarre : grenOS la termine, puis se met à jour, avant d'ouvrir le bureau."
+    fi
+    fin echec "Une installation précédente a été coupée, et le redémarrage n'a pas pu être armé."
+fi
+
 etape 3 "Lecture des dépôts…"
-if ! apt-get update 2>&1; then
+# grenos-lire-depots : un dépôt d'un autre éditeur illisible est nommé dans le
+# détail et laissé de côté ; seuls grenOS et Debian arrêtent la mise à jour.
+if ! /usr/lib/grenos/grenos-lire-depots 2>&1; then
     fin echec "Les dépôts n'ont pas pu être lus. Vérifie le réseau."
 fi
 

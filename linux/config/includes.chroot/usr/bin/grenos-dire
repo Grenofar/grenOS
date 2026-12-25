@@ -25,9 +25,14 @@
 # Le même test que la sonde, au même mot près : `-c` et non `-e`, parce qu'un
 # fichier ordinaire du même nom n'est pas un port série.
 [ -c /dev/ttyS0 ] || exit 0
+# Et une fois `grenos-preuve` parti (un quart d'heure), personne non plus.
+[ -e /run/grenos/billets-fermes ] && exit 0
+# Un billet ne se lit que par son auteur et par root, qui le relaie.
+umask 077
 
 BOITE=/tmp/grenos-billets
 mkdir -p "$BOITE" 2>/dev/null || exit 0
+# Ouverte à tous malgré le umask : chacun y dépose le sien.
 chmod 1777 "$BOITE" 2>/dev/null || true
 
 # Un nom unique : deux billets déposés dans la même seconde doivent survivre.

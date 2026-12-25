@@ -239,27 +239,11 @@ fn installer(g: &G, args: &[String]) -> i32 {
             let _ = Command::new("flatpak").args(["remote-add", "--if-not-exists", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
             lancer(&["flatpak", "install", "-y", "--noninteractive", "flathub", id].map(String::from))
         } else {
-            // Le dépôt de l'éditeur (Claude Desktop…), branché seulement ici.
-            let editeur = ["list", "deb"].iter().any(|e| std::path::Path::new(&format!("/usr/share/grenos/depots/{id}.{e}")).is_file());
-            let mut code = 0;
-            if editeur {
-                let mut c = lanceur();
-                c.extend(["/usr/lib/grenos/grenos-depot-editeur".to_string(), id.to_string()]);
-                code = lancer(&c);
-            }
-            if code == 0 {
-                let mut maj = lanceur();
-                maj.extend(["apt-get", "update", "-qq"].map(String::from));
-                lancer(&maj);
-                let mut c = lanceur();
-                c.extend(["apt-get", "install", "-y"].map(String::from));
-                if editeur {
-                    c.push("--install-recommends".into());
-                }
-                c.push(id.into());
-                code = lancer(&c);
-            }
-            code
+            // Dépôt de l'éditeur, lecture des dépôts, installation : un seul
+            // programme, donc un seul mot de passe (23 décembre).
+            let mut c = lanceur();
+            c.extend(["/usr/lib/grenos/grenos-paquet", "installer", id].map(String::from));
+            lancer(&c)
         };
         if code == 0 {
             g.ok(&format!("{}{}", g.t(&format!("{n} is installed. It's in the menu, and opens with "), &format!("{n} est installé. Il est dans le menu, et s'ouvre par ")),

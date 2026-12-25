@@ -1,0 +1,76 @@
+#!/bin/sh
+# Installer une application Debian, en UN seul programme (23 décembre).
+#
+# LE DÉFAUT. GrenPlace et grenget enchaînaient jusqu'à quatre commandes en
+# administrateur : brancher le dépôt de l'éditeur, lire les dépôts, installer,
+# vérifier le pilote. Sur un compte avec mot de passe, polkit le demandait à
+# CHACUNE. Et dans la minute qui suit le démarrage, apt était déjà pris par la
+# vérification des mises à jour : l'installation échouait aussitôt.
+#
+#   grenos-paquet installer <paquet>
+#   grenos-paquet mettre-a-jour <paquet>
+#
+# Lancé en root par GrenPlace, Jeux et grenget (sudo -n, ou pkexec avec
+# fr.grenos.paquet.policy : une demande). Le nom suit la règle des paquets
+# Debian : ni option, ni chemin, ni deux noms.
+set -u
+export DEBIAN_FRONTEND=noninteractive
+PATH="$PATH:/usr/sbin:/sbin"
+OUTILS=${GRENOS_OUTILS:-/usr/lib/grenos}
+DEPOTS=${GRENOS_DEPOTS:-/usr/share/grenos/depots}
+
+GESTE="${1:-}"
+PAQUET="${2:-}"
+case "$GESTE" in installer|mettre-a-jour) ;; *)
+    echo "usage : grenos-paquet installer|mettre-a-jour <paquet>" >&2; exit 2 ;;
+esac
+
+nom_valable() {
+    case "$1" in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9.+_-]*) return 1 ;; esac
+    return 0
+}
+if [ "$#" -ne 2 ] || ! nom_valable "$PAQUET"; then
+    echo "grenos-paquet : nom de paquet refuse" >&2
+    exit 2
+fi
+
+# La vérification du démarrage ne fait que lire et télécharger : on l'arrête,
+# elle reprendra où elle en était. La personne, elle, attend devant l'écran.
+systemctl stop grenos-maj-verif.service >/dev/null 2>&1 || true
+
+# Une installation coupée se finit avant le bureau, pas sous lui : apt
+# refuserait celle-ci de toute façon (grenos-reprise).
+if "$OUTILS/grenos-reprise" etat; then
+    systemctl enable grenos-maj-demarrage.service >/dev/null 2>&1 || true
+    echo "Une installation précédente a été coupée. Redémarre : grenOS la termine avant d'ouvrir le bureau, puis réessaie."
+    exit 4
+fi
+
+# Le dépôt de l'ÉDITEUR (Claude Desktop, pilote NVIDIA), branché seulement ici.
+EDITEUR=
+if [ -f "$DEPOTS/$PAQUET.list" ] || [ -f "$DEPOTS/$PAQUET.deb" ]; then
+    EDITEUR=1
+    "$OUTILS/grenos-depot-editeur" "$PAQUET" || exit $?
+fi
+
+# Des dépôts illisibles n'arrêtent pas l'installation : la dernière liste
+# connue suffit souvent, et sinon apt le dira mieux que nous.
+"$OUTILS/grenos-lire-depots" || true
+
+# Ce qui s'installe AVEC (les en-têtes du noyau, pour un pilote).
+set --
+if [ -f "$DEPOTS/$PAQUET.avec" ]; then
+    for autre in $(cat "$DEPOTS/$PAQUET.avec"); do
+        nom_valable "$autre" && set -- "$@" "$autre"
+    done
+fi
+[ "$GESTE" = mettre-a-jour ] && set -- --only-upgrade "$@"
+[ -n "$EDITEUR" ] && set -- --install-recommends "$@"
+apt-get install -y "$@" "$PAQUET" || exit $?
+
+# Un pilote : son module est-il là pour CE noyau ? Sinon le script revient au
+# pilote libre, et c'est un échec dit.
+if [ -n "$EDITEUR" ]; then
+    "$OUTILS/grenos-depot-editeur" --apres "$PAQUET" || exit $?
+fi
+exit 0

@@ -1,0 +1,72 @@
+#!/bin/sh
+# Lire les dépôts, sans qu'un dépôt d'un autre éditeur bloque grenOS
+# (9 décembre, repris et complété le 23).
+#
+# LE DÉFAUT. `apt-get update` rend une erreur dès qu'UN seul dépôt est
+# illisible. Sur un PC grenOS, un vieux dépôt NVIDIA pour Debian 12
+# (cuda-keyring, posé à la main un jour) a une clé signée en SHA-1, refusée
+# par apt depuis février 2026 : « n'est pas signé ». La fenêtre Mises à jour
+# disait « Vérifie le réseau » — le réseau allait très bien — et grenOS ne
+# pouvait plus se mettre à jour du tout.
+#
+# ET L'INVERSE (23 décembre). Sans réseau, `apt-get update` rend ZÉRO : il se
+# contente d'avertir (« old ones used instead »). La vérification comptait
+# alors sur les vieilles listes, et la fenêtre disait « grenOS est à jour »
+# sans avoir rien pu lire. `--error-on=any` en fait une erreur.
+#
+# LA RÈGLE. Échouer seulement si ce qui fait grenOS est illisible : son propre
+# dépôt (github.com/Grenofar/grenOS) ou Debian (*.debian.org). Un autre dépôt
+# illisible est nommé, puis laissé de côté : apt garde sa dernière liste
+# valable, et la mise à jour de grenOS continue.
+#
+# LE VERROU (23 décembre). Une autre lecture en cours (la vérification du
+# démarrage) tient /var/lib/apt/lists/lock, et apt n'attend pas celui-là,
+# même avec DPkg::Lock::Timeout. On réessaie pendant deux minutes.
+#
+# Usage : grenos-lire-depots [-q]
+#   -q : rien sur la sortie, sauf les dépôts laissés de côté.
+# Rend 0 si grenOS peut se mettre à jour, 1 sinon.
+
+set -u
+# Les messages d'apt en anglais : ce programme les lit.
+export LC_ALL=C.UTF-8
+CALME=non
+[ "${1:-}" = "-q" ] && CALME=oui
+ESSAIS=${GRENOS_DEPOTS_ESSAIS:-24}
+PAUSE=${GRENOS_DEPOTS_PAUSE:-5}
+
+SORTIE=$(mktemp) || exit 1
+trap 'rm -f "$SORTIE"' EXIT
+
+while :; do
+    apt-get update --error-on=any > "$SORTIE" 2>&1
+    CODE=$?
+    [ "$CODE" -eq 0 ] && break
+    grep -aq 'Could not get lock' "$SORTIE" || break
+    ESSAIS=$((ESSAIS - 1))
+    [ "$ESSAIS" -gt 0 ] || break
+    sleep "$PAUSE"
+done
+[ "$CALME" = non ] && cat "$SORTIE"
+[ "$CODE" -eq 0 ] && exit 0
+
+# Les adresses des dépôts en faute : les lignes d'erreur (E:) et
+# d'avertissement (W:), et les « Err » de chaque dépôt, en toute langue.
+FAUTIFS=$(grep -aE '^(E|W|Err) ?:|^Err[: ]' "$SORTIE" \
+    | grep -aoE '(https?|ftp|file|cdrom):/?/?[^ ]+' \
+    | sed 's/[,.;]*$//' | sort -u)
+
+# Rien d'identifiable (apt cassé, disque plein…) : on ne devine pas.
+[ -n "$FAUTIFS" ] || exit 1
+
+ESSENTIEL=non
+for adresse in $FAUTIFS; do
+    case "$adresse" in
+        https://github.com/Grenofar/grenOS/*|*://*.debian.org/*|*://debian.org/*)
+            ESSENTIEL=oui ;;
+        *)
+            echo "Dépôt laissé de côté, illisible : $adresse" ;;
+    esac
+done
+[ "$ESSENTIEL" = oui ] && exit 1
+exit 0

@@ -18,6 +18,7 @@
 //! `sonder`).
 
 use p256::ecdsa::signature::Signer;
+use p256::elliptic_curve::Generate;
 use p256::ecdsa::{Signature, SigningKey};
 use p256::pkcs8::{DecodePrivateKey, EncodePrivateKey};
 use serde_json::{json, Value as Json};
@@ -306,7 +307,7 @@ fn hex(o: &[u8]) -> String {
 }
 
 pub fn dehex(t: &str) -> Option<Vec<u8>> {
-    (t.len() % 2 == 0).then(|| (0..t.len()).step_by(2).map(|i| u8::from_str_radix(&t[i..i + 2], 16).ok()).collect()).flatten()
+    (t.len().is_multiple_of(2) && t.is_ascii()).then(|| (0..t.len()).step_by(2).map(|i| u8::from_str_radix(&t[i..i + 2], 16).ok()).collect()).flatten()
 }
 
 // ----------------------------------------------------------------- le magasin
@@ -329,10 +330,35 @@ pub fn lire_magasin(chemin: &Path) -> Json {
     m
 }
 
+/// Écrit le magasin, sans JAMAIS effacer des clés qu'on n'a pas su lire.
+///
+/// 23 décembre. Un magasin abîmé (disque plein, coupure) se lisait comme un
+/// magasin vide : la première connexion suivante écrivait par-dessus, et
+/// toutes les clés d'accès étaient perdues, y compris celles qu'on aurait pu
+/// récupérer. Il est mis de côté d'abord.
 pub fn ecrire_magasin(m: &Json, chemin: &Path) -> std::io::Result<()> {
-    let mut neuf = chemin.as_os_str().to_owned();
-    neuf.push(".neuf");
+    let voisin = |suffixe: &str| {
+        let mut n = chemin.as_os_str().to_owned();
+        n.push(suffixe);
+        PathBuf::from(n)
+    };
+    match std::fs::read(chemin) {
+        Ok(o) if !o.is_empty() && !serde_json::from_slice::<Json>(&o).is_ok_and(|j| j.is_object()) => {
+            // Le premier mis de côté est le bon : on ne le remplace pas.
+            if !voisin(".illisible").exists() {
+                std::fs::rename(chemin, voisin(".illisible"))?;
+            }
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        // Présent, mais illisible à cet instant : on n'écrit rien dessus.
+        Err(e) => return Err(e),
+    }
+    let neuf = voisin(".neuf");
     crate::commun::ecrire(&neuf, &serde_json::to_string_pretty(m).unwrap_or_default(), 0o600)?;
+    // Sur le disque AVANT de remplacer l'ancien : sinon une coupure peut
+    // laisser un fichier vide sous le bon nom.
+    std::fs::File::open(&neuf)?.sync_all()?;
     std::fs::rename(&neuf, chemin)
 }
 
@@ -385,7 +411,7 @@ pub fn maintenant() -> String {
 }
 
 fn cle_cose(cle: &SigningKey) -> Cbor {
-    let point = cle.verifying_key().to_encoded_point(false);
+    let point = cle.verifying_key().to_sec1_point(false);
     table(vec![
         (1.into(), 2.into()),
         (3.into(), (-7).into()),
@@ -484,13 +510,14 @@ pub fn ids_du_telephone(d: &Demande, chemin: &Path) -> Vec<Vec<u8>> {
 
 fn aleatoire(n: usize) -> Vec<u8> {
     let mut o = vec![0u8; n];
-    let _ = getrandom::getrandom(&mut o);
+    // Sans hasard, une clé serait devinable : plutôt aucune clé.
+    getrandom::getrandom(&mut o).expect("hasard du système");
     o
 }
 
 /// makeCredential sur ce PC, une fois la personne d'accord.
 pub fn creer(d: &Demande, uv: bool, chemin: &Path) -> (u8, Vec<u8>) {
-    let privee = SigningKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+    let privee = SigningKey::generate();
     let identifiant = aleatoire(32);
     let mut attestee = AAGUID.to_vec();
     attestee.extend((identifiant.len() as u16).to_be_bytes());
@@ -595,6 +622,36 @@ mod essais {
     use super::*;
     use p256::ecdsa::signature::Verifier;
     use p256::ecdsa::VerifyingKey;
+
+    #[test]
+    fn un_magasin_abime_est_mis_de_cote() {
+        let d = std::env::temp_dir().join(format!("grenos-magasin-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("cles-acces.json");
+        let abime = r#"{"cles": [{"id": "abc", "site": "exemple.org", "privee": "00"#;
+        std::fs::write(&f, abime).unwrap();
+        retenir_telephone(b"x", "exemple.org", &f);
+        assert_eq!(crate::commun::lire(d.join("cles-acces.json.illisible")), abime, "rien n'est perdu");
+        assert_eq!(lire_magasin(&f)["telephone"].as_array().unwrap().len(), 1);
+        // Sain : pas de copie de plus, et ce qu'il contenait reste.
+        retenir_telephone(b"y", "exemple.org", &f);
+        assert_eq!(lire_magasin(&f)["telephone"].as_array().unwrap().len(), 2);
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2);
+        assert_eq!(dehex("é0"), None, "pas du texte hexadécimal");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Une clé d'accès enregistrée avant le 23 décembre (p256 0.13, clé
+    /// d'essai 0x42 répété) s'ouvre toujours : sinon chacun perdrait les
+    /// siennes à la mise à jour.
+    #[test]
+    fn les_cles_deja_enregistrees_se_lisent() {
+        let der = "308187020100301306072a8648ce3d020106082a8648ce3d030107046d306b02010104204242424242424242424242424242424242424242424242424242424242424242a144034200043ad3861a95621392516bb593ef05583ed2e5866f5cb6260a3017237fd89b90afd0961c7e37075a6791a39c61f56295b02b6d26567b615e60aa41ee1c8e83388d";
+        let point = "043ad3861a95621392516bb593ef05583ed2e5866f5cb6260a3017237fd89b90afd0961c7e37075a6791a39c61f56295b02b6d26567b615e60aa41ee1c8e83388d";
+        let cle = SigningKey::from_pkcs8_der(&dehex(der).unwrap()).unwrap();
+        assert_eq!(cle.verifying_key().to_sec1_point(false).as_bytes(), dehex(point).unwrap());
+        assert_eq!(cle.to_pkcs8_der().unwrap().as_bytes(), dehex(der).unwrap(), "et s'écrit à l'identique");
+    }
 
     #[test]
     fn le_cbor() {

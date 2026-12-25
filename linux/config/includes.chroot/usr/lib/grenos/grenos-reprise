@@ -1,0 +1,54 @@
+#!/bin/sh
+# Finir une installation de paquets coupée au milieu (23 décembre).
+#
+# LE DÉFAUT. Une coupure de courant, ou le délai de grenos-maj-demarrage,
+# pendant que dpkg travaille : le système démarre encore, mais apt refuse
+# désormais TOUT, avec « dpkg was interrupted, you must manually run 'dpkg
+# --configure -a' ». Plus une mise à jour, plus une application de GrenPlace —
+# et rien dans grenOS ne lançait cette commande. La machine restait figée à sa
+# version, pour toujours.
+#
+#   grenos-reprise etat       rend 0 si une installation a été coupée, et qu'apt
+#                             refuse donc de travailler
+#   grenos-reprise terminer   la finit (root) ; rend 0 si apt remarche
+#
+# « terminer » configure des paquets : c'est grenos-maj-demarrage qui
+# l'appelle, avant le bureau, jamais une fenêtre pendant la session.
+set -u
+export LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
+PATH="$PATH:/usr/sbin:/sbin"
+DPKG=${GRENOS_DPKG:-/var/lib/dpkg}
+
+# Ce que regarde apt, et rien d'autre : un numéro laissé dans updates/. PAS
+# `dpkg --audit` : il signale aussi des paquets sains (sommes de contrôle
+# manquantes), et un paquet d'un autre éditeur dont le script échoue y reste
+# pour toujours — apt, lui, continue de travailler avec.
+coupee() {
+    ls -A "$DPKG/updates" 2>/dev/null | grep -q '^[0-9][0-9]*$'
+}
+
+# Dépaqueté, à moitié installé ou à moitié configuré : à finir si on passe
+# par là, pas une raison de bloquer quoi que ce soit.
+a_moitie() {
+    dpkg-query -W -f '${db:Status-Abbrev}\n' 2>/dev/null | grep -q '^.[UFH]'
+}
+
+case "${1:-}" in
+etat)
+    coupee
+    ;;
+terminer)
+    coupee || a_moitie || exit 0
+    dpkg --force-confdef --force-confold --configure -a || true
+    # Une dépendance pas encore posée au moment de la coupure.
+    if a_moitie || ! apt-get check >/dev/null 2>&1; then
+        apt-get -y -o Dpkg::Options::=--force-confdef \
+                -o Dpkg::Options::=--force-confold --fix-broken install || true
+    fi
+    ! coupee
+    ;;
+*)
+    echo "usage : grenos-reprise etat|terminer" >&2
+    exit 2
+    ;;
+esac

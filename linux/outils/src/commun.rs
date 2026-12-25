@@ -31,6 +31,34 @@ pub fn ecrire(chemin: impl AsRef<Path>, texte: &str, mode: u32) -> std::io::Resu
     fs::set_permissions(chemin, fs::Permissions::from_mode(mode))
 }
 
+/// Écrit un fichier d'un coup : un voisin qui le lit au même moment voit
+/// l'ancien ou le nouveau, jamais une moitié — et une coupure non plus.
+pub fn ecrire_dun_coup(chemin: impl AsRef<Path>, texte: &str, mode: u32) -> std::io::Result<()> {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NUMERO: AtomicU32 = AtomicU32::new(0);
+    let chemin = chemin.as_ref();
+    let nom = chemin.file_name().and_then(|n| n.to_str()).unwrap_or("fichier");
+    let neuf = chemin.with_file_name(format!(".{nom}.{}-{}", std::process::id(), NUMERO.fetch_add(1, Ordering::Relaxed)));
+    ecrire(&neuf, texte, mode).and_then(|_| fs::rename(&neuf, chemin)).inspect_err(|_| {
+        let _ = fs::remove_file(&neuf);
+    })
+}
+
+/// Lance un programme sans attendre sa fin, et ramasse son code quand elle
+/// vient. Un `spawn()` jamais attendu laisse un processus zombie sous un
+/// programme qui vit toute la session.
+pub fn lancer_sans_attendre(commande: &mut std::process::Command) -> bool {
+    match commande.spawn() {
+        Ok(mut e) => {
+            std::thread::spawn(move || {
+                let _ = e.wait();
+            });
+            true
+        }
+        Err(_) => false,
+    }
+}
+
 /// « HH:MM:SS », heure locale.
 pub fn heure() -> String {
     // SAFETY: time et localtime_r n'écrivent que dans `tm`, qui nous appartient.
@@ -91,6 +119,11 @@ mod essais {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(lire(d.join("absent")), "");
+        // D'un coup : le contenu et les droits, et aucun brouillon ne reste.
+        ecrire_dun_coup(&f, "au revoir\n", 0o600).unwrap();
+        assert_eq!(lire(&f), "au revoir\n");
+        assert_eq!(fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(fs::read_dir(d.join("a")).unwrap().count(), 1);
         let _ = fs::remove_dir_all(d);
     }
 }

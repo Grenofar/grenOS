@@ -32,13 +32,31 @@ pub struct Reglages {
 pub const FOURNISSEURS: &[(&str, &str, &str)] = &[
     // clé, nom affiché, modèle proposé
     ("ollama", "Ollama (sur cette machine)", "llama3.2"),
-    ("openai", "OpenAI (GPT)", "gpt-4o-mini"),
-    ("gemini", "Google (Gemini)", "gemini-2.0-flash"),
-    ("grok", "xAI (Grok)", "grok-2-latest"),
+    // Relus le 23 décembre 2026 dans la documentation de chacun. Gemini 2.0
+    // Flash est arrêté depuis le 1er juin : la première question échouait.
+    // `gemini-flash-latest` suit la version du moment, il ne s'arrêtera pas.
+    ("openai", "OpenAI (GPT)", "gpt-6-luna"),
+    ("gemini", "Google (Gemini)", "gemini-flash-latest"),
+    ("grok", "xAI (Grok)", "grok-4.7"),
     // Claude (19 novembre, Grenofar : « ajoute Claude »). Le modèle le plus
     // récent d'Anthropic par défaut ; la personne peut en écrire un autre.
     ("anthropic", "Anthropic (Claude)", "claude-opus-5-5"),
 ];
+
+/// Nos anciens modèles proposés, arrêtés ou sur le point de l'être (OpenAI :
+/// 14 janvier 2027). Enregistrer sa clé enregistrait aussi le modèle : sans
+/// ceci, la personne garderait celui qui ne répond plus.
+const ARRETES: &[(&str, &str)] = &[("openai", "gpt-4o-mini"), ("gemini", "gemini-2.0-flash"), ("grok", "grok-2-latest")];
+
+/// Oublie un ancien modèle PROPOSÉ ; celui qu'elle a choisi elle-même reste.
+fn sans_les_arretes(mut r: Reglages) -> Reglages {
+    for (f, m) in ARRETES {
+        if r.modeles.get(*f).map(String::as_str) == Some(m) {
+            r.modeles.remove(*f);
+        }
+    }
+    r
+}
 
 fn fichier() -> PathBuf {
     let maison = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
@@ -46,7 +64,7 @@ fn fichier() -> PathBuf {
 }
 
 fn lire() -> Reglages {
-    std::fs::read_to_string(fichier()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    sans_les_arretes(std::fs::read_to_string(fichier()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default())
 }
 
 fn ecrire_prive(chemin: &std::path::Path, contenu: &str) -> Result<(), String> {
@@ -109,6 +127,7 @@ pub fn grenai_regler(fournisseur: String, modele: String, cle: Option<String>) -
             r.cles.insert(fournisseur.clone(), k);
         }
     }
+    crate::systeme::garder_si_illisible(&fichier())?;
     ecrire_prive(&fichier(), &serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?)?;
     Ok(grenai_reglages())
 }
@@ -179,9 +198,17 @@ pub fn lire_reponse(fournisseur: &str, v: &Value) -> Result<String, String> {
         }).unwrap_or_default();
         return if texte.is_empty() { Err("Réponse illisible.".into()) } else { Ok(texte) };
     }
+    if fournisseur == "gemini" {
+        // Une réponse longue arrive en plusieurs morceaux, et un modèle qui
+        // réfléchit peut en mettre un de réflexion devant : on ne lisait que
+        // le premier.
+        let texte: String = v.pointer("/candidates/0/content/parts").and_then(Value::as_array).into_iter().flatten()
+            .filter(|p| p.get("thought").and_then(Value::as_bool) != Some(true))
+            .filter_map(|p| p.get("text").and_then(Value::as_str)).collect();
+        return if texte.is_empty() { Err("Réponse illisible.".into()) } else { Ok(texte) };
+    }
     let t = match fournisseur {
         "ollama" => v.pointer("/message/content"),
-        "gemini" => v.pointer("/candidates/0/content/parts/0/text"),
         _ => v.pointer("/choices/0/message/content"),
     };
     t.and_then(Value::as_str).map(String::from).ok_or_else(|| "Réponse illisible.".into())
@@ -515,7 +542,20 @@ mod essais {
     }
 
     #[test]
+    fn un_modele_arrete_ne_reste_pas() {
+        let r = |f: &str, m: &str| sans_les_arretes(Reglages { modeles: [(f.to_string(), m.to_string())].into(), ..Default::default() }).modeles;
+        for (f, m) in ARRETES {
+            assert!(r(f, m).is_empty(), "{f}");
+            assert!(FOURNISSEURS.iter().any(|x| x.0 == *f && x.2 != *m), "{f} : un autre est proposé");
+        }
+        assert_eq!(r("openai", "gpt-6.3-astra")["openai"], "gpt-6.3-astra", "le choix de la personne reste");
+    }
+
+    #[test]
     fn les_reponses_de_chacun() {
+        let morceaux = json!({"candidates":[{"content":{"parts":[{"text":"hmm","thought":true},{"text":"bon"},{"text":"jour"}]}}]});
+        assert_eq!(lire_reponse("gemini", &morceaux).unwrap(), "bonjour");
+        assert!(lire_reponse("gemini", &json!({"candidates":[]})).is_err());
         assert_eq!(lire_reponse("openai", &json!({"choices":[{"message":{"content":"ok"}}]})).unwrap(), "ok");
         assert_eq!(lire_reponse("ollama", &json!({"message":{"content":"ok"}})).unwrap(), "ok");
         assert_eq!(lire_reponse("gemini", &json!({"candidates":[{"content":{"parts":[{"text":"ok"}]}}]})).unwrap(), "ok");

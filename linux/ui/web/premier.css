@@ -1,9 +1,9 @@
 /* L'assistant de première configuration : plein écran, un rail d'étapes à
    gauche, une scène à droite. */
 
-.oobe { position: relative; z-index: 1; display: grid; grid-template-columns: 280px 1fr; height: 100vh; }
+.oobe { position: relative; z-index: 1; display: grid; grid-template-columns: 280px 1fr; grid-template-rows: minmax(0, 1fr); height: 100vh; }
 
-.rail { display: flex; flex-direction: column; gap: 26px; padding: 32px 22px; border-right: 1px solid var(--bord); background: color-mix(in srgb, var(--surface-pleine) 55%, transparent); }
+.rail { min-height: 0; display: flex; flex-direction: column; gap: 26px; padding: 32px 22px; border-right: 1px solid var(--bord); background: color-mix(in srgb, var(--surface-pleine) 55%, transparent); }
 [data-effets="performance"] .rail { background: var(--surface-pleine); }
 .marque { display: flex; align-items: center; gap: 12px; }
 .marque b { display: block; font-size: 17px; }
@@ -14,7 +14,7 @@
   background: linear-gradient(135deg, var(--accent), var(--accent-2));
   box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 40%, transparent);
 }
-.etapes { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; flex: 1; overflow: auto; }
+.etapes { list-style: none; margin: 0; padding: 0; display: grid; align-content: start; gap: 2px; flex: 1; min-height: 0; overflow: auto; }
 .etapes li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 11px; color: var(--texte-3); font-size: 14px; font-weight: 550; transition: color 200ms, background 200ms; }
 .etapes .puce { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; background: var(--surface-haute); flex: none; transition: background 200ms; }
 .etapes .puce svg { width: 15px; height: 15px; }
@@ -23,9 +23,14 @@
 .etapes li.ici { color: var(--texte); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .etapes li.ici .puce { background: var(--accent); color: #fff; }
 
-.scene { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; min-width: 0; }
-.progression.mobile { display: none; margin: 18px 22px 0; }
-.cadre { overflow-y: auto; overflow-x: hidden; padding: clamp(28px, 6vh, 72px) clamp(24px, 6vw, 96px) 24px; display: flex; }
+/* Chacun nomme sa rangée (25 décembre). La progression des petits écrans est
+   cachée sur un grand : sans elle, le cadre prenait la rangée « auto » et ne
+   défilait jamais. En 1366x768, « Continuer » sortait de l'écran à l'étape
+   Clavier, Apparence ou Optimisation. Et le bouton changeait de place à
+   chaque étape. */
+.scene { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+.progression.mobile { grid-row: 1; display: none; margin: 18px 22px 0; }
+.cadre { grid-row: 2; overflow-y: auto; overflow-x: hidden; padding: clamp(28px, 6vh, 72px) clamp(24px, 6vw, 96px) 24px; display: flex; }
 .ecran { width: 100%; max-width: 980px; margin: auto; display: flex; flex-direction: column; gap: 22px; }
 [data-effets="complets"] .ecran.vers-avant, [data-effets="equilibres"] .ecran.vers-avant { animation: entreDroite 420ms var(--courbe); }
 [data-effets="complets"] .ecran.vers-arriere, [data-effets="equilibres"] .ecran.vers-arriere { animation: entreGauche 420ms var(--courbe); }
@@ -35,7 +40,7 @@
 @keyframes secoue { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
 .entete { display: flex; flex-direction: column; gap: 6px; }
 
-.pied { display: flex; align-items: center; gap: 18px; padding: 18px clamp(24px, 6vw, 96px) 28px; }
+.pied { grid-row: 3; display: flex; align-items: center; gap: 18px; padding: 18px clamp(24px, 6vw, 96px) 28px; }
 .pied .erreur { flex: 1; text-align: right; }
 .pied .aide { white-space: nowrap; }
 
@@ -103,6 +108,7 @@
 .connexion { display: flex; gap: 10px; align-items: center; width: 100%; flex-wrap: wrap; }
 .connexion[hidden] { display: none; }
 .connexion .champ { flex: 1; min-width: 200px; }
+.voir-mot { display: flex; align-items: center; gap: 7px; color: var(--texte-2); font-size: 13.5px; cursor: pointer; }
 .signal { display: flex; align-items: flex-end; gap: 2px; height: 18px; }
 .signal i { width: 4px; border-radius: 2px; background: var(--bord-fort); }
 .signal i:nth-child(1) { height: 25%; } .signal i:nth-child(2) { height: 50%; } .signal i:nth-child(3) { height: 75%; } .signal i:nth-child(4) { height: 100%; }

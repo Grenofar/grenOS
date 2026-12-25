@@ -2,9 +2,10 @@
 //! moment et les interrupteurs de la fenêtre. Tout est dans
 //! ~/.config/grenos/grenlink/, lisible par la personne seule (0600).
 
-use crate::commun::{ecrire, lire, maison};
+use crate::commun::{ecrire_dun_coup as ecrire, lire, maison};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Un téléphone appairé : son empreinte, son nom, et le jeton qu'il présente.
@@ -110,16 +111,31 @@ pub fn effacer_code() {
     let _ = std::fs::remove_file(chemin_code());
 }
 
+/// UN ESSAI À LA FOIS (23 décembre). Chaque demande a son fil : cent demandes
+/// envoyées ensemble lisaient toutes « 0 essai », comparaient, puis écrivaient
+/// toutes « 1 ». Les cinq essais en valaient alors des centaines, assez pour
+/// deviner un code à six chiffres depuis le même réseau.
+static ESSAI: Mutex<()> = Mutex::new(());
+
 /// Compare le code tapé ; un mauvais essai est compté.
 pub fn verifier_code(propose: &str) -> bool {
-    let Some(mut c) = code_valide() else { return false };
+    essayer(propose) == Some(true)
+}
+
+/// None : plus d'essai permis, le code n'a même pas été comparé.
+fn essayer(propose: &str) -> Option<bool> {
+    let _un_seul = ESSAI.lock().unwrap_or_else(|e| e.into_inner());
+    let mut c = code_valide()?;
     if egal_temps_constant(c.code.as_bytes(), propose.trim().as_bytes()) {
         effacer_code();
-        return true;
+        return Some(true);
     }
     c.essais += 1;
-    let _ = ecrire(chemin_code(), &serde_json::to_string(&c).unwrap_or_default(), 0o600);
-    false
+    // Un essai qu'on ne peut pas compter (disque plein) ne se rejoue pas.
+    if ecrire(chemin_code(), &serde_json::to_string(&c).unwrap_or_default(), 0o600).is_err() {
+        effacer_code();
+    }
+    Some(false)
 }
 
 pub fn egal_temps_constant(a: &[u8], b: &[u8]) -> bool {
@@ -180,6 +196,18 @@ mod essais {
             verifier_code("000000x");
         }
         assert!(!verifier_code(&c.code));
+        // Deux cents essais EN MÊME TEMPS : cinq sont comparés, pas un de plus.
+        nouveau_code();
+        let depart = std::sync::Arc::new(std::sync::Barrier::new(200));
+        let fils: Vec<_> = (0..200).map(|_| {
+            let depart = depart.clone();
+            std::thread::spawn(move || {
+                depart.wait();
+                essayer("000000x").is_some()
+            })
+        }).collect();
+        let compares = fils.into_iter().filter_map(|f| f.join().ok()).filter(|c| *c).count();
+        assert_eq!(compares, ESSAIS_MAX as usize);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

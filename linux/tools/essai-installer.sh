@@ -59,6 +59,13 @@ printf '#!/bin/sh\nexit 0\n' > "$T/bin/grenos-dire"
 printf '#!/bin/sh\nexit 1\n' > "$T/bin/pgrep"
 chmod +x "$T"/bin/*
 export GRENOS_VERROU_INSTALLATEUR="$T/verrou"
+# ISOLÉ DE LA MACHINE (23 décembre). Lancé sur un vrai grenOS, ce premier
+# passage trouvait le vrai moteur et le vrai EFI : il ouvrait pour de bon la
+# page « Installer grenOS » au lieu du secours, et neuf cas étaient faux. Pas
+# de moteur ni d'EFI ici, sauf là où un cas les pose.
+export GRENOS_MOTEUR="$T/absent" GRENOS_EFI="$T/sans-efi"
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/grenos-ui"
+chmod +x "$T/bin/grenos-ui"
 
 PATH="$T/bin:$PATH" sh "$S" 2>/dev/null
 

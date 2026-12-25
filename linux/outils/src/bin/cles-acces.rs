@@ -43,8 +43,11 @@ const ERR_INVALID_CHANNEL: u8 = 0x0B;
 const TAILLE_MAX: usize = 7609;
 
 fn dire(texte: &str) {
-    let r = Command::new("grenos-dire").arg(format!("cles-acces : {texte}")).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
-    if r.is_err() {
+    // Ramassé quand il finit : ce programme vit toute la session, et chaque
+    // phrase y laissait un processus zombie.
+    let mut c = Command::new("grenos-dire");
+    c.arg(format!("cles-acces : {texte}")).stdout(Stdio::null()).stderr(Stdio::null());
+    if !outils::commun::lancer_sans_attendre(&mut c) {
         eprintln!("cles-acces : {texte}");
     }
 }

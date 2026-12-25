@@ -107,7 +107,7 @@ const STYLE: &str = r#"
 #recherche-menu { margin: 16px 16px 6px; }
 #pied-menu { background-color: @fond-haut; border-top: 1px solid @bord; padding: 12px 16px; }
 /* L'étiquette de section de la deuxième édition : petite, espacée, en accent. */
-.titre-section { font-size: 10.5px; font-weight: 700; letter-spacing: 0.16em; color: @accent-clair; padding: 12px 18px 4px; }
+.titre-section { font-size: 10.5px; font-weight: 700; letter-spacing: 0.16em; color: @accent-texte; padding: 12px 18px 4px; }
 .epingle {
     background-color: transparent; background-image: none;
     border: 1px solid transparent; border-radius: 12px; padding: 12px 6px; margin: 3px;
@@ -1754,20 +1754,48 @@ impl Barre {
     /// Le son : `pactl` peut mettre des secondes à répondre quand PipeWire
     /// démarre. Il tourne donc dans un fil à part, qui envoie le résultat à
     /// la boucle GTK — l'horloge ne se fige jamais.
+    ///
+    /// 25 décembre : `pactl subscribe` dit QUAND le son change, et on ne relit
+    /// qu'à ce moment. L'icône suit la touche de volume aussitôt, au lieu de
+    /// trois secondes plus tard, et chaque barre ne lance plus deux programmes
+    /// toutes les trois secondes, toute la journée.
     fn surveiller_son(self: &Rc<Self>) {
         #[allow(deprecated)]
         let (envoi, reception) = glib::MainContext::channel::<(u32, bool)>(glib::Priority::DEFAULT);
-        std::thread::spawn(move || loop {
-            let volume = pactl(&["get-sink-volume", "@DEFAULT_SINK@"]);
-            let muet = pactl(&["get-sink-mute", "@DEFAULT_SINK@"]);
-            if let (Some(v), Some(m)) = (volume, muet) {
-                let pourcent = v.split('%').next().and_then(|d| d.rsplit(|c: char| !c.is_ascii_digit()).next())
-                    .and_then(|n| n.parse().ok()).unwrap_or(0);
-                if envoi.send((pourcent, m.contains("yes"))).is_err() {
+        std::thread::spawn(move || {
+            let relire = || {
+                let volume = pactl(&["get-sink-volume", "@DEFAULT_SINK@"]);
+                let muet = pactl(&["get-sink-mute", "@DEFAULT_SINK@"]);
+                if let (Some(v), Some(m)) = (volume, muet) {
+                    let pourcent = v.split('%').next().and_then(|d| d.rsplit(|c: char| !c.is_ascii_digit()).next())
+                        .and_then(|n| n.parse().ok()).unwrap_or(0);
+                    return envoi.send((pourcent, m.contains("yes"))).is_ok();
+                }
+                true
+            };
+            loop {
+                // Abonné d'abord, lu ensuite : un changement entre les deux
+                // n'est pas perdu. Sans abonnement (PipeWire démarre, ou vient
+                // d'être relancé), on relit toutes les trois secondes, comme avant.
+                let abonnement = suivre_le_son();
+                if !relire() {
                     return;
                 }
+                if let Some((mut enfant, changements)) = abonnement {
+                    while changements.recv().is_ok() {
+                        // Une glissade du curseur en envoie des dizaines.
+                        std::thread::sleep(Duration::from_millis(80));
+                        while changements.try_recv().is_ok() {}
+                        if !relire() {
+                            let _ = enfant.kill();
+                            let _ = enfant.wait();
+                            return;
+                        }
+                    }
+                    let _ = enfant.wait();
+                }
+                std::thread::sleep(Duration::from_secs(3));
             }
-            std::thread::sleep(Duration::from_secs(3));
         });
         let b = self.clone();
         reception.attach(None, move |(volume, muet)| {
@@ -2037,6 +2065,51 @@ fn pactl(args: &[&str]) -> Option<String> {
     sortie.status.success().then(|| String::from_utf8_lossy(&sortie.stdout).into_owned())
 }
 
+/// Une ligne de `pactl subscribe` qui peut changer l'icône du son : une sortie
+/// (volume, silence), ou le serveur (la sortie par défaut). Tout le reste, dont
+/// chaque programme qui se connecte, `pactl` compris, ne compte pas.
+fn son_change(ligne: &str) -> bool {
+    ligne.contains(" on sink #") || ligne.contains(" on server")
+}
+
+/// `pactl subscribe`, et de quoi attendre le prochain changement. La fin du
+/// canal veut dire que PipeWire est parti.
+fn suivre_le_son() -> Option<(std::process::Child, std::sync::mpsc::Receiver<()>)> {
+    use std::io::BufRead;
+    use std::os::unix::process::CommandExt;
+    let mut commande = std::process::Command::new("pactl");
+    commande.arg("subscribe").env("LC_ALL", "C.UTF-8")
+        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    // SAFETY : prctl ne touche qu'au processus neuf, avant qu'il devienne
+    // pactl. Si la barre tombe, il part avec elle : sinon, chaque relance en
+    // laisserait un.
+    unsafe {
+        commande.pre_exec(|| {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+            Ok(())
+        });
+    }
+    let mut enfant = commande.spawn().ok()?;
+    let sortie = enfant.stdout.take()?;
+    let (envoi, reception) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for ligne in std::io::BufReader::new(sortie).lines().map_while(Result::ok) {
+            if son_change(&ligne) && envoi.send(()).is_err() {
+                return;
+            }
+        }
+    });
+    Some((enfant, reception))
+}
+
+/// Une vraie carte réseau, câble ou Wi-Fi ? Le noyau donne un `device` à ce
+/// qui est du matériel. Un pont de Docker, de machine virtuelle ou un VPN n'en
+/// a pas : ils passaient pour un câble branché, et cachaient le Wi-Fi ou
+/// l'absence de réseau (25 décembre).
+fn carte_reelle(net: &std::path::Path, interface: &str) -> bool {
+    net.join(interface).join("device").exists()
+}
+
 /// Par quoi la machine est reliée, et à quelle force — `reseau.icone_barre`.
 fn icone_reseau() -> (String, String) {
     let lire = |p: String| std::fs::read_to_string(p).unwrap_or_default();
@@ -2045,7 +2118,7 @@ fn icone_reseau() -> (String, String) {
         .unwrap_or_default();
     interfaces.sort();
     let (mut cable, mut sans_fil) = (None, None);
-    for i in interfaces.into_iter().filter(|i| i != "lo") {
+    for i in interfaces.into_iter().filter(|i| carte_reelle(std::path::Path::new("/sys/class/net"), i)) {
         if lire(format!("/sys/class/net/{i}/operstate")).trim() != "up" || lire(format!("/sys/class/net/{i}/carrier")).trim() != "1" {
             continue;
         }
@@ -2288,6 +2361,27 @@ mod tests {
         assert_eq!(force_wifi(t, "wlan0"), 3);
         assert_eq!(force_wifi(" wlan0: 0000   20.  -80.  -256", "wlan0"), 1);
         assert_eq!(force_wifi("", "wlan0"), 3);
+    }
+
+    #[test]
+    fn un_pont_de_docker_n_est_pas_un_cable() {
+        let r = std::env::temp_dir().join(format!("grenos-cartes-{}", std::process::id()));
+        std::fs::create_dir_all(r.join("enp4s0/device")).unwrap();
+        std::fs::create_dir_all(r.join("docker0/bridge")).unwrap();
+        assert!(carte_reelle(&r, "enp4s0"));
+        assert!(!carte_reelle(&r, "docker0") && !carte_reelle(&r, "lo"));
+        let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn le_son_ne_se_relit_que_s_il_change() {
+        // Relevé avec `pactl subscribe` (PipeWire 1.4).
+        assert!(son_change("Event 'change' on sink #58"));
+        assert!(son_change("Event 'change' on server"));
+        // Nos propres lectures créent un client : s'y fier relirait sans fin.
+        assert!(!son_change("Event 'new' on client #39909"));
+        assert!(!son_change("Event 'change' on sink-input #85"));
+        assert!(!son_change("Event 'change' on source #59"));
     }
 
     #[test]

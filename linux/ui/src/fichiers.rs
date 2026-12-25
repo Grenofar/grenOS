@@ -407,10 +407,16 @@ pub fn fichiers_renommer(ancien: String, nom: String) -> Result<Option<String>, 
     Ok(Some(neuf.to_string_lossy().into_owned()))
 }
 
+/// Ce nom est-il pris ? Un lien cassé l'est aussi : `exists()` le suit, dit
+/// non, et la copie partait écrire là où il pointe.
+fn pris(chemin: &Path) -> bool {
+    fs::symlink_metadata(chemin).is_ok()
+}
+
 /// Un nom libre : « nom », puis « nom (copie) », « nom (copie 2) »…
 fn nom_libre(dossier: &Path, nom: &str) -> Option<PathBuf> {
     let cible = dossier.join(nom);
-    if !cible.exists() {
+    if !pris(&cible) {
         return Some(cible);
     }
     let (base, extension) = match nom.rfind('.') {
@@ -420,18 +426,41 @@ fn nom_libre(dossier: &Path, nom: &str) -> Option<PathBuf> {
     (1..100).map(|n| {
         let suffixe = if n == 1 { " (copie)".to_string() } else { format!(" (copie {n})") };
         dossier.join(format!("{base}{suffixe}{extension}"))
-    }).find(|c| !c.exists())
+    }).find(|c| !pris(c))
+}
+
+/// Copie, ou RIEN : une copie arrêtée au milieu (disque plein, clé retirée)
+/// laissait un fichier tronqué sous le bon nom, qu'on croit entier.
+fn copier_entier(source: &Path, cible: &Path) -> std::io::Result<()> {
+    copier(source, cible).inspect_err(|_| {
+        // `cible` était libre juste avant : ce qui s'y trouve est de nous.
+        let _ = match fs::symlink_metadata(cible) {
+            Ok(m) if m.is_dir() => fs::remove_dir_all(cible),
+            Ok(_) => fs::remove_file(cible),
+            Err(_) => Ok(()),
+        };
+    })
+}
+
+/// Déplace : d'un geste sur le même disque ; sinon une copie ENTIÈRE, puis
+/// l'original part. Une copie ratée ne touche pas à l'original.
+fn deplacer(source: &Path, cible: &Path) -> std::io::Result<()> {
+    fs::rename(source, cible).or_else(|_| {
+        copier_entier(source, cible)?;
+        if fs::symlink_metadata(source)?.is_dir() { fs::remove_dir_all(source) } else { fs::remove_file(source) }
+    })
 }
 
 fn copier(source: &Path, cible: &Path) -> std::io::Result<()> {
-    if fs::symlink_metadata(source)?.is_dir() {
+    let meta = fs::symlink_metadata(source)?;
+    if meta.is_dir() {
         fs::create_dir(cible)?;
         for e in fs::read_dir(source)? {
             let e = e?;
             copier(&e.path(), &cible.join(e.file_name()))?;
         }
         Ok(())
-    } else if fs::symlink_metadata(source)?.file_type().is_symlink() {
+    } else if meta.file_type().is_symlink() {
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(fs::read_link(source)?, cible)
@@ -440,8 +469,18 @@ fn copier(source: &Path, cible: &Path) -> std::io::Result<()> {
         {
             fs::copy(source, cible).map(|_| ())
         }
+    } else if !meta.is_file() {
+        // Un tube ou une prise : le lire attendrait pour toujours.
+        Err(std::io::Error::other("ce n'est pas un fichier ordinaire"))
     } else {
-        fs::copy(source, cible).map(|_| ())
+        fs::copy(source, cible)?;
+        // La date du fichier le suit, comme sous Windows : sans elle, un
+        // dossier de photos copié se trie par l'heure de la copie. Certains
+        // disques la refusent, et ce n'est pas un échec de la copie.
+        if let (Ok(date), Ok(f)) = (meta.modified(), fs::OpenOptions::new().write(true).open(cible)) {
+            let _ = f.set_modified(date);
+        }
+        Ok(())
     }
 }
 
@@ -452,8 +491,14 @@ pub async fn fichiers_coller(sources: Vec<String>, dossier: String, couper: bool
     for s in &sources {
         let source = Path::new(s);
         let base = source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        if !source.exists() {
+        if !pris(source) {
             soucis.push(format!("{base} a disparu"));
+            continue;
+        }
+        // Couper puis coller au même endroit ne fait rien, comme sous
+        // Windows. Le fichier se retrouvait renommé « nom (copie) ».
+        if couper && source.parent().map(normaliser).as_deref() == Some(ici.as_path()) {
+            faits += 1;
             continue;
         }
         let racine = normaliser(source);
@@ -465,13 +510,7 @@ pub async fn fichiers_coller(sources: Vec<String>, dossier: String, couper: bool
             soucis.push(format!("trop de copies de {base}"));
             continue;
         };
-        let r = if couper {
-            fs::rename(source, &cible).or_else(|_| copier(source, &cible).and_then(|_| {
-                if source.is_dir() { fs::remove_dir_all(source) } else { fs::remove_file(source) }
-            }))
-        } else {
-            copier(source, &cible)
-        };
+        let r = if couper { deplacer(source, &cible) } else { copier_entier(source, &cible) };
         match r {
             Ok(()) => faits += 1,
             Err(e) => soucis.push(format!("{base} : {e}")),
@@ -518,7 +557,9 @@ pub async fn fichiers_archive(geste: String, choisis: Vec<String>, dossier: Stri
             rang += 1;
         }
         let mut c = vec!["zip".to_string(), "-r".into(), "-q".into(), cible.to_string_lossy().into_owned()];
-        c.extend(choisis.iter().filter_map(|x| Path::new(x).file_name().map(|n| n.to_string_lossy().into_owned())));
+        // « ./ » devant : un fichier nommé « -r » n'est pas une option. zip
+        // ne garde pas ce « ./ » dans l'archive.
+        c.extend(choisis.iter().filter_map(|x| Path::new(x).file_name().map(|n| format!("./{}", n.to_string_lossy()))));
         (c, "compression", cible.file_name().unwrap().to_string_lossy().into_owned())
     } else {
         let archive = choisis.iter().find(|c| est_une_archive(c)).ok_or("Aucune archive choisie.")?;
@@ -539,6 +580,10 @@ pub async fn fichiers_archive(geste: String, choisis: Vec<String>, dossier: Stri
         (c, "extraction", cible.file_name().unwrap().to_string_lossy().into_owned())
     };
     let fin = std::process::Command::new("timeout").arg("300").args(&commande).current_dir(&ici).output();
+    if geste == "compresser" && !fin.as_ref().is_ok_and(|o| o.status.success()) {
+        // Une archive à moitié écrite ne s'ouvre pas : elle ne reste pas.
+        let _ = fs::remove_file(ici.join(&nom));
+    }
     match fin {
         Err(_) => {
             dire(&format!("fichiers : {quoi} impossible — outil absent"));
@@ -787,6 +832,9 @@ pub async fn fichiers_apercu(chemin: String) -> Value {
         let n = fs::read_dir(p).map(|d| d.count()).unwrap_or(0);
         return json!({ "genre": "dossier", "elements": n });
     }
+    if !meta.is_file() {
+        return json!({ "genre": "rien" }); // un tube : le lire attendrait pour toujours
+    }
     let nom = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     if let Some(mime) = mime_image(&nom) {
         if meta.len() <= APERCU_IMAGE_MAX {
@@ -824,6 +872,63 @@ mod essais {
     }
 
     use super::*;
+
+    /// Coller ne perd rien, ne double rien, ne laisse rien à moitié.
+    #[test]
+    fn coller_copie_ou_deplace_sans_rien_perdre() {
+        let r = std::env::temp_dir().join(format!("grenos-coller-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&r);
+        let (a, b) = (r.join("a"), r.join("b"));
+        fs::create_dir_all(a.join("photos")).unwrap();
+        fs::create_dir_all(&b).unwrap();
+        fs::write(a.join("x.txt"), "un").unwrap();
+        fs::write(a.join("photos/y.jpg"), "deux").unwrap();
+        let vieux = UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        fs::File::options().write(true).open(a.join("x.txt")).unwrap().set_modified(vieux).unwrap();
+        let t = |p: &Path| p.to_string_lossy().into_owned();
+        let coller = |s: &[PathBuf], d: &Path, couper: bool| tauri::async_runtime::block_on(fichiers_coller(s.iter().map(|p| t(p)).collect(), t(d), couper));
+
+        // Couper puis coller sur place : rien ne bouge, rien n'est renommé.
+        assert_eq!(coller(&[a.join("x.txt")], &a, true), json!({"faits": 1, "soucis": []}));
+        assert!(a.join("x.txt").is_file() && !a.join("x (copie).txt").exists());
+        // Copier sur place : une copie, avec la date de l'original.
+        coller(&[a.join("x.txt")], &a, false);
+        assert_eq!(fs::metadata(a.join("x (copie).txt")).unwrap().modified().unwrap(), vieux);
+        // Un lien cassé tient la place : on n'écrit pas à travers lui.
+        std::os::unix::fs::symlink(r.join("ailleurs"), b.join("x.txt")).unwrap();
+        coller(&[a.join("x.txt")], &b, false);
+        assert!(!r.join("ailleurs").exists() && b.join("x (copie).txt").is_file());
+        // Un dossier où un élément ne se copie pas : rien à moitié, et
+        // l'original reste.
+        let tube = std::ffi::CString::new(t(&a.join("photos/tube"))).unwrap();
+        assert!(std::process::Command::new("mkfifo").arg(tube.to_str().unwrap()).status().unwrap().success());
+        assert!(copier_entier(&a.join("photos"), &b.join("photos")).is_err());
+        assert!(!b.join("photos").exists() && a.join("photos/y.jpg").is_file());
+        // Déplacer un dossier ailleurs.
+        fs::remove_file(a.join("photos/tube")).unwrap();
+        coller(&[a.join("photos")], &b, true);
+        assert!(b.join("photos/y.jpg").is_file() && !a.join("photos").exists());
+        let _ = fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn une_archive_de_fichiers_au_nom_d_option() {
+        if !crate::systeme::reussit("sh", &["-c", "command -v zip && command -v 7z"]) {
+            return; // la machine de construction n'a pas ces outils
+        }
+        let r = std::env::temp_dir().join(format!("grenos-zip-{}", std::process::id()));
+        fs::create_dir_all(&r).unwrap();
+        fs::write(r.join("-r"), "x").unwrap();
+        let t = r.to_string_lossy().into_owned();
+        let zip = tauri::async_runtime::block_on(fichiers_archive("compresser".into(), vec![format!("{t}/-r")], t.clone()));
+        assert_eq!(zip.as_deref(), Ok("compression|-r.zip"));
+        tauri::async_runtime::block_on(fichiers_archive("extraire".into(), vec![format!("{t}/-r.zip")], t.clone())).unwrap();
+        assert_eq!(fs::read_to_string(r.join("-r-2/-r")).unwrap(), "x");
+        // Un fichier disparu : l'échec est dit, et pas d'archive vide.
+        assert!(tauri::async_runtime::block_on(fichiers_archive("compresser".into(), vec![format!("{t}/parti")], t)).is_err());
+        assert!(!r.join("parti.zip").exists());
+        let _ = fs::remove_dir_all(&r);
+    }
 
     #[test]
     fn les_dossiers_de_windows() {

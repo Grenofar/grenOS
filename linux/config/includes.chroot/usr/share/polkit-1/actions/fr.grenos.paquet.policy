@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<!--
+  Installer une application Debian depuis GrenPlace, Jeux ou grenget
+  (23 decembre). Une seule demande de mot de passe, gardee quelques minutes
+  (auth_admin_keep) pour en installer plusieurs de suite. Le programme
+  n'accepte qu'un geste et un nom de paquet.
+-->
+<policyconfig>
+  <vendor>grenOS</vendor>
+  <action id="fr.grenos.paquet">
+    <description>Install an application</description>
+    <description xml:lang="fr">Installer une application</description>
+    <message>Your password is required to install an application</message>
+    <message xml:lang="fr">Ton mot de passe est demandé pour installer une application</message>
+    <icon_name>grenplace</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/grenos/grenos-paquet</annotate>
+  </action>
+</policyconfig>

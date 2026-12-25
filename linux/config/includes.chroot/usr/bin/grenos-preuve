@@ -575,3 +575,13 @@ while [ "$i" -lt 450 ]; do
     sleep 2
     i=$((i + 1))
 done
+
+# LA BOÎTE FERME AVEC NOUS (23 décembre). Ce service s'arrête au bout d'un
+# quart d'heure, et le bureau continuait d'écrire : un fichier par clic, dans
+# /tmp, donc en mémoire vive, jusqu'à l'extinction — et lisible par tous les
+# comptes, avec le nom des sites où l'on se connecte par clé d'accès. La
+# marque dit « plus personne ne relève » à ceux qui écrivent (grenos-dire,
+# linux/natif, linux/ui).
+mkdir -p /run/grenos 2>/dev/null || true
+: > /run/grenos/billets-fermes 2>/dev/null || true
+rm -rf -- "$BOITE"

@@ -70,7 +70,7 @@
   --ombre: 0 30px 80px rgba(15, 18, 30, .14);
   --danger: #dc2626;
   --reussi: #059669;
-  --alerte: #d97706;
+  --alerte: #b45309;
   color-scheme: light;
 }
 
@@ -82,6 +82,16 @@
 [data-accent="orange"] { --accent: #f97316; --accent-2: #fbbf24; --accent-3: #f43f5e; --accent-clair: #fdae6b; }
 [data-accent="rose"]   { --accent: #ec4899; --accent-2: #a855f7; --accent-3: #22d3ee; --accent-clair: #f58ac4; }
 [data-accent="cyan"]   { --accent: #06b6d4; --accent-2: #7c5cff; --accent-3: #34d399; --accent-clair: #5ad8ee; }
+/* L'accent « clair » sert aux TEXTES (titres de section, colonne triée, jours
+ * fériés). Sur le fond blanc du jour, il était illisible : 2,1 de contraste,
+ * quand un petit texte en demande 4,5 (25 décembre). Le jour, c'est donc la
+ * teinte sombre du même accent, celle d'accents.txt. */
+[data-theme="jour"][data-accent="violet"] { --accent-clair: #5b3fe0; }
+[data-theme="jour"][data-accent="bleu"]   { --accent-clair: #1d4ed8; }
+[data-theme="jour"][data-accent="vert"]   { --accent-clair: #047857; }
+[data-theme="jour"][data-accent="orange"] { --accent-clair: #c2410c; }
+[data-theme="jour"][data-accent="rose"]   { --accent-clair: #be185d; }
+[data-theme="jour"][data-accent="cyan"]   { --accent-clair: #0e7490; }
 :root { --degrade: linear-gradient(120deg, var(--accent), var(--accent-2) 60%, var(--accent-3)); }
 
 * { box-sizing: border-box; }
