@@ -44,13 +44,14 @@
   // ------------------------------------------------------------- manette
   const tenus = new Map(); // nom → { depuis, prochain }
   let manettes = [];
+  let lues = null; // celles que Rust lit : [{ id }], ou null
   let parRust = false; // Rust lit la manette : ses gestes seuls comptent
   let absorber = true; // ce qui est tenu maintenant ne vaut pas un appui
 
   function lire() {
     const maintenant = performance.now();
     const liste = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
-    manettes = liste;
+    if (!lues || !lues.length) manettes = liste;
     if (parRust) { tenus.clear(); absorber = true; requestAnimationFrame(lire); return; }
     const appuyes = new Set();
     for (const m of liste) {
@@ -80,8 +81,19 @@
   requestAnimationFrame(lire);
 
   const connexions = [];
-  window.addEventListener("gamepadconnected", (e) => { changerSource("manette"); connexions.forEach((r) => r(e.gamepad, true)); });
-  window.addEventListener("gamepaddisconnected", (e) => connexions.forEach((r) => r(e.gamepad, false)));
+  // Rust le dit mieux que le navigateur : il voit la manette dès qu'elle est
+  // branchée, et même quand elle est réservée à la Console.
+  window.addEventListener("gamepadconnected", (e) => { if (!parRust) { changerSource("manette"); connexions.forEach((r) => r(e.gamepad, true)); } });
+  window.addEventListener("gamepaddisconnected", (e) => { if (!parRust) connexions.forEach((r) => r(e.gamepad, false)); });
+  function lireRust(liste) {
+    const avant = lues;
+    lues = Array.isArray(liste) ? liste : [];
+    parRust = lues.length > 0;
+    manettes = lues;
+    if (!avant) { if (parRust) changerSource("manette"); connexions.forEach((r) => r(null, null)); return; }
+    if (lues.length > avant.length) { changerSource("manette"); connexions.forEach((r) => r(lues[lues.length - 1], true)); }
+    else if (lues.length < avant.length) connexions.forEach((r) => r(null, false));
+  }
 
   // ------------------------------------------------------------- clavier
   const TOUCHES = {
@@ -109,6 +121,7 @@
 
   document.documentElement.dataset.source = source;
 
+  let vibreur = null; // la vibration par Rust, quand il lit la manette
   function injecter(nom) { changerSource("manette"); geste(nom); }
 
   window.entree = {
@@ -120,18 +133,20 @@
     injecter,
     endormir(oui) { endormie = oui; },
     absorber() { absorber = true; },
-    /** Écouter Rust, qui dit aussi combien de manettes il lit. */
+    /** Écouter Rust, qui dit aussi quelles manettes il lit. */
     brancher(pont) {
-      const lues = (n) => { parRust = n > 0; };
-      pont.ecouter("console-manettes", lues);
+      pont.ecouter("console-manettes", lireRust);
       pont.ecouter("console-geste", (nom) => { parRust = true; injecter(nom); });
-      if (!pont.SIMULE) pont.appeler("console_manettes", {}).then(lues).catch(() => {});
+      if (pont.SIMULE) return;
+      vibreur = (ms, force) => pont.appeler("console_vibrer", { duree: Math.round(ms), force }).catch(() => {});
+      pont.appeler("console_manettes", {}).then(lireRust).catch(() => {});
     },
     get source() { return source; },
     get manettes() { return manettes; },
     /** Faire vibrer, si la manette le sait (Chromium : dual-rumble). */
     vibrer(ms = 60, force = 0.4) {
       if (document.documentElement.dataset.vibrations === "non") return;
+      if (vibreur && parRust) { if (source === "manette") vibreur(ms, force); return; }
       for (const m of manettes) {
         const v = m.vibrationActuator;
         if (v && v.playEffect) v.playEffect("dual-rumble", { duration: ms, strongMagnitude: force, weakMagnitude: force }).catch(() => {});
@@ -141,14 +156,22 @@
 })();
 
 // ------------------------------------------------------------------ le focus
-// Une navigation « spatiale » : depuis l'élément qui a le focus, une direction
-// mène au plus proche dans ce sens. Seuls comptent les éléments marqués
-// [data-f] de la couche du dessus (une fenêtre ouverte cache la page en
-// dessous). Un conteneur [data-groupe] se souvient de son dernier élément :
-// revenir sur une rangée de jeux retombe sur le jeu qu'on y avait laissé.
+// Depuis l'élément choisi, une direction mène à ce qu'on voit dans ce sens, et
+// nulle part ailleurs. Seuls comptent les éléments [data-f] de la couche du
+// dessus (une fenêtre ouverte cache la page en dessous). Les règles :
+//   * gauche, droite : sur la même ligne. Au bout d'une rangée, on y reste — le
+//     cadre ne saute plus dans la barre du haut ;
+//   * haut, bas : la ligne d'à côté, et dedans, ce qui est juste en face. On garde
+//     sa colonne d'une ligne à l'autre, et le geste inverse ramène d'où l'on vient ;
+//   * la barre du haut : seulement quand il n'y a plus rien au-dessus ;
+//   * un menu à gauche ([data-entree="actif"]) : on y revient sur son choix en
+//     cours, pas sur la ligne d'en face, qui aurait changé toute la page.
 (function () {
   let actuel = null;
+  let ancre = null; // { x, pour } : la colonne gardée d'une ligne à l'autre
+  let venu = null; // { de, a, sens } : le dernier pas vertical
   const changements = [];
+  const INVERSE = { haut: "bas", bas: "haut" };
 
   function couche() {
     const c = [...document.querySelectorAll(".couche")].filter((x) => !x.hidden);
@@ -171,8 +194,6 @@
     actuel = n;
     n.classList.add("f");
     n.focus({ preventScroll: true });
-    const g = n.closest("[data-groupe]");
-    if (g) g._dernier = n;
     if (defiler) {
       // La page peut défiler elle-même (rangées en carrousel, marges sous la
       // barre du haut) : sinon, le navigateur s'en charge.
@@ -182,44 +203,83 @@
     changements.forEach((r) => r(n));
   }
 
-  function centre(r) { return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+  /** La place d'un élément une fois sa rangée arrêtée : pendant qu'elle glisse,
+   *  « en face » serait la mauvaise tuile. */
+  function place(n) {
+    const r = n.getBoundingClientRect();
+    const piste = n.closest(".piste");
+    let dx = 0;
+    if (piste) {
+      const m = getComputedStyle(piste).transform;
+      dx = (piste._x || 0) - (m && m !== "none" ? new DOMMatrixReadOnly(m).m41 : 0);
+    }
+    return { left: r.left + dx, right: r.right + dx, top: r.top, bottom: r.bottom, x: r.left + dx + r.width / 2, y: r.top + r.height / 2, h: r.height };
+  }
+
+  /** La partie de l'écran à laquelle il appartient : on ne la quitte pas en montant ou en descendant. */
+  const zone = (n) => n.closest(".barre, [data-colonne], aside, .biblio-droite, .page, .couche") || document.body;
+
+  /** Entrer dans un menu qui a un choix en cours : c'est lui qu'on retrouve. */
+  function entrer(n) {
+    const g = n.closest('[data-entree="actif"]');
+    if (!g || (actuel && g.contains(actuel))) return n;
+    return g.querySelector('[data-f][aria-pressed="true"], [data-f][aria-selected="true"]') || n;
+  }
+
+  function horizontal(liste, sens) {
+    const a = place(actuel);
+    const loin = (p) => (sens === "droite" ? p.left - a.right : a.left - p.right);
+    const devant = liste.map((n) => [n, place(n)]).filter(([n, p]) => n !== actuel && (sens === "droite" ? p.x > a.x + 1 : p.x < a.x - 1));
+    // Sur la même ligne : au moins un tiers de la hauteur en commun.
+    const ligne = devant.filter(([, p]) => Math.min(a.bottom, p.bottom) - Math.max(a.top, p.top) > Math.min(a.h, p.h) / 3);
+    const barre = !!actuel.closest(".barre");
+    const memes = ligne.filter(([n]) => !!n.closest(".barre") === barre);
+    const pres = (l) => l.sort((x, y) => (Math.max(0, loin(x[1])) - Math.max(0, loin(y[1]))) || Math.abs(x[1].y - a.y) - Math.abs(y[1].y - a.y))[0];
+    if (memes.length) return entrer(pres(memes)[0]);
+    // Deux colonnes (Réglages, Bibliothèque) dont les lignes ne se font pas face.
+    const ici = zone(actuel);
+    if (!ici.matches("[data-colonne], aside, .biblio-droite")) return null;
+    const cote = devant.filter(([n, p]) => zone(n) !== ici && !n.closest(".barre") && zone(n).matches("[data-colonne], aside, .biblio-droite") && loin(p) > -4);
+    return cote.length ? entrer(cote.sort((x, y) => Math.abs(x[1].y - a.y) - Math.abs(y[1].y - a.y))[0][0]) : null;
+  }
+
+  function vertical(liste, sens) {
+    if (venu && venu.a === actuel && venu.sens === INVERSE[sens] && liste.includes(venu.de)) return venu.de;
+    const a = place(actuel);
+    const x = ancre && ancre.pour === actuel ? ancre.x : a.x;
+    const ici = zone(actuel);
+    const bas = sens === "bas";
+    const plus_loin = (l) => l.map((n) => [n, place(n)]).filter(([n, p]) => n !== actuel && (bas ? p.top >= a.bottom - Math.min(a.h, p.h) * 0.4 : p.bottom <= a.top + Math.min(a.h, p.h) * 0.4));
+    let devant = plus_loin(liste.filter((n) => zone(n) === ici));
+    if (!devant.length) {
+      const barre = ici.classList.contains("barre");
+      // De la page à la barre, par le haut seulement, sur l'onglet ouvert ; et retour.
+      if (!bas && !barre) { const o = liste.find((n) => n.closest(".barre") && n.getAttribute("aria-selected") === "true"); return o || null; }
+      if (bas && barre) devant = plus_loin(liste.filter((n) => !n.closest(".barre")));
+      if (!devant.length) return null;
+    }
+    // La ligne la plus proche, puis ce qui est en face dans cette ligne.
+    const bord = ([, p]) => (bas ? p.top : -p.bottom);
+    const tete = devant.reduce((m, c) => (bord(c) < bord(m) ? c : m));
+    const ligne = devant.filter(([, p]) => Math.min(tete[1].bottom, p.bottom) - Math.max(tete[1].top, p.top) > Math.min(tete[1].h, p.h) / 3);
+    const l = window.innerWidth;
+    const montres = ligne.filter(([, p]) => p.left > -4 && p.right < l + 4);
+    const ecart = (p) => Math.max(0, p.left - x, x - p.right);
+    const n = (montres.length ? montres : ligne).sort((c, d) => ecart(c[1]) - ecart(d[1]) || Math.abs(c[1].x - x) - Math.abs(d[1].x - x))[0][0];
+    ancre = { x, pour: n };
+    return entrer(n);
+  }
 
   function deplacer(sens) {
     const liste = candidats();
     if (!actuel || !liste.includes(actuel)) { poser(liste[0]); return !!liste[0]; }
-    const a = actuel.getBoundingClientRect();
-    const ca = centre(a);
-    let meilleur = null, score = Infinity;
-    // Deux colonnes côte à côte (Réglages) : haut et bas restent dans la
-    // sienne, au lieu de sauter dans l'autre quand elle est finie.
-    const colonne = sens === "haut" || sens === "bas" ? actuel.closest("[data-colonne]") : null;
-    for (const n of liste) {
-      if (n === actuel) continue;
-      const autre = colonne && n.closest("[data-colonne]");
-      if (autre && autre !== colonne) continue;
-      const r = n.getBoundingClientRect();
-      const c = centre(r);
-      const horizontal = sens === "gauche" || sens === "droite";
-      // Dans le bon sens ?
-      const devant = { droite: c.x > ca.x + 1, gauche: c.x < ca.x - 1, bas: c.y > ca.y + 1, haut: c.y < ca.y - 1 }[sens];
-      if (!devant) continue;
-      // La distance dans le sens du geste, bord à bord…
-      const avance = { droite: r.left - a.right, gauche: a.left - r.right, bas: r.top - a.bottom, haut: a.top - r.bottom }[sens];
-      // … et l'écart sur le côté : nul si les deux se chevauchent sur l'autre axe.
-      const chevauche = horizontal
-        ? Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top) > 0
-        : Math.min(a.right, r.right) - Math.max(a.left, r.left) > 0;
-      const ecart = chevauche ? 0 : horizontal ? Math.abs(c.y - ca.y) : Math.abs(c.x - ca.x);
-      const s = Math.max(0, avance) + ecart * 2.2 + (avance < -4 ? 400 : 0);
-      if (s < score) { score = s; meilleur = n; }
-    }
-    if (!meilleur) return false;
-    // Entrer dans une autre rangée : on y reprend où on l'avait laissée.
-    const g = meilleur.closest("[data-groupe]");
-    if (g && g !== actuel.closest("[data-groupe]") && g._dernier && liste.includes(g._dernier) && (sens === "haut" || sens === "bas")) {
-      meilleur = g._dernier;
-    }
-    poser(meilleur);
+    const debout = sens === "haut" || sens === "bas";
+    const de = actuel;
+    const n = debout ? vertical(liste, sens) : horizontal(liste, sens);
+    if (!n || n === actuel) return false;
+    if (!debout) { ancre = null; venu = null; }
+    poser(n);
+    if (debout) { venu = { de, a: n, sens }; if (ancre) ancre.pour = n; }
     return true;
   }
 

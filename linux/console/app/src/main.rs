@@ -231,7 +231,7 @@ pub fn cacher(app: &tauri::AppHandle) {
     VOLET_DEMANDE.store(false, Ordering::SeqCst);
     let avant = FORME.swap(CACHEE, Ordering::SeqCst);
     // Le jeu retrouve la manette tout de suite, dès les boutons relâchés.
-    if avant == VOLET { manette::tenir(false); }
+    manette::tenir(false);
     let app2 = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Some(f) = app2.get_webview_window("console") {
@@ -291,6 +291,7 @@ fn main() {
                 // jeu à travers (picom compose). La page est opaque ailleurs.
                 .transparent(true)
                 .build()?;
+            fenetre.on_window_event(|e| if let tauri::WindowEvent::Focused(oui) = e { manette::FOCUS.store(*oui, Ordering::SeqCst); });
             let _ = fenetre.set_focus();
             ecouter_prise(app.handle().clone());
             pointeur::demarrer(app.handle().clone());
@@ -350,7 +351,9 @@ fn main() {
             console::console_fermer_jeu,
             console::installer,
             amis::console_amis,
-            amis::console_cle_steam,
+            amis::console_ami_ecrire,
+            amis::console_ami_chercher,
+            amis::console_ami_ajouter,
             amis::console_discord,
             amis::console_discord_serveur,
             discord::console_discord_relier,
@@ -373,6 +376,8 @@ fn main() {
             pointeur::console_souris_vitesse,
             pointeur::console_souris_taille,
             manette::console_manettes,
+            manette::console_vibrer,
+            suivi::console_steam_pret,
             suivi::console_annuler,
             console::console_eteindre,
             console::console_journal,
