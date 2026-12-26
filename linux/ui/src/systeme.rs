@@ -129,7 +129,7 @@ pub fn chemin_reglage(nom: &str) -> PathBuf {
     dossier_reglages().join(nom)
 }
 
-fn dossier_reglages() -> PathBuf {
+pub fn dossier_reglages() -> PathBuf {
     let maison = std::env::var("HOME").unwrap_or_else(|_| "/root".into());
     PathBuf::from(maison).join(".config").join("grenos")
 }
@@ -304,7 +304,7 @@ pub const PROGRAMMES: &[&str] = &[
     "grenplace", "grenlaunch", "grenos-jeux", "grenos-connexions", "grenos-parametres",
     "grenos-maj", "grenos-fichiers", "grenos-taches", "grenos-son", "grenos-hub",
     "grenos-perf", "grenos-secours", "grenos-bienvenue", "grenos-arret",
-    "firefox-esr", "x-terminal-emulator", "installer", "pavucontrol", "nm-connection-editor", "arandr", "grenos-disposer-ecrans", "gnome-disks", "gparted", "gufw", "grenrecovery",
+    "firefox-esr", "x-terminal-emulator", "installer", "pavucontrol", "nm-connection-editor", "arandr", "grenos-disposer-ecrans", "gnome-disks", "gparted", "gufw", "grenrecovery", "flatseal",
 ];
 
 #[tauri::command]
@@ -316,6 +316,11 @@ pub fn ouvrir_programme(nom: String) -> Result<(), String> {
         // Par le lanceur : il ouvre notre installateur (22 novembre), ou
         // Calamares avec --secours, disques refermés d'abord (21 novembre).
         return detacher("grenos-installer", &[]);
+    }
+    if nom == "flatseal" {
+        // Les permissions des applications (26 décembre) : un Flatpak, donc
+        // sans commande à son nom.
+        return detacher("flatpak", &["run", "com.github.tchx84.Flatseal"]);
     }
     detacher(&nom, &[])
 }

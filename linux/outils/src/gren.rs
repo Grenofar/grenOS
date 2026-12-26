@@ -339,17 +339,16 @@ fn sauvegarde(s: &Sortie, a: &[String]) -> i32 {
         "status" => "etat", "on" | "enable" => "activer", "off" | "disable" => "desactiver", "now" => "maintenant", x => x,
     }.to_string();
     let outil = "/usr/lib/grenos/grenos-sauvegarde";
-    let systemctl = |a: &[&str]| Command::new("systemctl").arg("--user").args(a).status().map(|x| x.code().unwrap_or(1)).unwrap_or(127);
     match action.as_str() {
         "activer" => {
-            let code = systemctl(&["enable", "--now", "grenos-sauvegarde.timer"]);
+            let code = i32::from(!crate::sauvegarde::regler(true));
             if code == 0 {
                 println!("{}{}", s.c(VERT, "✓ "), s.t("Backups on: one copy a day as soon as an external disk is plugged in.", "Sauvegardes activées : une copie par jour dès qu'un disque externe est branché."));
             }
             code
         }
         "desactiver" => {
-            let code = systemctl(&["disable", "--now", "grenos-sauvegarde.timer"]);
+            let code = i32::from(!crate::sauvegarde::regler(false));
             if code == 0 {
                 println!("{}{}", s.c(VERT, "✓ "), s.t("Backups off. The copies already made stay on the disk.", "Sauvegardes coupées. Les copies déjà faites restent sur le disque."));
             }
@@ -357,8 +356,7 @@ fn sauvegarde(s: &Sortie, a: &[String]) -> i32 {
         }
         "maintenant" => Command::new(outil).arg("--forcer").status().map(|x| x.code().unwrap_or(1)).unwrap_or(127),
         "etat" => {
-            let actif = Command::new("systemctl").args(["--user", "is-enabled", "grenos-sauvegarde.timer"]).output()
-                .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "enabled");
+            let actif = crate::sauvegarde::active();
             s.titre(&s.t("Backups", "Sauvegardes"));
             let v = if actif { s.c(VERT, &s.t("yes, every day", "oui, chaque jour")) } else { format!("{}{}", s.c(GRIS, &s.t("no — ", "non — ")), s.c(BLEU, &s.t("gren backup on", "gren sauvegarde activer"))) };
             s.ligne(&s.t("Automatic", "Automatiques"), &v);

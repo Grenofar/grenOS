@@ -2,6 +2,41 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-26-grenplace-file",
+      "date": "2026-12-26",
+      "genre": "nouveaute",
+      "titre": "GrenPlace : installe plusieurs applications d'affilée",
+      "texte": "Clique sur « Installer » autant de fois que tu veux : les applications se rangent dans une file, en bas, et s'installent l'une après l'autre. Tu peux en retirer une qui attend, continuer à chercher, ou fermer GrenPlace : tout continue. « Tout mettre à jour » passe par la même file, sans fenêtre à fermer entre chaque."
+    },
+    {
+      "id": "2026-12-26-grenplace-fiches",
+      "date": "2026-12-26",
+      "genre": "nouveaute",
+      "titre": "GrenPlace : une vraie fiche pour chaque application",
+      "texte": "Clique sur une application pour voir ses captures d'écran, sa taille, d'où elle vient, et ce qu'elle peut toucher sur ton PC : tes fichiers, Internet, le micro. Le nouveau rayon « Installées » les réunit, avec un bouton pour les ouvrir."
+    },
+    {
+      "id": "2026-12-26-reglages-pare-feu-sauvegardes",
+      "date": "2026-12-26",
+      "genre": "nouveaute",
+      "titre": "Réglages : le pare-feu et les sauvegardes",
+      "texte": "Sécurité a un interrupteur pour le pare-feu : utile sur le Wi-Fi d'un café ou d'une école. Il reste éteint tant que tu ne l'allumes pas. La page Sauvegardes copie tes fichiers sur un disque USB, chaque jour ou tout de suite, et dit quand était la dernière copie."
+    },
+    {
+      "id": "2026-12-26-reglages-clavier-souris",
+      "date": "2026-12-26",
+      "genre": "nouveaute",
+      "titre": "Réglages : clavier, souris et pavé tactile",
+      "texte": "Change la disposition du clavier sans refaire l'installation, règle la vitesse de la souris et le sens de la molette. Sur un portable, tu peux aussi taper sur le pavé pour cliquer. Et Applications ouvre les permissions de chaque application, avec Flatseal."
+    },
+    {
+      "id": "2026-12-26-sauvegarde-eteinte",
+      "date": "2026-12-26",
+      "genre": "correctif",
+      "titre": "Éteindre les sauvegardes les éteint vraiment",
+      "texte": "Allumées au premier démarrage, les copies quotidiennes reprenaient à la session suivante même après « gren sauvegarde desactiver ». Elles s'arrêtent maintenant pour de bon, et se rallument quand tu veux."
+    },
+    {
       "id": "2026-12-25-dock-se-cache",
       "date": "2026-12-25",
       "genre": "nouveaute",

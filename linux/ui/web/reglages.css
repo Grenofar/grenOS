@@ -15,6 +15,8 @@ body[data-page="reglages"] { overflow: hidden; }
 .rg-titre p { margin: 4px 0 0; }
 .rg-carte { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
 .rg-carte > .bouton { align-self: flex-start; }
+/* Une phrase pas encore dite ne prend pas de place. */
+.rg-carte > p.note:empty { display: none; }
 .rg-ligne { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .rg-ligne > span:first-child { font-weight: 600; }
 .rg-ligne .note { text-align: right; }

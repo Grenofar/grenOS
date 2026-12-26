@@ -1,0 +1,45 @@
+#!/bin/sh
+# Changer la disposition du clavier, pour toute la machine (26 décembre).
+# Lancé en root par Réglages › Clavier et souris.
+#
+# Jusqu'ici elle ne se choisissait qu'au premier démarrage : se tromper, ou
+# changer de clavier, demandait d'éditer un fichier. Pour toute la machine et
+# non pour la session seule : l'écran de connexion doit parler le même clavier,
+# sinon le mot de passe tapé hier ne passe plus demain.
+#
+#   grenos-clavier <disposition> [variante]
+set -eu
+FICHIER=${GRENOS_CLAVIER:-/etc/default/keyboard}
+IDENTITE=${GRENOS_IDENTITE:-/etc/grenos/identite}
+XKB=${GRENOS_XKB:-/usr/share/X11/xkb/symbols}
+
+D="${1:-}"
+V="${2:-}"
+valable() { case "$1" in *[!A-Za-z0-9_-]*) return 1 ;; esac; return 0; }
+if [ "$#" -gt 2 ] || [ -z "$D" ] || ! valable "$D" || ! valable "$V" || [ ! -f "$XKB/$D" ]; then
+    echo "Ce clavier n'existe pas." >&2
+    exit 2
+fi
+if [ -n "$V" ] && ! grep -qE "xkb_symbols[[:space:]]+\"$V\"" "$XKB/$D"; then
+    echo "Cette variante de clavier n'existe pas." >&2
+    exit 2
+fi
+
+# Ce qu'on ne change pas (modèle, options) reste. Écrit à côté puis renommé :
+# une coupure au milieu ne laisse pas un fichier vide.
+NEUF="$FICHIER.grenos"
+{
+    [ -f "$FICHIER" ] && grep -vE '^[[:space:]]*(XKBLAYOUT|XKBVARIANT)=' "$FICHIER" || true
+    printf 'XKBLAYOUT="%s"\nXKBVARIANT="%s"\n' "$D" "$V"
+} > "$NEUF"
+grep -q '^XKBMODEL=' "$NEUF" || echo 'XKBMODEL="pc105"' >> "$NEUF"
+chmod 0644 "$NEUF"
+mv "$NEUF" "$FICHIER"
+
+# Ce que la session compare au clavier en place (grenos-session).
+if [ -f "$IDENTITE" ] && grep -q '^clavier=' "$IDENTITE"; then
+    sed -i -e "s/^clavier=.*/clavier=$D/" -e "s/^variante=.*/variante=$V/" "$IDENTITE"
+fi
+# X relit ce fichier quand udev lui présente un clavier.
+udevadm trigger --subsystem-match=input --action=change >/dev/null 2>&1 || true
+echo "Clavier enregistré."

@@ -456,6 +456,12 @@ if [ -x /usr/lib/grenos/grenos-trousseau ]; then
     nice -n 10 /usr/lib/grenos/grenos-trousseau &
 fi
 
+# La vitesse de la souris, la molette et le pavé tactile (26 décembre) :
+# seulement si on les a réglés (Réglages › Clavier et souris).
+if [ -s "$HOME/.config/grenos/souris" ] && [ -x /usr/lib/grenos/grenos-souris ]; then
+    /usr/lib/grenos/grenos-souris &
+fi
+
 # L'historique du presse-papier (Win+V, todo G31) : il doit écouter dès le
 # début de la session, sinon les premières copies manqueraient. En mémoire
 # seulement — rien de ce qui est copié n'est écrit sur le disque.

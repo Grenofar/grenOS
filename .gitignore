@@ -89,6 +89,7 @@ linux/config/includes.chroot/usr/lib/grenos/grenos-shell-natif
 linux/config/includes.chroot/usr/lib/grenos/grenos-bureau-natif
 linux/config/includes.chroot/usr/lib/grenos/grenos-alt-tab
 linux/config/includes.chroot/usr/lib/grenos/grenos-apercu-volume
+linux/config/includes.chroot/usr/lib/grenos/grenos-souris
 linux/config/includes.chroot/usr/lib/grenos/grenos-adaptateur-xbox
 # Compilés depuis linux/outils (liste : linux/outils/destinations).
 linux/config/includes.chroot/usr/lib/grenos/grenos-installation

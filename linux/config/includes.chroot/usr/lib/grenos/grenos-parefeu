@@ -1,0 +1,89 @@
+#!/bin/sh
+# Le pare-feu de grenOS, allumé ou éteint depuis Réglages › Sécurité
+# (26 décembre). ufw est dans l'image depuis novembre, mais seul le parcours
+# Dev du premier démarrage l'allumait ; ailleurs, il fallait connaître gufw.
+#
+# RIEN NE L'ALLUME TOUT SEUL. Un PC peut être un serveur (GrenServeurs), servir
+# un jeu en réseau local ou partager un dossier : un pare-feu qui apparaît avec
+# une mise à jour couperait tout cela sans rien dire. C'est donc un choix.
+#
+# CE QUI EST FERMÉ : toute connexion ENTRANTE. Ce qui sort (navigation, jeux,
+# mises à jour) passe, et les réponses à ce qui sort aussi.
+#
+# CE QUI RESTE OUVERT, SEULEMENT DEPUIS LE RÉSEAU LOCAL (adresses privées,
+# jamais Internet) : les fonctions qui reçoivent d'un appareil voisin.
+#   53317 tcp/udp        GrenLink et LocalSend
+#   1714:1764 tcp/udp    KDE Connect et GSConnect
+#   27031:27036 udp      Steam Remote Play et les transferts de jeux en local
+#   27036:27037 tcp      idem
+#   22 tcp               SSH, seulement s'il tourne déjà sur ce PC
+# temprep pose sa propre règle, le temps de la séance.
+#
+#   grenos-parefeu etat         actif | inactif
+#   grenos-parefeu serveur      oui | non (ce PC est-il un serveur grenOS ?)
+#   grenos-parefeu activer      (administrateur)
+#   grenos-parefeu desactiver   (administrateur)
+set -u
+PATH=${GRENOS_PATH:-/usr/sbin:/usr/bin:/sbin:/bin}
+export LC_ALL=C
+
+CONF=${GRENOS_UFW_CONF:-/etc/ufw/ufw.conf}
+RESEAUX_LOCAUX="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 fe80::/10 fc00::/7"
+PORTS="53317/tcp 53317/udp 1714:1764/tcp 1714:1764/udp 27031:27036/udp 27036:27037/tcp"
+
+dire() { echo "$*"; }
+refuser() { echo "$*" >&2; exit 1; }
+
+actif() {
+    grep -qsiE '^[[:space:]]*ENABLED[[:space:]]*=[[:space:]]*"?yes"?' "$CONF"
+}
+
+serveur() { systemctl is-active --quiet grenos-ssh.socket 2>/dev/null; }
+
+racine() {
+    [ "$(id -u)" -eq 0 ] || [ -n "${GRENOS_ESSAI:-}" ] || refuser "Il faut être administrateur."
+    command -v ufw >/dev/null || refuser "Le pare-feu (ufw) n'est pas installé sur cette machine."
+}
+
+activer() {
+    ports="$PORTS"
+    if systemctl is-active --quiet ssh.service 2>/dev/null || systemctl is-active --quiet ssh.socket 2>/dev/null; then
+        ports="$ports 22/tcp"
+    fi
+    # Les règles d'abord, pare-feu éteint : rien n'est coupé, même un instant.
+    # Une règle qui manquerait couperait une fonction : alors on n'allume pas.
+    ufw default deny incoming >/dev/null || return 1
+    ufw default allow outgoing >/dev/null || return 1
+    for reseau in $RESEAUX_LOCAUX; do
+        for p in $ports; do
+            ufw allow from "$reseau" to any port "${p%/*}" proto "${p#*/}" \
+                comment "grenOS reseau local" >/dev/null || return 1
+        done
+    done
+    ufw --force enable >/dev/null || return 1
+    # Chargé aussi au prochain démarrage.
+    systemctl enable ufw.service >/dev/null 2>&1 || true
+    actif
+}
+
+case "${1:-}" in
+etat) if actif; then echo actif; else echo inactif; fi ;;
+serveur) if serveur; then echo oui; else echo non; fi ;;
+activer)
+    racine
+    actif && { dire "Le pare-feu est déjà allumé."; exit 0; }
+    # Les autres PC reliés à celui-ci seraient coupés (et le stockage commun
+    # avec). On le dit, au lieu d'allumer et de laisser chercher la panne.
+    serveur && refuser "Ce PC est un serveur GrenServeurs : allumer le pare-feu ici couperait les PC qui y sont reliés. Rien n'a changé."
+    activer || refuser "Le pare-feu a refusé de s'allumer. Rien n'est protégé."
+    dire "Le pare-feu est allumé."
+    ;;
+desactiver)
+    racine
+    ufw disable >/dev/null || refuser "Le pare-feu a refusé de s'éteindre."
+    actif && refuser "Le pare-feu est encore allumé."
+    dire "Le pare-feu est éteint."
+    ;;
+*) echo "usage : grenos-parefeu etat|serveur|activer|desactiver" >&2; exit 2 ;;
+esac
+exit 0

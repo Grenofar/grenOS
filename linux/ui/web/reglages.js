@@ -1,15 +1,15 @@
-// Les Réglages : treize pages dans un volet, et rien qui demande de connaître
+// Les Réglages : quinze pages dans un volet, et rien qui demande de connaître
 // Linux. Toutes se remplissent dès l'ouverture, une par une (la page visible
 // d'abord) : la fenêtre s'affiche tout de suite, et les lignes que la CI
 // attend de chaque page arrivent quand même.
 "use strict";
 (function () {
-  const { api, el, svg, habiller, aurore, pret, ouvrirProgramme, toast, notesMaj } = window.grenos;
+  const { api, el, svg, habiller, aurore, pret, ouvrirProgramme, toast, installer, notesMaj } = window.grenos;
   const PAGES = [
     ["apparence", "Apparence", "palette"], ["ecran", "Écran", "bureau"], ["son", "Son", "son"],
-    ["reseau", "Réseau", "wifi"], ["compte", "Compte", "compte"], ["heure", "Heure et date", "sablier"],
+    ["reseau", "Réseau", "wifi"], ["clavier", "Clavier et souris", "clavier"], ["compte", "Compte", "compte"], ["heure", "Heure et date", "sablier"],
     ["applications", "Applications", "paquet"], ["modejeu", "Mode jeu", "manette"], ["maj", "Mises à jour", "maj"], ["composants", "Mise à jour composant", "cpu"],
-    ["securite", "Sécurité", "bouclier"], ["materiel", "Matériel", "ram"], ["partitions", "Partitions", "disque"],
+    ["securite", "Sécurité", "bouclier"], ["sauvegardes", "Sauvegardes", "dossier"], ["materiel", "Matériel", "ram"], ["partitions", "Partitions", "disque"],
   ];
   const D = { pages: {} };
   // « applications:gimp.desktop » : la page, puis ce qu'elle vise (le clic
@@ -280,6 +280,77 @@
         await carteCle()];
     },
 
+    // CLAVIER ET SOURIS (26 décembre). La disposition ne se choisissait qu'au
+    // premier démarrage, et la souris nulle part.
+    async clavier() {
+      const k = await api.appeler("reglages_clavier");
+      const dire = el("p.note");
+      // Un clavier posé à la main, absent de la liste, se dit tel quel.
+      const options = k.claviers.map((n, i) => [String(i), n]);
+      if (k.actuel == null) options.unshift(["", `Autre (${k.disposition || "inconnu"})`]);
+      let garde = k.actuel == null ? "" : String(k.actuel);
+      const liste = choix(options, garde, async (val) => {
+        if (val === "") return;
+        liste.disabled = true;
+        dire.textContent = "Changement… le mot de passe administrateur peut être demandé.";
+        try { dire.textContent = await api.appeler("reglages_clavier_choisir", { index: Number(val) }); garde = val; }
+        catch (e) { dire.textContent = String(e); liste.value = garde; }
+        liste.disabled = false;
+      });
+      const essai = el("input.champ.rg-choix", { placeholder: "Tape ici pour l'essayer : é à ç @ €" });
+      return [titre("Clavier et souris", "La disposition des touches, et la façon dont le pointeur bouge."),
+        carte(ligne("Disposition du clavier", liste), dire, ligne("Essayer", essai),
+          note("Elle vaut pour toute la machine, écran de connexion compris : c'est avec ce clavier que tu taperas ton mot de passe.")),
+        ...cartesSouris(await api.appeler("reglages_souris"))];
+    },
+
+    // SAUVEGARDES (26 décembre) : la copie quotidienne existait depuis
+    // novembre, mais ne s'allumait qu'au premier démarrage ou au terminal, et
+    // rien ne disait si elle avait marché.
+    async sauvegardes() {
+      const dire = el("p.note");
+      const etat = el("p.rg-diag");
+      const detail = el("pre.journal.rg-journal");
+      const plus = el("details", el("summary", "Voir le détail"), detail);
+      plus.hidden = true;
+      const montrer = (v) => {
+        etat.textContent = !v.disque ? "Aucun disque externe branché en ce moment."
+          : v.copies ? `${v.copies} copie${v.copies > 1 ? "s" : ""} sur ${v.disque.split("/").pop()}${v.derniere ? `, la dernière du ${v.derniere}` : ""}.\nElles sont dans ${v.dossier}`
+          : `Aucune copie sur ${v.disque.split("/").pop()} pour l'instant.`;
+        maintenant.disabled = !v.disque;
+      };
+      const maintenant = bouton("Copier maintenant", "principal", async () => {
+        maintenant.disabled = true;
+        dire.textContent = "Copie en cours… La première est la plus longue. Laisse le disque branché.";
+        try {
+          const r = await api.appeler("reglages_sauvegarde_maintenant");
+          detail.textContent = r.detail; plus.hidden = !r.detail;
+          dire.textContent = r.fait ? "C'est copié, et un fichier au hasard a été relu pour vérifier." : "La copie n'a pas pu se faire. Le détail est ci-dessous.";
+          plus.open = !r.fait;
+          montrer(r);
+        } catch (e) { dire.textContent = String(e); maintenant.disabled = false; }
+      });
+      const v = await api.appeler("reglages_sauvegarde");
+      montrer(v);
+      const chaque = interrupteur(v.active, async (oui) => {
+        try {
+          montrer(await api.appeler("reglages_sauvegarde_regler", { actif: oui }));
+          dire.textContent = oui ? "Une copie par jour, dès qu'un disque externe est branché." : "Plus de copie automatique. Celles déjà faites restent sur le disque.";
+        } catch (e) { chaque.checked = !oui; dire.textContent = String(e); }
+      });
+      return [titre("Sauvegardes", "Une copie de tes fichiers sur une clé ou un disque USB."),
+        carte(ligne("Une copie par jour", chaque), etat,
+          el("div.rg-rangee", maintenant,
+            bouton("Relire", "", async () => { dire.textContent = ""; montrer(await api.appeler("reglages_sauvegarde")); }),
+            bouton("Ouvrir Fichiers", "", () => ouvrirProgramme("grenos-fichiers"))),
+          dire, plus,
+          note("Copiés : Documents, Images, Musique, Vidéos et Bureau. Les trente dernières copies sont gardées. Pour reprendre un fichier, ouvre la copie d'un jour dans Fichiers : ce sont de vrais dossiers.")),
+        carte(ligne("Disque chiffré", el("span.note", !v.disque ? "—" : v.chiffre ? "oui" : "non")),
+          ligne("Chiffrer un disque", bouton("Ouvrir Disques", "", () => ouvrirProgramme("gnome-disks"))),
+          note("Sans chiffrement, celui qui trouve le disque lit tes fichiers. Le chiffrer efface ce qu'il contient : fais-le avant la première copie.")),
+        carte(note("Tes jeux, tes applications et leurs réglages ne sont pas copiés. Pour revenir en arrière après une mise à jour, grenOS garde un instantané du système : c'est à part."))];
+    },
+
     async heure() {
       const v = await R("reglages_heure");
       const dire = el("p.note");
@@ -385,7 +456,8 @@
         try { const r = await api.appeler("reglages_signatures"); etat.textContent = r.resume; dire.textContent = r.souci || r.resume; }
         catch (e) { dire.textContent = String(e); }
       };
-      return [titre("Sécurité", "ClamAV, l'antivirus libre, et sa base de signatures."),
+      return [titre("Sécurité", "Le pare-feu, et ClamAV, l'antivirus libre."),
+        carteParefeu(v.parefeu),
         carte(etat, bouton("Télécharger les signatures", "principal", telecharger), dire,
           note("La base pèse plusieurs centaines de mégaoctets et change tous les jours : elle n'est pas dans l'image, elle se télécharge ici.")),
         carte(note("Les logiciels malveillants qui visent un bureau Linux sont rares. ClamAV sert surtout à ne pas faire suivre un fichier infecté à une machine Windows — une clé USB, une pièce jointe, un fichier partagé."),
@@ -400,6 +472,44 @@
         carte(el("p.rg-diag", v.explication))];
     },
   };
+
+  // LE PARE-FEU (26 décembre). Éteint tant que la personne ne l'allume pas :
+  // il peut couper un jeu en réseau local ou un partage, et cela se choisit.
+  function carteParefeu(allume) {
+    const dire = el("p.note", allume ? "Allumé." : "Éteint.");
+    const feu = interrupteur(allume, async (oui) => {
+      feu.disabled = true;
+      dire.textContent = "Un instant… le mot de passe administrateur peut être demandé.";
+      try { dire.textContent = await api.appeler("reglages_parefeu", { actif: oui }); }
+      catch (e) { feu.checked = !oui; dire.textContent = String(e); }
+      feu.disabled = false;
+    });
+    return carte(ligne("Pare-feu", feu), dire,
+      note("Allumé, il refuse les connexions qui arrivent d'ailleurs : utile sur le Wi-Fi d'un café, d'un hôtel ou d'une école. Navigation, jeux en ligne et mises à jour passent. Sur le réseau de la maison, GrenLink, LocalSend, KDE Connect et Steam Remote Play marchent toujours."),
+      note("Si tu héberges une partie ou partages un dossier avec un autre PC de la maison, il peut les bloquer : éteins-le le temps qu'il faut."),
+      ligne("Ouvrir un port précis", bouton("Réglages avancés", "", () => ouvrirProgramme("gufw"))));
+  }
+
+  // La souris et le pavé tactile. Pas de pavé sur ce PC : pas de réglage de
+  // pavé, plutôt qu'un bouton qui ne fait rien.
+  function cartesSouris(s) {
+    if (!s || !(s.souris || s.paves)) return [carte(note("Aucune souris réglable n'a été trouvée. Le réglage arrive au prochain démarrage de la session si tu viens de mettre grenOS à jour."))];
+    const dire = el("p.note");
+    const garder = async (cle, valeur) => {
+      dire.textContent = "";
+      try { await api.appeler("reglages_souris_regler", { cle, valeur }); } catch (e) { dire.textContent = String(e); }
+    };
+    const vitesse = el("input.rg-curseur", { type: "range", min: -1, max: 1, step: 0.1, value: s.vitesse, "aria-label": "Vitesse du pointeur" });
+    vitesse.addEventListener("change", () => garder("vitesse", vitesse.value));
+    const oui = (cle, actif) => interrupteur(actif, (v) => garder(cle, v ? "oui" : "non"));
+    return [carte(ligne("Vitesse du pointeur", vitesse),
+        el("div.rg-rangee", bouton("Vitesse d'origine", "discret", () => { vitesse.value = 0; garder("vitesse", "0"); })),
+        s.souris ? ligne("Inverser la molette", oui("naturel", s.naturel)) : null, dire,
+        note("Le réglage est immédiat, et gardé si tu rebranches la souris. Beaucoup de jeux ont leur propre vitesse, en plus de celle-ci.")),
+      s.paves ? carte(ligne("Taper sur le pavé pour cliquer", oui("pave_toucher", s.pave_toucher)),
+        ligne("Défilement comme sur un téléphone", oui("pave_naturel", s.pave_naturel)),
+        note("Taper avec deux doigts fait un clic droit.")) : null];
+  }
 
   // ---- Partitions (23 novembre) ---------------------------------------------
   // Grenofar : « fais un système de réglage des partitions ». Chaque disque en
@@ -694,8 +804,24 @@
       carte(el("div.rg-ligne", recherche, compte), dire, liste),
       livrees.length ? carte(el("details", el("summary", `Livrées avec grenOS (${livrees.length})`), el("p.rg-diag", livrees.join(" · "))),
         note("Elles font partie de grenOS : le bureau, la barre ou l'installation en dépendent. Elles se mettent à jour avec le système, mais ne se désinstallent pas.")) : null,
+      await cartePermissions(),
       carte(ligne("Installer d'autres applications", bouton("Ouvrir GrenPlace", "", () => ouvrirProgramme("grenplace"))),
         note("Un clic droit sur une application du menu Démarrer propose aussi « Désinstaller… »."))];
+  }
+
+  // LES PERMISSIONS (26 décembre) : Flatseal fait déjà ça très bien. On l'ouvre,
+  // ou on l'installe, au lieu d'en écrire un moins bon.
+  async function cartePermissions() {
+    const F = { source: "flatpak", identifiant: "com.github.tchx84.Flatseal" };
+    const zone = el("span");
+    const dessiner = async () => {
+      const la = await api.appeler("grenplace_installe", F).catch(() => false);
+      zone.replaceChildren(la ? bouton("Ouvrir Flatseal", "", () => ouvrirProgramme("flatseal"))
+        : bouton("Installer Flatseal", "", async () => { await installer({ nom: "Flatseal", ...F }); dessiner(); }));
+    };
+    await dessiner();
+    return carte(ligne("Permissions des applications", zone),
+      note("Flatseal montre ce que chaque application Flatpak peut toucher (fichiers, caméra, réseau) et permet de le retirer. Une application à qui on retire trop peut ne plus marcher : son bouton « Réinitialiser » remet tout."));
   }
 
   // MODE JEU (21 décembre). Grenofar : « le truc pour passer de grenOS à

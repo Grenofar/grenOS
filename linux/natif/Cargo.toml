@@ -78,6 +78,11 @@ path = "src/bin/alttab.rs"
 name = "grenos-apercu-volume"
 path = "src/bin/apercu-volume.rs"
 
+# La vitesse de la souris, la molette et le pavé tactile (26 décembre).
+[[bin]]
+name = "grenos-souris"
+path = "src/bin/souris.rs"
+
 [lib]
 name = "natif"
 path = "src/lib.rs"

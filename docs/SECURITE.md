@@ -44,7 +44,8 @@ de sécurité arrive par là, pas par une image refaite pour une version ancienn
 
 ## Ce que grenOS durcit déjà, pour situer un signalement
 
-- le pare-feu `ufw` (entrant refusé dans le parcours Dev) ;
+- le pare-feu `ufw` : entrant refusé, allumé par le parcours Dev ou par
+  l'interrupteur de Réglages › Sécurité (éteint sinon) ;
 - `/etc/sysctl.d/50-grenos-durcissement.conf` : SYN cookies, filtre de chemin
   inverse, redirections ICMP refusées, adresses du noyau masquées, `ptrace`
   limité aux enfants, eBPF réservé à root ;
