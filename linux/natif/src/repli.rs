@@ -18,6 +18,24 @@
 //! - Le dock sorti par-dessus un bouton : un clic à côté, dans l'application,
 //!   le range tout de suite, sans attendre les trois secondes.
 //!
+//! PLUS VIF (26 décembre). Grenofar : « quand y a pas le blanc et qu'on glisse
+//! la souris vers là où se situe le truc blanc, ça ouvre instantanément quand
+//! même (avec animation) ». Le trait se dessine de 6 à 11 px au-dessus du bord,
+//! mais seuls les 2 derniers sentaient la souris : viser sa place ne faisait
+//! rien. Une deuxième zone invisible, la PLACE, couvre donc l'endroit du trait
+//! et ouvre le dock dès que la souris y entre, trait affiché ou non. Elle
+//! s'efface à la première touche, comme la bande, et n'est pas posée sur un jeu
+//! en plein écran. Un clic donné pendant que le dock monte va encore à
+//! l'application : il le fait redescendre.
+//!
+//! PAS DE BLANC AVANT LE DOCK (26 décembre, après l'avoir essayé). « Enlève à ce
+//! que le blanc apparaisse avant l'ouverture, ça retarde pour rien » : le dock
+//! vif monte dans sa propre couleur. Le trait blanc ne se voit que lorsqu'il se
+//! referme, ou quand on touche le bas de l'écran à côté de sa place.
+//!
+//! L'ANCIENNE VERSION reste au choix dans Réglages › Apparence : le trait
+//! d'abord (`Version::Trait`), ou le dock toujours affiché (`Version::Fixe`).
+//!
 //! CE QUE ÇA COÛTE. Dock caché : rien, aucune minuterie, le serveur X nous
 //! réveille quand la souris touche le bord. On ne regarde le pointeur que
 //! pendant que le trait ou le dock se voient, et on ne dessine que pendant
@@ -37,7 +55,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gtk::prelude::*;
-use gtk::{cairo, glib};
+use gtk::{cairo, gdk, glib};
 use x11rb::connection::Connection;
 use x11rb::protocol::composite::ConnectionExt as _;
 use x11rb::protocol::xinput::{self, ConnectionExt as _, XIEventMask};
@@ -56,11 +74,30 @@ use crate::{chemin_arrondi, dire, rectangles_arrondis, theme, RAYON_COINS};
 pub const ATTENTE_DEHORS: u64 = 3000;
 /// Le trait, plus rien ne le visant, s'efface après ce temps.
 pub const TRAIT_RESTE: u64 = 1800;
-/// Rester sur le trait aussi longtemps le fait devenir le dock. Assez court
-/// pour ne pas se sentir, assez long pour qu'un passage ne l'ouvre pas.
+/// L'ancienne version : rester sur le trait aussi longtemps le fait devenir le
+/// dock, pour qu'un simple passage ne l'ouvre pas. La nouvelle n'attend pas.
 pub const SEJOUR: u64 = 150;
 /// Pareil avec un bouton tenu : on apporte peut-être une application au dock.
 pub const SEJOUR_TENU: u64 = 700;
+
+/// Le dock choisi dans Réglages › Apparence (~/.config/grenos/dock-cache).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Version {
+    /// De base : viser la place du trait ouvre le dock tout de suite.
+    Vif,
+    /// Comme le 25 décembre : toucher le bord, voir le trait, passer dessus.
+    Trait,
+    /// Comme avant : toujours affiché.
+    Fixe,
+}
+
+pub fn version(reglage: &str) -> Version {
+    match reglage.trim() {
+        "non" => Version::Fixe,
+        "trait" => Version::Trait,
+        _ => Version::Vif,
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Phase {
@@ -98,6 +135,8 @@ pub struct Regard {
     pub clic: bool,
     /// Un menu ou un aperçu du dock est ouvert : il ne se range pas dessous.
     pub occupe: bool,
+    /// Le dock monte encore et ne prend pas les clics : ils vont dessous.
+    pub monte: bool,
 }
 
 pub struct Logique {
@@ -113,15 +152,17 @@ pub struct Logique {
     /// On a cliqué au bord (ou un jeu est en plein écran) : pas de dock tant
     /// que la souris n'en est pas repartie.
     renonce: bool,
+    /// Combien de temps rester sur la place du trait avant que le dock sorte.
+    pub sejour: u64,
 }
 
 impl Logique {
     pub fn nouvelle() -> Logique {
-        Logique { phase: Phase::Sorti, sur: None, dehors: None, appui: None, utile: 0, renonce: false }
+        Logique { phase: Phase::Sorti, sur: None, dehors: None, appui: None, utile: 0, renonce: false, sejour: 0 }
     }
 
-    /// La souris vient de toucher le bord du bas.
-    pub fn toucher(&mut self, t: u64, plein_ecran: bool) -> Ordre {
+    /// La souris vient de toucher le bord du bas, ou la place du trait.
+    pub fn toucher(&mut self, t: u64, plein_ecran: bool, r: Regard) -> Ordre {
         if self.phase != Phase::Range {
             return Ordre::Rien;
         }
@@ -133,8 +174,22 @@ impl Logique {
             self.phase = Phase::Attente;
             return Ordre::Rien;
         }
+        if self.sejour == 0 && r.sur_trait && !r.bouton {
+            return self.sortir();
+        }
         self.phase = Phase::Trait;
         Ordre::MontrerTrait
+    }
+
+    /// Un jeu a pris l'écran : pas de dock tant que la souris reste au bord.
+    pub fn renoncer(&mut self) {
+        self.renonce = true;
+    }
+
+    /// Faut-il guetter la place du trait ? Pas quand la souris y est déjà :
+    /// la zone lui passerait dessous et prendrait ses clics.
+    pub fn guetter_la_place(&self, r: Regard) -> bool {
+        matches!(self.phase, Phase::Trait | Phase::Attente) && !self.renonce && !r.sur_trait
     }
 
     /// Le dock doit être là (la touche Windows ouvre son menu).
@@ -158,6 +213,9 @@ impl Logique {
                     return Ordre::TendreLaBande;
                 }
                 if r.sur_trait && !r.bouton && !self.renonce {
+                    if self.sejour == 0 {
+                        return self.sortir();
+                    }
                     self.phase = Phase::Trait;
                     self.sur = Some(t);
                     self.utile = t;
@@ -183,7 +241,7 @@ impl Logique {
                     let depuis = *self.sur.get_or_insert(t);
                     let pret = match self.appui {
                         Some(a) => t.saturating_sub(a.max(depuis)) >= SEJOUR_TENU,
-                        None => t.saturating_sub(depuis) >= SEJOUR,
+                        None => t.saturating_sub(depuis) >= self.sejour,
                     };
                     if pret {
                         return self.sortir();
@@ -198,6 +256,17 @@ impl Logique {
                 Ordre::Rien
             }
             Phase::Sorti => {
+                if r.clic && r.monte && r.au_bord && !r.occupe {
+                    // Il visait un bouton de l'application, et l'a eu : le dock
+                    // redescend, et attend que la souris reparte du bord.
+                    self.phase = Phase::Trait;
+                    self.sur = None;
+                    self.dehors = None;
+                    self.appui = None;
+                    self.renonce = true;
+                    self.utile = t;
+                    return Ordre::Rentrer;
+                }
                 if r.sur_dock || r.occupe {
                     self.dehors = None;
                     self.appui = None;
@@ -268,6 +337,13 @@ fn entre(a: f64, b: f64, k: f64) -> f64 {
     a + (b - a) * k
 }
 
+/// L'ouverture vive : elle part vite et se pose en douceur. Écrite d'une image
+/// à la suivante, pour reprendre sans saut un dock qui était en train de rentrer.
+pub fn ouvrir(p: f64, dt: f64) -> f64 {
+    let reste = (1.0 - p.clamp(0.0, 1.0)).sqrt() - dt / DUREE_OUVERTURE;
+    if reste <= 0.0 { 1.0 } else { 1.0 - reste * reste }
+}
+
 fn avancer(valeur: f64, cible: f64, pas: f64) -> f64 {
     if valeur < cible { (valeur + pas).min(cible) } else { (valeur - pas).max(cible) }
 }
@@ -278,11 +354,16 @@ fn avancer(valeur: f64, cible: f64, pas: f64) -> f64 {
 const BANDE: i32 = 2;
 /// « Au bord » : à moins de tant de pixels du bas (le trait et son air).
 const ZONE_BORD: i32 = 16;
+/// La place du trait : autant de pixels de part et d'autre du milieu.
+const DEMI_PLACE: i32 = TRAIT_LARGEUR as i32 / 2 + 30;
 
 struct Bord {
     conn: RustConnection,
     racine: Window,
     bande: Window,
+    /// La zone invisible à la place du trait (dock vif seulement).
+    place: Window,
+    place_tendue: Cell<bool>,
     /// La fenêtre où picom peint tout l'écran (voir `direct`).
     superposition: Cell<Option<Window>>,
 }
@@ -291,21 +372,23 @@ impl Bord {
     fn poser((ox, oy, l, h): (i32, i32, i32, i32)) -> Option<Bord> {
         let (conn, numero) = x11rb::connect(None).ok()?;
         let racine = conn.setup().roots.get(numero)?.root;
-        let bande = conn.generate_id().ok()?;
-        // INPUT_ONLY : elle n'a pas de pixels. Un jeu en plein écran garde donc
-        // son accès direct à l'écran, elle ne le recouvre pas.
-        conn.create_window(
-            0, bande, racine, ox as i16, (oy + h - BANDE) as i16, l as u16, BANDE as u16, 0,
-            WindowClass::INPUT_ONLY, 0,
-            &CreateWindowAux::new().override_redirect(1).event_mask(EventMask::ENTER_WINDOW),
-        )
-        .ok()?;
+        let (bande, place) = (conn.generate_id().ok()?, conn.generate_id().ok()?);
+        // INPUT_ONLY : elles n'ont pas de pixels. Un jeu en plein écran garde donc
+        // son accès direct à l'écran, elles ne le recouvrent pas.
+        for (zone, x, large, haut) in [(bande, ox, l, BANDE), (place, ox + l / 2 - DEMI_PLACE, 2 * DEMI_PLACE, ZONE_BORD)] {
+            conn.create_window(
+                0, zone, racine, x as i16, (oy + h - haut) as i16, large as u16, haut as u16, 0,
+                WindowClass::INPUT_ONLY, 0,
+                &CreateWindowAux::new().override_redirect(1).event_mask(EventMask::ENTER_WINDOW),
+            )
+            .ok()?;
+        }
         // Les événements « bruts » de XInput 2 : les clics donnés n'importe où,
         // sans les prendre à personne.
         conn.xinput_xi_query_version(2, 2).ok()?.reply().ok()?;
         conn.composite_query_version(0, 4).ok()?.reply().ok()?;
         conn.flush().ok()?;
-        Some(Bord { conn, racine, bande, superposition: Cell::new(None) })
+        Some(Bord { conn, racine, bande, place, place_tendue: Cell::new(false), superposition: Cell::new(None) })
     }
 
     /// Être prévenu des clics : seulement pendant que le trait ou le dock se
@@ -325,6 +408,23 @@ impl Bord {
 
     fn effacer(&self) {
         let _ = self.conn.unmap_window(self.bande);
+        self.guetter(false);
+        let _ = self.conn.flush();
+    }
+
+    /// Poser ou ôter la zone à la place du trait. Elle garde son rang : la
+    /// remonter ici la mettrait devant un menu qu'une application vient d'ouvrir.
+    fn guetter(&self, oui: bool) {
+        if self.place_tendue.replace(oui) == oui {
+            return;
+        }
+        let _ = if oui { self.conn.map_window(self.place) } else { self.conn.unmap_window(self.place) };
+        let _ = self.conn.flush();
+    }
+
+    /// Repasser devant les fenêtres (openbox relancé les remettait devant).
+    fn remonter(&self) {
+        let _ = self.conn.configure_window(self.place, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE));
         let _ = self.conn.flush();
     }
 
@@ -344,7 +444,7 @@ impl Bord {
         let (mut touchee, mut clic, mut transparence) = (false, false, false);
         while let Ok(Some(ev)) = self.conn.poll_for_event() {
             match ev {
-                Event::EnterNotify(e) => touchee |= e.event == self.bande,
+                Event::EnterNotify(e) => touchee |= e.event == self.bande || e.event == self.place,
                 // 1, 2, 3 : les vrais boutons ; au-delà, la molette.
                 Event::XinputRawButtonPress(e) => clic |= (1..=3).contains(&e.detail),
                 Event::MapNotify(e) => transparence |= Some(e.window) == self.superposition.get(),
@@ -408,6 +508,9 @@ const TRAIT_MARGE: f64 = 6.0;
 const LIGNES_LUES: i32 = 4;
 
 const DUREE_MORPHOSE: f64 = 0.28;
+/// L'ouverture vive. 0,20 s d'abord ; Grenofar l'a voulue « un petit peu » plus
+/// lente, sans toucher au moment où elle part.
+const DUREE_OUVERTURE: f64 = 0.27;
 const DUREE_FONDU: f64 = 0.22;
 const DUREE_TEINTE: f64 = 0.20;
 
@@ -432,6 +535,11 @@ struct Dessin {
     anime: bool,
     /// Pas de transparence en ce moment (voir `Bord::direct`).
     direct: bool,
+    /// Le dock vif s'ouvre plus vite (voir `ouvrir`).
+    vif: bool,
+    /// Combien la forme tient du trait : 1, elle en a la couleur quand elle est
+    /// petite ; 0, elle a déjà celle du dock (il s'ouvre sans trait affiché).
+    blanc: f64,
 }
 
 impl Dessin {
@@ -439,6 +547,21 @@ impl Dessin {
     /// mais c'est encore le vrai dock qu'on voit.
     fn visible(&self) -> bool {
         self.opacite > 0.0 && self.prelude == 0
+    }
+
+    /// Le dock va sortir : il ne garde du trait que ce qui s'en voyait déjà.
+    fn partir_vers_le_dock(&mut self) {
+        self.blanc = if !self.vif { 1.0 } else if self.prelude > 0 { 0.0 } else { self.blanc * self.opacite };
+        // Rangeait-il à peine, dock encore dessous ? Rien à rejouer.
+        self.prelude = 0;
+        self.cible = 1.0;
+        self.opacite = 1.0;
+        self.cible_opacite = 1.0;
+    }
+
+    /// De la couleur du trait (0) à celle du dock (1).
+    fn couleur_du_dock(&self) -> f64 {
+        1.0 - (1.0 - adoucir(self.p * 2.2)) * self.blanc
     }
 
     /// La forme du moment dans une fenêtre de l × h : (x, y, largeur, hauteur, rayon).
@@ -482,10 +605,10 @@ fn dessiner(cr: &cairo::Context, l: f64, h: f64, d: &Dessin) {
     // Un fin contour de l'autre couleur : le trait se lit aussi sur un gris.
     if d.p < 0.5 && !d.direct {
         chemin_arrondi(cr, x - 1.0, y - 1.0, w + 2.0, hh + 2.0, rayon + 1.0);
-        cr.set_source_rgba(1.0 - g, 1.0 - g, 1.0 - g, 0.22 * d.opacite * (1.0 - 2.0 * d.p));
+        cr.set_source_rgba(1.0 - g, 1.0 - g, 1.0 - g, 0.22 * d.opacite * d.blanc * (1.0 - 2.0 * d.p));
         let _ = cr.fill();
     }
-    let k = adoucir(d.p * 2.2);
+    let k = d.couleur_du_dock();
     if d.direct { cr.rectangle(x, y, w, hh) } else { chemin_arrondi(cr, x, y, w, hh, rayon) }
     let _ = cr.save();
     cr.clip();
@@ -542,13 +665,9 @@ pub struct Repli {
     voile_decoupe: Cell<bool>,
     minuteur: RefCell<Option<glib::SourceId>>,
     actif: Cell<bool>,
+    vif: Cell<bool>,
     tours: Cell<u32>,
     depart: Instant,
-}
-
-/// Le réglage : « non » dans ~/.config/grenos/dock-cache garde le dock affiché.
-pub fn voulu(reglage: &str) -> bool {
-    reglage.trim() != "non"
 }
 
 impl Repli {
@@ -578,7 +697,7 @@ impl Repli {
             dessin: RefCell::new(Dessin {
                 p: 1.0, cible: 1.0, opacite: 0.0, cible_opacite: 0.0, teinte: 0.0, cible_teinte: 0.0,
                 image: None, dock: (600.0, 64.0), marge_dock: 8.0, fond: (0.0, 0.0, 0.0),
-                prelude: 0, dernier: None, anime: false, direct: false,
+                prelude: 0, dernier: None, anime: false, direct: false, vif: true, blanc: 1.0,
             }),
             noir: Cell::new(None),
             cache: Cell::new(false),
@@ -587,6 +706,7 @@ impl Repli {
             voile_decoupe: Cell::new(false),
             minuteur: RefCell::new(None),
             actif: Cell::new(false),
+            vif: Cell::new(true),
             tours: Cell::new(0),
             depart: Instant::now(),
         });
@@ -646,10 +766,44 @@ impl Repli {
         self.actif.get()
     }
 
-    /// Le dock peut-il se cacher, maintenant ? (compositeur et réglage)
+    /// Le dock peut-il se cacher, maintenant, et comment ? (compositeur et réglage)
     pub fn verifier(self: &Rc<Self>) {
         let compose = WidgetExt::screen(&self.panneau).is_some_and(|e| e.is_composited());
-        let actif = compose && voulu(&theme::reglage("dock-cache"));
+        let version = version(&theme::reglage("dock-cache"));
+        self.basculer(compose && version != Version::Fixe);
+        let vif = version == Version::Vif;
+        if self.vif.replace(vif) != vif {
+            dire(if vif { "dock : il s'ouvre des qu'on vise sa place" } else { "dock : le trait d'abord" });
+        }
+        self.dessin.borrow_mut().vif = vif;
+        // Un écran posé dessous : la souris traverse la place du trait pour y
+        // aller. Là, elle doit s'y arrêter un instant.
+        self.logique.borrow_mut().sejour = if vif && !self.ecran_dessous() { 0 } else { SEJOUR };
+        self.revoir();
+    }
+
+    fn ecran_dessous(&self) -> bool {
+        let (x, y) = (self.ecran.0 + self.ecran.2 / 2, self.bas() + 2);
+        gdk::Display::default().and_then(|d| d.monitor_at_point(x, y)).is_some_and(|m| {
+            let g = m.geometry();
+            x >= g.x() && x < g.x() + g.width() && y >= g.y() && y < g.y() + g.height()
+        })
+    }
+
+    /// Les fenêtres ont changé. Dock rangé, la place du trait est guettée, sauf
+    /// devant un jeu en plein écran : ses propres boutons sont peut-être là.
+    pub fn revoir(&self) {
+        if self.actif.get() && self.logique.borrow().phase == Phase::Range {
+            self.bord.remonter();
+            self.guetter_range();
+        }
+    }
+
+    fn guetter_range(&self) {
+        self.bord.guetter(self.vif.get() && !(self.barre.plein_ecran)());
+    }
+
+    fn basculer(self: &Rc<Self>, actif: bool) {
         if actif == self.actif.get() {
             return;
         }
@@ -722,12 +876,21 @@ impl Repli {
             }
             self.regarder();
         }
-        if touchee {
+        if touchee && self.logique.borrow().phase != Phase::Range {
+            // La place du trait, pendant qu'on regarde déjà : sans attendre le
+            // prochain regard.
+            self.bord.guetter(false);
+            if let Some(id) = self.minuteur.borrow_mut().take() {
+                id.remove();
+            }
+            self.regarder();
+        } else if touchee {
             let plein = (self.barre.plein_ecran)();
             if plein {
                 dire("dock : un plein ecran devant, il reste range");
             }
-            let ordre = self.logique.borrow_mut().toucher(self.maintenant(), plein);
+            let vu = self.voir().unwrap_or_default();
+            let ordre = self.logique.borrow_mut().toucher(self.maintenant(), plein, vu);
             if self.logique.borrow().phase != Phase::Range {
                 self.bord.effacer();
                 self.bord.ecouter_les_clics(true);
@@ -745,12 +908,13 @@ impl Repli {
         let au_bord = ici && y >= self.bas() - ZONE_BORD;
         Some(Regard {
             au_bord,
-            sur_trait: au_bord && (x - ox - l / 2).abs() <= TRAIT_LARGEUR as i32 / 2 + 30,
+            sur_trait: au_bord && (x - ox - l / 2).abs() <= DEMI_PLACE,
             // Un peu d'air autour : frôler le bord du dock n'est pas le quitter.
             sur_dock: ici && x >= px - 10 && x < px + pl + 10 && y >= py - 12,
             bouton,
             clic: self.clic.take(),
             occupe: (self.barre.occupe)(),
+            monte: self.cache.get(),
         })
     }
 
@@ -758,7 +922,15 @@ impl Repli {
         if !self.actif.get() {
             return;
         }
-        if let Some(r) = self.voir() {
+        if let Some(mut r) = self.voir() {
+            // La place est guettée et n'a rien senti : la souris est sur un menu
+            // ouvert devant, ou une application la tient. Le dock n'a pas à
+            // sortir par-dessus.
+            r.sur_trait &= !self.bord.place_tendue.get();
+            // Le dock allait sortir, mais un jeu a pris l'écran entre-temps.
+            if r.sur_trait && matches!(self.logique.borrow().phase, Phase::Trait | Phase::Attente) && (self.barre.plein_ecran)() {
+                self.logique.borrow_mut().renoncer();
+            }
             let ordre = self.logique.borrow_mut().regarder(self.maintenant(), r);
             if ordre == Ordre::Rien && self.logique.borrow().phase == Phase::Trait {
                 // Le fond change sous le trait (on fait défiler une page).
@@ -768,6 +940,9 @@ impl Repli {
                 }
             }
             self.executer(ordre);
+            if self.logique.borrow().phase != Phase::Range {
+                self.bord.guetter(self.vif.get() && self.logique.borrow().guetter_la_place(r));
+            }
         }
         self.programmer();
         // Une réponse lue ci-dessus a pu faire entrer un événement dans le
@@ -801,6 +976,7 @@ impl Repli {
             Ordre::TendreLaBande => {
                 self.bord.ecouter_les_clics(false);
                 self.bord.tendre();
+                self.guetter_range();
             }
             Ordre::MontrerTrait => {
                 self.placer();
@@ -812,6 +988,7 @@ impl Repli {
                     d.cible_opacite = 1.0;
                     if d.opacite <= 0.0 {
                         d.teinte = d.cible_teinte;
+                        d.blanc = 1.0;
                     }
                 }
                 self.montrer_le_voile();
@@ -826,14 +1003,7 @@ impl Repli {
                 self.photographier();
                 self.bord.effacer();
                 self.bord.ecouter_les_clics(true);
-                {
-                    let mut d = self.dessin.borrow_mut();
-                    // Rangeait-il à peine, dock encore dessous ? Rien à rejouer.
-                    d.prelude = 0;
-                    d.cible = 1.0;
-                    d.opacite = 1.0;
-                    d.cible_opacite = 1.0;
-                }
+                self.dessin.borrow_mut().partir_vers_le_dock();
                 self.montrer_le_voile();
                 self.animer();
                 dire("dock : sorti");
@@ -863,6 +1033,7 @@ impl Repli {
                             d.p = 1.0;
                             d.prelude = 3;
                             d.teinte = d.cible_teinte;
+                            d.blanc = 1.0;
                         }
                         d.cible = 0.0;
                         d.opacite = 1.0;
@@ -1048,10 +1219,13 @@ impl Repli {
             }
             return glib::ControlFlow::Continue;
         }
-        d.p = avancer(d.p, d.cible, dt / DUREE_MORPHOSE);
+        d.p = if d.vif && d.cible > d.p { ouvrir(d.p, dt) } else { avancer(d.p, d.cible, dt / DUREE_MORPHOSE) };
         d.opacite = avancer(d.opacite, d.cible_opacite, dt / DUREE_FONDU);
         d.teinte = avancer(d.teinte, d.cible_teinte, dt / DUREE_TEINTE);
-        if d.p != d.cible || d.opacite != d.cible_opacite || d.teinte != d.cible_teinte {
+        if d.cible < 1.0 {
+            d.blanc = avancer(d.blanc, 1.0, dt / DUREE_TEINTE);
+        }
+        if d.p != d.cible || d.opacite != d.cible_opacite || d.teinte != d.cible_teinte || (d.cible < 1.0 && d.blanc < 1.0) {
             return glib::ControlFlow::Continue;
         }
         d.anime = false;
@@ -1092,7 +1266,7 @@ impl Repli {
 mod tests {
     use super::*;
 
-    const LOIN: Regard = Regard { au_bord: false, sur_trait: false, sur_dock: false, bouton: false, clic: false, occupe: false };
+    const LOIN: Regard = Regard { au_bord: false, sur_trait: false, sur_dock: false, bouton: false, clic: false, occupe: false, monte: false };
     const BORD: Regard = Regard { au_bord: true, ..LOIN };
     const TRAIT: Regard = Regard { au_bord: true, sur_trait: true, ..LOIN };
     const DOCK: Regard = Regard { sur_dock: true, ..LOIN };
@@ -1101,10 +1275,105 @@ mod tests {
         Regard { bouton: true, ..r }
     }
 
+    /// Le dock rangé, ancienne version : le trait d'abord.
     fn rangee() -> Logique {
         let mut l = Logique::nouvelle();
         l.phase = Phase::Range;
+        l.sejour = SEJOUR;
         l
+    }
+
+    /// Le dock rangé, version vive.
+    fn vive() -> Logique {
+        Logique { sejour: 0, ..rangee() }
+    }
+
+    #[test]
+    fn viser_la_place_du_trait_ouvre_tout_de_suite() {
+        let mut l = vive();
+        assert_eq!(l.toucher(0, false, TRAIT), Ordre::Sortir, "trait pas affiché : pareil");
+        assert_eq!(l.phase, Phase::Sorti);
+        // Ailleurs au bord : le trait, puis le dock dès qu'on arrive dessus.
+        let mut l = vive();
+        assert_eq!(l.toucher(0, false, BORD), Ordre::MontrerTrait);
+        assert_eq!(l.regarder(40, BORD), Ordre::Rien);
+        assert_eq!(l.regarder(80, TRAIT), Ordre::Sortir);
+        // Le trait vient de s'effacer, la souris encore au bord : pareil.
+        let mut l = vive();
+        l.toucher(0, false, BORD);
+        assert_eq!(l.regarder(1_900, BORD), Ordre::EffacerTrait);
+        assert_eq!(l.regarder(2_000, TRAIT), Ordre::Sortir);
+    }
+
+    #[test]
+    fn un_clic_pendant_que_le_dock_monte_le_fait_redescendre() {
+        let monte = Regard { monte: true, sur_dock: true, ..TRAIT };
+        let mut l = vive();
+        l.toucher(0, false, TRAIT);
+        assert_eq!(l.regarder(90, Regard { clic: true, bouton: true, ..monte }), Ordre::Rentrer);
+        // Relâché, puis la souris reste sur le bouton : le dock ne revient pas.
+        assert_eq!(l.regarder(130, monte), Ordre::Rien);
+        assert_eq!(l.regarder(2_000, TRAIT), Ordre::EffacerTrait);
+        assert_eq!(l.regarder(9_000, TRAIT), Ordre::Rien);
+        assert_eq!(l.regarder(9_200, LOIN), Ordre::TendreLaBande);
+        assert_eq!(l.toucher(9_300, false, TRAIT), Ordre::Sortir);
+        // Sorti pour de bon, le clic est pour le dock ; menu ouvert, pour lui.
+        assert_eq!(l.regarder(9_600, Regard { clic: true, sur_dock: true, ..TRAIT }), Ordre::Rien);
+        assert_eq!(l.regarder(9_700, Regard { clic: true, occupe: true, ..monte }), Ordre::Rien);
+    }
+
+    #[test]
+    fn la_place_du_trait_n_est_guettee_que_si_la_souris_n_y_est_pas() {
+        let mut l = vive();
+        assert!(!l.guetter_la_place(BORD), "rangé : c'est `revoir` qui décide");
+        l.toucher(0, false, BORD);
+        assert!(l.guetter_la_place(BORD) && !l.guetter_la_place(TRAIT));
+        l.regarder(40, Regard { clic: true, ..BORD });
+        assert!(!l.guetter_la_place(BORD), "on vient de cliquer là : pas de dock");
+        // Un jeu a pris l'écran pendant que le trait se voyait.
+        let mut l = vive();
+        l.toucher(0, false, BORD);
+        l.renoncer();
+        assert_eq!(l.regarder(40, TRAIT), Ordre::Rien);
+        assert!(!l.guetter_la_place(BORD));
+    }
+
+    #[test]
+    fn bouton_tenu_le_dock_vif_attend_aussi() {
+        let mut l = vive();
+        assert_eq!(l.toucher(0, false, tenu(TRAIT)), Ordre::MontrerTrait);
+        assert_eq!(l.regarder(40, tenu(TRAIT)), Ordre::Rien);
+        assert_eq!(l.regarder(740, tenu(TRAIT)), Ordre::Sortir);
+    }
+
+    #[test]
+    fn l_ouverture_vive_part_vite_et_finit_pile() {
+        let (mut p, mut images) = (0.0, 0);
+        while p < 1.0 {
+            let suite = ouvrir(p, 1.0 / 60.0);
+            assert!(suite > p && suite <= 1.0);
+            p = suite;
+            images += 1;
+        }
+        assert!((16..=17).contains(&images), "0,27 s à 60 images par seconde : {images}");
+        assert!(ouvrir(0.0, 0.05) > 0.3, "déjà bien partie au bout de 50 ms");
+    }
+
+    #[test]
+    fn le_dock_vif_ne_montre_pas_de_blanc_avant_de_sortir() {
+        let dessin = |vif, opacite| Dessin {
+            p: 0.0, cible: 0.0, opacite, cible_opacite: opacite, teinte: 0.0, cible_teinte: 0.0, image: None, dock: (600.0, 64.0),
+            marge_dock: 8.0, fond: (0.0, 0.0, 0.0), prelude: 0, dernier: None, anime: false, direct: false, vif, blanc: 1.0,
+        };
+        let part = |mut d: Dessin| {
+            d.partir_vers_le_dock();
+            assert!(d.cible == 1.0 && d.opacite == 1.0);
+            d.couleur_du_dock()
+        };
+        assert_eq!(part(dessin(true, 0.0)), 1.0, "rien d'affiché : la couleur du dock dès la première image");
+        assert_eq!(part(dessin(true, 1.0)), 0.0, "le trait était là : il devient le dock, sans saut");
+        assert_eq!(part(dessin(true, 0.25)), 0.75, "à peine visible : pas d'éclair blanc");
+        assert_eq!(part(dessin(false, 0.0)), 0.0, "l'ancienne version ne change pas");
     }
 
     #[test]
@@ -1148,7 +1417,7 @@ mod tests {
     #[test]
     fn le_trait_puis_le_dock() {
         let mut l = rangee();
-        assert_eq!(l.toucher(0, false), Ordre::MontrerTrait);
+        assert_eq!(l.toucher(0, false, TRAIT), Ordre::MontrerTrait);
         assert_eq!(l.regarder(40, TRAIT), Ordre::Rien);
         assert_eq!(l.regarder(120, TRAIT), Ordre::Rien, "un simple passage ne l'ouvre pas");
         assert_eq!(l.regarder(200, TRAIT), Ordre::Sortir);
@@ -1158,7 +1427,7 @@ mod tests {
     #[test]
     fn a_cote_du_trait_il_se_montre_puis_s_efface() {
         let mut l = rangee();
-        l.toucher(0, false);
+        l.toucher(0, false, BORD);
         assert_eq!(l.regarder(1_000, BORD), Ordre::Rien);
         assert_eq!(l.regarder(1_800, BORD), Ordre::EffacerTrait);
         // La souris est toujours au bord : la bande lui reviendrait dessous.
@@ -1171,7 +1440,7 @@ mod tests {
     #[test]
     fn quitter_le_bord_retend_la_bande_et_plus_rien_ne_tourne() {
         let mut l = rangee();
-        l.toucher(0, false);
+        l.toucher(0, false, BORD);
         assert_eq!(l.regarder(1_900, LOIN), Ordre::EffacerTrait);
         assert_eq!(l.regarder(2_100, LOIN), Ordre::TendreLaBande);
         assert_eq!(l.phase, Phase::Range);
@@ -1181,7 +1450,7 @@ mod tests {
     #[test]
     fn cliquer_un_bouton_du_bas_n_ouvre_pas_le_dock() {
         let mut l = rangee();
-        l.toucher(0, false);
+        l.toucher(0, false, BORD);
         l.regarder(40, TRAIT);
         assert_eq!(l.regarder(80, tenu(TRAIT)), Ordre::Rien);
         assert_eq!(l.regarder(160, TRAIT), Ordre::EffacerTrait);
@@ -1189,13 +1458,13 @@ mod tests {
         assert_eq!(l.regarder(5_000, TRAIT), Ordre::Rien);
         // Repartie : on recommence normalement.
         assert_eq!(l.regarder(5_200, LOIN), Ordre::TendreLaBande);
-        assert_eq!(l.toucher(6_000, false), Ordre::MontrerTrait);
+        assert_eq!(l.toucher(6_000, false, TRAIT), Ordre::MontrerTrait);
     }
 
     #[test]
     fn un_clic_trop_bref_pour_etre_vu_tenu_compte_aussi() {
         let mut l = rangee();
-        l.toucher(0, false);
+        l.toucher(0, false, BORD);
         assert_eq!(l.regarder(40, Regard { clic: true, ..TRAIT }), Ordre::EffacerTrait);
         let mut l = Logique::nouvelle();
         l.regarder(0, LOIN);
@@ -1209,7 +1478,7 @@ mod tests {
     #[test]
     fn apporter_une_application_au_dock_l_ouvre() {
         let mut l = rangee();
-        l.toucher(0, false);
+        l.toucher(0, false, BORD);
         l.regarder(40, tenu(TRAIT));
         assert_eq!(l.regarder(300, tenu(TRAIT)), Ordre::Rien);
         assert_eq!(l.regarder(740, tenu(TRAIT)), Ordre::Sortir);
@@ -1217,8 +1486,8 @@ mod tests {
 
     #[test]
     fn rien_par_dessus_un_jeu_en_plein_ecran() {
-        let mut l = rangee();
-        assert_eq!(l.toucher(0, true), Ordre::Rien);
+        let mut l = vive();
+        assert_eq!(l.toucher(0, true, TRAIT), Ordre::Rien);
         assert_eq!(l.regarder(5_000, TRAIT), Ordre::Rien);
         assert_eq!(l.regarder(5_200, LOIN), Ordre::TendreLaBande);
     }
@@ -1241,7 +1510,10 @@ mod tests {
     }
 
     #[test]
-    fn le_reglage_le_garde_affiche() {
-        assert!(voulu("") && voulu("oui\n") && !voulu("non\n"));
+    fn le_reglage_choisit_la_version() {
+        assert_eq!(version(""), Version::Vif, "de base");
+        assert_eq!(version("oui\n"), Version::Vif, "qui le cachait déjà le garde");
+        assert_eq!(version("trait\n"), Version::Trait);
+        assert_eq!(version("non\n"), Version::Fixe);
     }
 }

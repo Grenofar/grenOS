@@ -848,6 +848,10 @@ impl Barre {
             Some(e) => (e.fenetres(), e.active()),
             None => (Vec::new(), None),
         };
+        // Un jeu passe en plein écran, ou en sort : le dock rangé s'y adapte.
+        if let Some(r) = self.repli.borrow().as_ref() {
+            r.revoir();
+        }
         // ET ON NE REFAIT QUE CE QUI A CHANGÉ À L'ÉCRAN. Steam, un navigateur,
         // Discord changent sans cesse leurs états et l'ordre des fenêtres :
         // chaque changement refaisait toute la barre, et un clic tombait
