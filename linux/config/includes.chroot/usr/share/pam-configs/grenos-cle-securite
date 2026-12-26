@@ -3,6 +3,6 @@ Default: yes
 Priority: 900
 Auth-Type: Primary
 Auth:
-	[success=end default=ignore]	pam_u2f.so nouserok cue [cue_prompt=Touche ta cle de securite (ou tape ton mot de passe)]
+	[success=end default=ignore]	pam_u2f.so authfile=/etc/grenos/cles-securite nouserok cue [cue_prompt=Touche ta cle de securite (ou tape ton mot de passe)]
 Auth-Initial:
-	[success=end default=ignore]	pam_u2f.so nouserok cue [cue_prompt=Touche ta cle de securite (ou tape ton mot de passe)]
+	[success=end default=ignore]	pam_u2f.so authfile=/etc/grenos/cles-securite nouserok cue [cue_prompt=Touche ta cle de securite (ou tape ton mot de passe)]

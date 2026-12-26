@@ -956,13 +956,14 @@
     const zone = el("div.rg-rangee");
     const redessiner = async () => {
       const e = await api.appeler("reglages_cle_etat");
-      statut.textContent = e.cles ? `${e.cles} clé${e.cles > 1 ? "s" : ""} enregistrée${e.cles > 1 ? "s" : ""}.` : "Aucune clé enregistrée.";
+      statut.textContent = e.cles ? `${e.cles} clé${e.cles > 1 ? "s" : ""} enregistrée${e.cles > 1 ? "s" : ""}.`
+        : e.a_refaire ? "À enregistrer de nouveau : la liste des clés est maintenant à l'abri des autres programmes." : "Aucune clé enregistrée.";
       retirer.hidden = !e.cles;
     };
     const statut = el("span");
     const ajouter = bouton("Ajouter une clé", "principal", async () => {
       ajouter.disabled = true;
-      dire.textContent = "Branche ta clé, puis touche-la quand elle clignote (30 secondes)…";
+      dire.textContent = "Branche ta clé, donne ton mot de passe s'il est demandé, puis touche la clé quand elle clignote (30 secondes)…";
       try { dire.textContent = await api.appeler("reglages_cle_ajouter"); } catch (e) { dire.textContent = String(e); }
       ajouter.disabled = false;
       redessiner();

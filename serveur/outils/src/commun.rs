@@ -145,8 +145,27 @@ pub fn taille(octets: u64) -> String {
     format!("{} {u}", if francais() { s.replace('.', ",") } else { s })
 }
 
+/// Un outil de Windows (« powershell.exe », « icacls ») par son chemin complet.
+///
+/// 26 décembre. Lancé par son seul nom, Windows le cherche D'ABORD dans le
+/// dossier du programme : pour GrenServeurs.exe, c'est Téléchargements. Un site
+/// peut y faire déposer un faux « powershell.exe », et la fenêtre tourne en
+/// administrateur quand ce PC devient un serveur. Un nom qui n'est pas dans
+/// Windows (ssh, un programme à nous) reste tel quel.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn outil_de_windows(nom: &str, racine: &Path) -> Option<PathBuf> {
+    if nom.contains(['/', '\\', ':']) {
+        return None;
+    }
+    let fichier = if nom.to_ascii_lowercase().ends_with(".exe") { nom.to_string() } else { format!("{nom}.exe") };
+    let s = racine.join("System32");
+    [s.join("WindowsPowerShell").join("v1.0").join(&fichier), s.join(&fichier), racine.join(&fichier)].into_iter().find(|p| p.is_file())
+}
+
 /// Un programme, sans fenêtre noire qui clignote sous Windows.
 pub fn programme(nom: &str) -> Command {
+    #[cfg(windows)]
+    let nom = &std::env::var_os("SystemRoot").and_then(|r| outil_de_windows(nom, Path::new(&r))).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| nom.to_string());
     #[allow(unused_mut)]
     let mut k = Command::new(nom);
     #[cfg(windows)]
@@ -233,6 +252,23 @@ mod essais {
         assert_eq!(nom_propre("PC de Lea").as_deref(), Some("PC-de-Lea"));
         assert_eq!(nom_propre("-oProxyCommand=x;rm").as_deref(), Some("oProxyCommandxrm"));
         assert_eq!(nom_propre("../.."), None);
+    }
+
+    #[test]
+    fn les_outils_de_windows_ont_leur_chemin() {
+        let d = std::env::temp_dir().join(format!("grenserveur-windows-{}", std::process::id()));
+        let s = d.join("System32");
+        std::fs::create_dir_all(s.join("WindowsPowerShell/v1.0")).unwrap();
+        for f in ["WindowsPowerShell/v1.0/powershell.exe", "icacls.exe"] {
+            std::fs::write(s.join(f), "").unwrap();
+        }
+        std::fs::write(d.join("explorer.exe"), "").unwrap();
+        assert_eq!(outil_de_windows("powershell.exe", &d), Some(s.join("WindowsPowerShell").join("v1.0").join("powershell.exe")));
+        assert_eq!(outil_de_windows("icacls", &d), Some(s.join("icacls.exe")));
+        assert_eq!(outil_de_windows("explorer.exe", &d), Some(d.join("explorer.exe")));
+        assert_eq!(outil_de_windows("ssh-keygen", &d), None);
+        assert_eq!(outil_de_windows("C:\\x\\icacls.exe", &d), None);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -197,7 +197,7 @@ async fn ouvrir_page(id: String, port: u16) -> Rep<()> {
 
 fn ouvrir(quoi: &str) -> Rep<()> {
     let p = if cfg!(windows) { "explorer.exe" } else { "xdg-open" };
-    Command::new(p).arg(quoi).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(|e| e.to_string())
+    grenserveur::commun::programme(p).arg(quoi).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Choisir des fichiers (ou prendre ceux qu'on a lâchés sur la fenêtre), et les

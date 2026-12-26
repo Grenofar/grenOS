@@ -388,7 +388,8 @@ pub fn lance_jouer(origine: String, id: String) -> Result<(), String> {
         "heroic-legendary" => heroic(&format!("heroic://launch?appName={id}&runner=legendary")),
         "heroic-gog" => heroic(&format!("heroic://launch?appName={id}&runner=gog")),
         "epic" => epic(&lien_epic(&id).ok_or("identifiant Epic refusé")?),
-        "flatpak" => detacher("flatpak", &["run", &id]),
+        // « --command=… » serait une option de flatpak, pas une application.
+        "flatpak" if crate::installer::identifiant_sain(&id) => detacher("flatpak", &["run", &id]),
         "nuage" => {
             if !id.starts_with("https://") {
                 return Err("adresse refusée".into());

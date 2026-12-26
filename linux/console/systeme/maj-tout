@@ -2,13 +2,15 @@
 # grenOS Console — mettre à jour grenOS et la Console, en une seule demande
 # d'autorisation (droits système, par sudo ou pkexec).
 #
-#   maj-tout                       grenOS
-#   maj-tout <paquet.deb> <somme>  la Console, puis grenOS
+#   maj-tout            grenOS
+#   maj-tout console    la Console, puis grenOS
 #
 # grenOS : c'est grenos-maj-preparer, le même programme que la fenêtre « Mises à
 # jour » du bureau. Il télécharge ; l'installation se fait au redémarrage.
-# La Console : son paquet, déjà téléchargé. On le recopie dans un dossier que
-# seul root peut écrire, et c'est la copie qu'on vérifie et qu'on installe.
+# La Console : grenos-mode-jeu-paquet, le même que Paramètres › Mode jeu, qui va
+# chercher lui-même la version publiée. Ce script ne reçoit plus de fichier
+# (26 décembre) : un programme de la session pouvait lui en donner un à lui,
+# sous une demande de mot de passe qui avait l'air normale.
 #
 # Il parle par lignes, comme grenos-maj-preparer :
 #   @etape <pour cent> <texte>     @fin ok|echec <texte>      (grenOS)
@@ -16,24 +18,28 @@
 set -u
 export DEBIAN_FRONTEND=noninteractive
 
-if [ $# -ge 2 ]; then
-  printf '@etape 1 Installation de la Console…\n'
-  dossier=$(mktemp -d /var/tmp/grenos-console-XXXXXX) || exit 1
-  chmod 755 "$dossier"
-  copie="$dossier/grenos-console.deb"
-  verdict=echec
-  if cp -- "$1" "$copie" \
-      && [ "$(sha256sum "$copie" | cut -d' ' -f1)" = "$2" ] \
-      && [ "$(dpkg-deb -f "$copie" Package)" = grenos-console ] \
-      && apt-get -o DPkg::Lock::Timeout=120 install -y "$copie"; then
-    verdict=ok
+PAQUET=${GRENOS_CONSOLE_PAQUET:-/usr/lib/grenos/grenos-mode-jeu-paquet}
+PREPARER=${GRENOS_PREPARER:-/usr/lib/grenos/grenos-maj-preparer}
+
+if [ "${1:-}" = console ]; then
+  if [ -x "$PAQUET" ]; then
+    # Ses lignes, sauf « @fin » : la fin, c'est celle de grenOS, plus bas.
+    "$PAQUET" installer | while IFS= read -r l; do
+      case "$l" in
+        '@etape '*) reste=${l#@etape }; printf '@etape 1 %s\n' "${reste#* }" ;;
+        '@fin ok '*) printf '@console ok\n' ;;
+        '@fin '*) printf '@console echec\n' ;;
+        *) printf '%s\n' "$l" ;;
+      esac
+    done
+  else
+    # Un grenOS d'avant : il se met à jour maintenant, la Console la fois d'après.
+    printf '@console echec\n'
   fi
-  rm -rf "$dossier"
-  printf '@console %s\n' "$verdict"
 fi
 
-if [ ! -x /usr/lib/grenos/grenos-maj-preparer ]; then
+if [ ! -x "$PREPARER" ]; then
   printf '@fin echec Cette version de grenOS ne sait pas se mettre à jour depuis la Console.\n'
   exit 0
 fi
-exec /usr/lib/grenos/grenos-maj-preparer
+exec "$PREPARER"

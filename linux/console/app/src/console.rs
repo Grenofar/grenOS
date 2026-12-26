@@ -53,34 +53,6 @@ pub async fn console_etat() -> Etat {
     Etat { installe: Path::new("/usr/bin/grenos-console").is_file(), version: VERSION.into(), reveil }
 }
 
-/// Télécharger la dernière version de la Console depuis GitHub, et la vérifier.
-/// Rend le paquet et sa somme ; `systeme/maj-tout` l'installe.
-pub fn telecharger(avancer: &dyn Fn(u32, &str)) -> Result<(PathBuf, String), String> {
-    avancer(3, "Je demande la dernière version à GitHub…");
-    let v = derniere_version()?;
-    let dossier = maison().join(".cache/grenos/console");
-    fs::create_dir_all(&dossier).map_err(|e| e.to_string())?;
-    let nom = format!("grenos-console_{v}_amd64.deb");
-    let base = format!("https://github.com/{DEPOT}/releases/download/console-v{v}");
-    let deb = dossier.join(&nom);
-    let sommes = dossier.join("SHA256SUMS");
-    avancer(15, &format!("Téléchargement de la Console {v}…"));
-    for (url, chemin) in [(format!("{base}/{nom}"), &deb), (format!("{base}/SHA256SUMS"), &sommes)] {
-        // --proto =https : jamais d'autre chose que https, redirections comprises.
-        let ok = Command::new("curl").args(["-fsSL", "--proto", "=https", "--max-time", "300", "-o"]).arg(chemin).arg(&url)
-            .status().map(|s| s.success()).unwrap_or(false);
-        if !ok { return Err("Le téléchargement a échoué. Vérifie la connexion.".into()); }
-    }
-    let attendu = fs::read_to_string(&sommes).unwrap_or_default().lines()
-        .find(|l| l.ends_with(&nom)).and_then(|l| l.split_whitespace().next()).map(String::from);
-    let _ = fs::remove_file(&sommes);
-    let calcule = sortie("sha256sum", &[&deb.to_string_lossy()]).split_whitespace().next().unwrap_or("").to_string();
-    match attendu {
-        Some(a) if a == calcule => Ok((deb, a)),
-        _ => { let _ = fs::remove_file(&deb); Err("Le fichier téléchargé ne correspond pas : rien n'est installé.".into()) }
-    }
-}
-
 /// Tout ce que la Console a pu poser dans le dossier de la personne.
 fn traces_personnelles() -> Vec<PathBuf> {
     let m = maison();

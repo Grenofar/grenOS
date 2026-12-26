@@ -1,0 +1,106 @@
+#!/bin/sh
+# Enregistrer ou retirer une clé de sécurité (YubiKey…) pour ouvrir la session
+# et valider les gestes d'administrateur (26 décembre 2026).
+#
+# LA FAILLE. pam_u2f lisait la liste des clés acceptées dans le dossier de la
+# personne (~/.config/Yubico/u2f_keys). Or une clé de cette liste SUFFIT :
+# sudo, polkit et l'écran de connexion ne demandent plus rien d'autre. Un
+# programme lancé dans la session pouvait y écrire SA clé. Et depuis les clés
+# d'accès (grenos-cles-acces-relais), il n'avait même pas besoin d'une vraie
+# clé : la clé virtuelle de grenOS répond à qui lui parle. Il devenait donc
+# administrateur sans mot de passe.
+#
+# LE CORRECTIF, en deux moitiés :
+#   1. la liste est dans /etc/grenos/cles-securite, à root seul en écriture.
+#      Y ajouter une clé demande le mot de passe (fr.grenos.cle-securite) ;
+#   2. pendant l'enregistrement, la clé virtuelle est débranchée. Sa clé
+#      privée est un fichier de la session : l'accepter ici rouvrirait tout.
+#
+# Les clés de l'ancienne liste ne sont PAS reprises : rien ne dit lesquelles
+# la personne a mises elle-même. Le mot de passe marche toujours.
+#
+#   grenos-cle-securite etat <compte>      combien de clés (sans droits)
+#   grenos-cle-securite ajouter <compte>   (administrateur) puis toucher la clé
+#   grenos-cle-securite retirer <compte>   (administrateur) toutes ses clés
+set -u
+PATH=${GRENOS_PATH:-/usr/sbin:/usr/bin:/sbin:/bin}
+export LC_ALL=C.UTF-8
+umask 022
+
+LISTE=${GRENOS_CLES:-/etc/grenos/cles-securite}
+RELAIS=grenos-cles-acces.service
+
+refuser() { echo "$*" >&2; exit 1; }
+
+GESTE="${1:-}"
+COMPTE="${2:-}"
+case "$COMPTE" in
+    ''|[!a-z_]*|*[!a-z0-9_-]*) refuser "Ce compte n'existe pas." ;;
+esac
+NUMERO=$(getent passwd "$COMPTE" | cut -d: -f3)
+case "$NUMERO" in ''|*[!0-9]*) refuser "Ce compte n'existe pas." ;; esac
+[ "$NUMERO" -ge 1000 ] && [ "$NUMERO" -lt 60000 ] || refuser "Ce compte n'est pas celui d'une personne."
+
+racine() {
+    [ "$(id -u)" -eq 0 ] || [ -n "${GRENOS_ESSAI:-}" ] || refuser "Il faut être administrateur."
+}
+
+combien() {
+    [ -r "$LISTE" ] || { echo 0; return; }
+    awk -F: -v c="$COMPTE" '$1 == c { for (i = 2; i <= NF; i++) if ($i != "") n++ } END { print n + 0 }' "$LISTE"
+}
+
+# La liste neuve arrive sur l'entrée, et remplace l'ancienne d'un coup.
+ranger() {
+    mkdir -p "$(dirname "$LISTE")" || return 1
+    neuve=$(mktemp "$LISTE.XXXXXX") || return 1
+    if cat > "$neuve" && chmod 0644 "$neuve" && mv -f "$neuve" "$LISTE"; then return 0; fi
+    rm -f "$neuve"
+    return 1
+}
+
+case "$GESTE" in
+etat)
+    combien
+    ;;
+ajouter)
+    racine
+    command -v pamu2fcfg >/dev/null || refuser "L'outil des clés de sécurité (pamu2fcfg) n'est pas installé."
+    # La clé virtuelle, dehors le temps de l'enregistrement, et de retour
+    # quoi qu'il arrive.
+    if systemctl is-active --quiet "$RELAIS"; then
+        trap 'systemctl start --no-block "$RELAIS" >/dev/null 2>&1' EXIT
+        trap 'exit 1' HUP INT TERM
+        systemctl stop "$RELAIS" || refuser "La clé virtuelle de grenOS n'a pas pu être débranchée : rien n'a changé."
+        udevadm settle --timeout=5 >/dev/null 2>&1 || true
+    fi
+    RENDU=$(timeout 30 pamu2fcfg -u "$COMPTE" 2>/dev/null </dev/null | tr -d '\r\n')
+    CLE=${RENDU#"$COMPTE":}
+    # « identifiant,clé publique,genre,options » : rien qui commence une autre
+    # ligne, un autre compte ou une autre clé.
+    case "$CLE" in
+        ''|"$RENDU"|*[!A-Za-z0-9+/=,_-]*|,*) CLE= ;;
+        *,*,*) ;;
+        *) CLE= ;;
+    esac
+    [ -n "$CLE" ] || refuser "Aucune clé touchée dans les 30 secondes, ou clé non reconnue. Branche-la, puis touche-la quand elle clignote."
+    { [ ! -r "$LISTE" ] || cat "$LISTE"; } | awk -F: -v c="$COMPTE" -v k="$CLE" '
+        $0 == "" { next }
+        $1 == c && !mis { print $0 ":" k; mis = 1; next }
+        { print }
+        END { if (!mis) print c ":" k }' | ranger || refuser "La clé n'a pas pu être enregistrée."
+    echo "Clé enregistrée. À l'ouverture de session et pour les gestes d'administrateur, toucher la clé suffit ; le mot de passe marche toujours."
+    ;;
+retirer)
+    racine
+    if [ -r "$LISTE" ]; then
+        awk -F: -v c="$COMPTE" '$0 != "" && $1 != c' "$LISTE" | ranger || refuser "Les clés n'ont pas pu être retirées."
+    fi
+    echo "Clés retirées. Le mot de passe reste le seul moyen."
+    ;;
+*)
+    echo "usage : grenos-cle-securite etat|ajouter|retirer <compte>" >&2
+    exit 2
+    ;;
+esac
+exit 0

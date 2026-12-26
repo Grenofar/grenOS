@@ -15,7 +15,7 @@ const CLAVIER: &str = "/usr/lib/grenos/grenos-clavier";
 const SOURIS: &str = "/usr/lib/grenos/grenos-souris";
 
 /// Un geste d'administrateur : ce qu'il a dit, ou pourquoi il a refusé.
-fn en_admin(programme: &str, arguments: &[&str]) -> Result<String, String> {
+pub(crate) fn en_admin(programme: &str, arguments: &[&str]) -> Result<String, String> {
     let p = privilegie();
     let s = Command::new(&p[0]).args(&p[1..]).arg(programme).args(arguments).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
     let derniere = |b: &[u8]| String::from_utf8_lossy(b).trim().lines().last().unwrap_or("").to_string();

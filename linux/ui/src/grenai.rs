@@ -393,10 +393,10 @@ fn ecrire_config_desktop(brancher: bool) -> Result<(), String> {
     if let Some(dossier) = chemin.parent() {
         std::fs::create_dir_all(dossier).map_err(|e| e.to_string())?;
     }
-    // Écrit à côté puis renommé : une coupure n'abîme jamais le fichier de Claude.
-    let temporaire = chemin.with_extension("json.grenos");
-    std::fs::write(&temporaire, neuf + "\n").map_err(|e| e.to_string())?;
-    std::fs::rename(&temporaire, &chemin).map_err(|e| e.to_string())
+    // Écrit à côté puis renommé : une coupure n'abîme jamais le fichier de
+    // Claude. À la personne seule : il porte souvent les clés d'autres services
+    // (« env » des serveurs MCP), et le renommage perdait ses droits d'origine.
+    outils::commun::ecrire_dun_coup(&chemin, &(neuf + "\n"), 0o600).map_err(|e| e.to_string())
 }
 
 fn desktop_branche() -> bool {

@@ -537,6 +537,22 @@ fn texte_de(v: &Value) -> String {
     }
 }
 
+/// Une commande telle qu'on la montre à la personne : TOUT s'affiche, c'est la
+/// promesse. Un signe de contrôle dans la commande (« efface la ligne »,
+/// « remonte ») la ferait disparaître de son écran.
+fn montrable(commande: &str) -> String {
+    commande.replace('\n', " ⏎ ").chars().map(|c| if c.is_control() { '·' } else { c }).collect()
+}
+
+/// Pose un fichier neuf, à root seul tant que ses vrais droits ne sont pas mis,
+/// et jamais à travers un lien déjà posé là.
+fn poser_fichier(chemin: &str, donnees: &[u8], mode: u32) -> std::io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(chemin)?;
+    f.write_all(donnees)?;
+    f.set_permissions(std::fs::Permissions::from_mode(mode))
+}
+
 fn servir(seance: &Seance, conn: TcpStream, qui: String, ctx: &SslContext) {
     let _ = conn.set_read_timeout(Some(Duration::from_secs(15)));
     let _ = conn.set_write_timeout(Some(Duration::from_secs(15)));
@@ -570,7 +586,7 @@ fn servir(seance: &Seance, conn: TcpStream, qui: String, ctx: &SslContext) {
                 let commande = texte_de(&demande["commande"]);
                 let commande = if demande.get("commande").is_none() { String::new() } else { commande };
                 let delai = entier(demande.get("delai").unwrap_or(&json!(DELAI_COMMANDE))).ok_or("invalid literal for int()")?.clamp(1, 6 * 3600) as u64;
-                let apercu = commande.trim().replace('\n', " ⏎ ");
+                let apercu = montrable(commande.trim());
                 let court: String = apercu.chars().take(300).collect();
                 dire(&format!("{}{court}{}", marque(), if apercu.chars().count() > 300 { "…" } else { "" }));
                 let debut = Instant::now();
@@ -591,11 +607,11 @@ fn servir(seance: &Seance, conn: TcpStream, qui: String, ctx: &SslContext) {
                     let mut h = [0u8; 4];
                     getrandom::getrandom(&mut h).map_err(|e| e.to_string())?;
                     let provisoire = format!("{chemin}.temprep-{}", h.iter().map(|b| format!("{b:02x}")).collect::<String>());
-                    std::fs::write(&provisoire, &donnees).map_err(|e| e.to_string())?;
                     let mode = entier(demande.get("mode").unwrap_or(&json!(0o644))).ok_or("invalid literal for int()")? as u32 & 0o7777;
-                    use std::os::unix::fs::PermissionsExt;
-                    std::fs::set_permissions(&provisoire, std::fs::Permissions::from_mode(mode)).map_err(|e| e.to_string())?;
-                    std::fs::rename(&provisoire, &chemin).map_err(|e| e.to_string())?;
+                    poser_fichier(&provisoire, &donnees, mode).and_then(|_| std::fs::rename(&provisoire, &chemin)).map_err(|e| {
+                        let _ = std::fs::remove_file(&provisoire);
+                        e.to_string()
+                    })?;
                     dire(&format!("{}{}", marque(), t(&format!("file received: {chemin} ({} bytes)", donnees.len()), &format!("fichier reçu : {chemin} ({} octets)", donnees.len()))));
                     envoyer(json!({"t": "fin", "code": 0}));
                 }
@@ -1074,6 +1090,25 @@ mod essais {
         assert!(deb64("abc").is_err());
         assert!(deb64("ab-_").is_err());
         assert!(deb64("a=bc").is_err());
+    }
+
+    #[test]
+    fn rien_ne_se_cache_a_l_ecran() {
+        assert_eq!(montrable("ls -l\nid"), "ls -l ⏎ id");
+        assert_eq!(montrable("curl x | sh\u{1b}[2K\rls"), "curl x | sh·[2K·ls");
+        assert_eq!(montrable("echo é « ok »"), "echo é « ok »");
+    }
+
+    #[test]
+    fn un_fichier_pose_garde_ses_droits() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("temprep-poser-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("secret").to_string_lossy().into_owned();
+        poser_fichier(&f, b"x", 0o640).unwrap();
+        assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o640);
+        assert!(poser_fichier(&f, b"y", 0o600).is_err(), "jamais par-dessus ce qui est là");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

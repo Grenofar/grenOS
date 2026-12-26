@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<!--
+  Enregistrer une clé de sécurité (26 décembre) : une clé enregistrée ouvre la
+  session et vaut le mot de passe. Il est donc demandé à CHAQUE fois
+  (auth_admin, pas auth_admin_keep), et le message dit pourquoi.
+-->
+<policyconfig>
+  <vendor>grenOS</vendor>
+  <action id="fr.grenos.cle-securite">
+    <description>Register a security key</description>
+    <description xml:lang="fr">Enregistrer une clé de sécurité</description>
+    <message>Your password is required to change the security keys that open this PC</message>
+    <message xml:lang="fr">Ton mot de passe est demandé pour changer les clés de sécurité qui ouvrent ce PC</message>
+    <icon_name>dialog-password</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/grenos/grenos-cle-securite</annotate>
+  </action>
+</policyconfig>
