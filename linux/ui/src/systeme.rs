@@ -35,6 +35,10 @@ fn deposer_billet(texte: &str) {
         Ok(m) if m.file_type().is_char_device() => {}
         _ => return,
     }
+    // Ni une fois grenos-preuve parti, un quart d'heure après le démarrage.
+    if std::path::Path::new("/run/grenos/billets-fermes").exists() {
+        return;
+    }
     let boite = std::path::Path::new("/tmp/grenos-billets");
     if fs::create_dir_all(boite).is_err() {
         return;
@@ -52,8 +56,10 @@ fn deposer_billet(texte: &str) {
     // un billet à moitié écrit.
     let nom = format!("{secondes}-{}-{:06}", std::process::id(), NUMERO.fetch_add(1, Ordering::SeqCst));
     let cache = boite.join(format!(".{nom}"));
-    if fs::write(&cache, format!("{texte}
-")).is_ok() {
+    use std::os::unix::fs::OpenOptionsExt;
+    let ecrit = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&cache)
+        .and_then(|mut f| writeln!(f, "{texte}"));
+    if ecrit.is_ok() {
         let _ = fs::rename(&cache, boite.join(nom));
     }
 }
@@ -96,6 +102,26 @@ pub fn privilegie() -> Vec<String> {
     } else {
         vec!["pkexec".into()]
     }
+}
+
+/// Avant d'écrire par-dessus un JSON qu'on n'a pas su lire : le mettre de
+/// côté, à côté (`agenda.json.illisible`). Un fichier abîmé (coupure, disque
+/// plein) se lisait comme un fichier vide, et le premier ajout l'effaçait avec
+/// tout ce qu'on aurait pu y récupérer (23 décembre).
+pub fn garder_si_illisible(fichier: &std::path::Path) -> Result<(), String> {
+    let octets = match fs::read(fichier) {
+        Ok(o) => o,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("Ce fichier ne peut pas être lu, rien n'est écrit : {e}")),
+    };
+    if octets.is_empty() || serde_json::from_slice::<serde_json::Value>(&octets).is_ok() {
+        return Ok(());
+    }
+    let mut cote = fichier.as_os_str().to_owned();
+    cote.push(".illisible");
+    let cote = PathBuf::from(cote);
+    // Le premier mis de côté est le bon : on ne le remplace pas.
+    if cote.exists() { Ok(()) } else { fs::rename(fichier, &cote).map_err(|e| e.to_string()) }
 }
 
 /// Le fichier d'un réglage dans ~/.config/grenos.
@@ -226,9 +252,11 @@ pub mod instance {
         let Ok(ecoute) = UnixListener::bind(&chemin) else { return };
         std::thread::spawn(move || {
             for prise in ecoute.incoming().flatten() {
-                let mut prise = prise;
+                // Un nom de page tient en un instant. Sans limite, un programme
+                // relié puis figé empêchait TOUTE fenêtre de s'ouvrir ensuite.
+                let _ = prise.set_read_timeout(Some(std::time::Duration::from_secs(2)));
                 let mut page = String::new();
-                if prise.read_to_string(&mut page).is_ok() {
+                if prise.take(4096).read_to_string(&mut page).is_ok() {
                     let page = page.trim().to_string();
                     if page.is_empty() {
                         continue;
@@ -260,7 +288,13 @@ pub fn detacher(programme: &str, arguments: &[&str]) -> Result<(), String> {
         use std::os::unix::process::CommandExt;
         c.process_group(0);
     }
-    c.spawn().map(|_| ()).map_err(|e| format!("{programme} : {e}"))
+    let mut enfant = c.spawn().map_err(|e| format!("{programme} : {e}"))?;
+    // Ramassé quand il se ferme : grenos-ui reste ouvert toute la session, et
+    // chaque application lancée y laissait un processus zombie (25 décembre).
+    std::thread::spawn(move || {
+        let _ = enfant.wait();
+    });
+    Ok(())
 }
 
 /// Ce qu'une page a le droit d'ouvrir par `ouvrir_programme` : des

@@ -333,9 +333,12 @@ done
 # Les fragments qui laissent passer un plymouthd deja la. Ils voyagent avec le
 # paquet, donc une machine deja posee recoit par mise a jour l arret silencieux
 # — c est tout l objet du chantier « plus jamais d ISO ».
-for unite in plymouth-poweroff plymouth-reboot plymouth-halt plymouth-kexec; do
-    install -d "$BUILD/etc/systemd/system/${unite}.service.d"
-    install -m 0644         "$DEDANS/etc/systemd/system/${unite}.service.d/10-grenos-tolerant.conf"         "$BUILD/etc/systemd/system/${unite}.service.d/"
+# Tous les fragments, par le dossier (23 decembre) : la liste nommait les quatre
+# de plymouth, et celui de zramswap ne partait pas.
+for fragment in "$DEDANS"/etc/systemd/system/*.service.d/*.conf; do
+    [ -f "$fragment" ] || continue
+    relatif=${fragment#"$DEDANS"/}
+    install -D -m 0644 "$fragment" "$BUILD/$relatif"
 done
 
 # Le silence de systemd et l'absence de lecteur de disquette partaient ici,
@@ -378,6 +381,13 @@ done
 install -D -m 0755 "$DEDANS/etc/grub.d/06_grenos_discret" "$BUILD/etc/grub.d/06_grenos_discret"
 install -m 0644 "$DEDANS/etc/polkit-1/rules.d/49-grenos-administration.rules" \
     "$BUILD/etc/polkit-1/rules.d/"
+# Nos ACTIONS polkit (23 décembre). Une seule source, le dossier : « Préparer
+# Fortnite » (21 décembre) n'était que dans l'image. Une machine mise à jour
+# avait le bouton sans son action : le mot de passe redemandé à chaque geste,
+# et rien du tout sur un compte sans mot de passe.
+install -d "$BUILD/usr/share/polkit-1/actions"
+install -m 0644 "$DEDANS"/usr/share/polkit-1/actions/fr.grenos.*.policy \
+    "$BUILD/usr/share/polkit-1/actions/"
 
 # Le 18 novembre : le durcissement du noyau, la regle udev qui dit un
 # branchement, le theme des notifications (fichier d'appoint : dunstrc
@@ -437,6 +447,50 @@ install -m 0755 "$DEDANS/usr/lib/grenos/grenos-maj-reglage" "$BUILD/usr/lib/gren
 # une remise a jour de `plymouth-themes` remettrait l'anglais sur l'ecran de la
 # mise a jour au redemarrage — le seul ecran que Grenofar verra vraiment.
 install -m 0755 "$DEDANS/usr/lib/grenos/habiller-plymouth" "$BUILD/usr/lib/grenos/"
+
+# TOUT FICHIER DE L'IMAGE EST DANS LE PAQUET, OU DIT POURQUOI NON (23 décembre).
+#
+# Les listes ci-dessus ont oublié un fichier huit fois ; chaque fois, l'image
+# l'avait, une machine mise à jour non, et personne ne le voyait. On compare
+# donc les deux arbres. Un fichier absent du paquet doit être nommé ici, avec
+# sa raison : ajouter un fichier sans y penser arrête la construction.
+(
+    cd "$DEDANS"
+    find . -type f ! -name '*.pyc' | sed 's/^\.\///' | sort
+) | while read -r relatif; do
+    [ -e "$BUILD/$relatif" ] && continue
+    case "$relatif" in
+        # Posés par appliquer-systeme depuis usr/share/grenos/modeles : ces
+        # chemins appartiennent à d'autres paquets.
+        etc/fonts/local.conf|etc/gtk-3.0/settings.ini|etc/lightdm/lightdm-gtk-greeter.conf|\
+        etc/xdg/libfm/libfm.conf|etc/xdg/openbox/rc.xml|etc/xdg/pcmanfm/default/pcmanfm.conf|\
+        etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal.xml) ;;
+        # La clé et l'installateur : rien à faire sur une machine posée.
+        etc/calamares/*|usr/share/calamares/helpers/*|usr/lib/live/*|\
+        etc/initramfs-tools/*|etc/udev/rules.d/72-grenos-image-firmware.rules|\
+        usr/share/grenos/bootloader.conf|usr/share/grenos/locale.conf|\
+        usr/share/grenos/mount.conf|usr/share/grenos/packages.conf|\
+        usr/share/grenos/users.conf) ;;
+        # À d'autres paquets (microcode), ou à zram-tools, et l'image les a.
+        etc/default/amd64-microcode|etc/default/intel-microcode|\
+        etc/xdg/autostart/xdg-user-dirs.desktop) ;;
+        # Des constructions reproductibles, et les gardes de construction.
+        etc/apt/apt.conf.d/00grenos-sans-cache-binaire|\
+        usr/lib/grenos/verif-*|usr/share/grenos/commande-maj|etc/grenos/date-construction) ;;
+        # Embarqués dans les programmes à la compilation (natif/src/theme.rs).
+        usr/share/grenos/style/*) ;;
+        # Fabriqués par build.sh dans cet arbre avant l'image : le logo et la
+        # clé publique du dépôt, qu'une machine posée a déjà (et que
+        # appliquer-systeme renouvelle depuis usr/share/grenos/grenos-apt.gpg).
+        usr/share/grenos/logo.png|usr/share/keyrings/grenos-apt.gpg) ;;
+        *)
+            echo "make-deb : $relatif est dans l'image, PAS dans le paquet." >&2
+            echo "  Une machine mise a jour ne l'aurait jamais : livre-le plus haut," >&2
+            echo "  ou nomme-le dans cette liste avec sa raison." >&2
+            exit 1
+            ;;
+    esac
+done || exit 1
 
 # Ce qui s'exécute après l'installation du paquet. Sans lui, un service
 # nouvellement livré resterait éteint et une icône nouvelle invisible : le

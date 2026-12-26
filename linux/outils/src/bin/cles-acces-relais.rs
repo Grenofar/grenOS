@@ -69,7 +69,27 @@ pub fn creation(uid: u32) -> Vec<u8> {
     evenement(UHID_CREATE2, &c)
 }
 
-fn servir(conn: UnixStream, uid: u32, sessions: Arc<Mutex<HashMap<u32, UnixStream>>>) {
+/// Les sessions reliées : pour chaque compte, le numéro de sa connexion et de
+/// quoi la fermer.
+type Sessions = Arc<Mutex<HashMap<u32, (u64, UnixStream)>>>;
+
+/// Cette connexion est finie : la fermer POUR DE BON.
+///
+/// 23 décembre. On comparait les numéros de descripteurs, or la copie gardée
+/// ici n'a jamais celui d'origine : elle restait donc ouverte après une panne
+/// de uhid. Le programme de la session se croyait toujours relié, ne se
+/// reconnectait pas, et plus aucune clé d'accès ne marchait jusqu'au
+/// redémarrage.
+fn oublier(sessions: &Sessions, uid: u32, numero: u64) {
+    let mut s = sessions.lock().unwrap_or_else(|e| e.into_inner());
+    if s.get(&uid).is_some_and(|c| c.0 == numero) {
+        if let Some((_, c)) = s.remove(&uid) {
+            let _ = c.shutdown(std::net::Shutdown::Both);
+        }
+    }
+}
+
+fn servir(conn: UnixStream, uid: u32) {
     let uhid = std::fs::OpenOptions::new().read(true).write(true).custom_flags(libc::O_CLOEXEC).open("/dev/uhid");
     let mut fd = match uhid {
         Ok(f) => f,
@@ -136,10 +156,6 @@ fn servir(conn: UnixStream, uid: u32, sessions: Arc<Mutex<HashMap<u32, UnixStrea
         }
     }
     let _ = fd.write_all(&evenement(UHID_DESTROY, &[]));
-    let mut s = sessions.lock().unwrap_or_else(|e| e.into_inner());
-    if s.get(&uid).is_some_and(|c| c.as_raw_fd() == ecriture.as_raw_fd()) {
-        s.remove(&uid);
-    }
     dire(&format!("clé virtuelle retirée pour l'utilisateur {uid}"));
 }
 
@@ -165,21 +181,49 @@ fn main() {
     };
     let _ = std::fs::set_permissions(SOCKET, std::fs::Permissions::from_mode(0o666));
     dire(&format!("à l'écoute sur {SOCKET}"));
-    let sessions: Arc<Mutex<HashMap<u32, UnixStream>>> = Arc::new(Mutex::new(HashMap::new()));
-    for conn in serveur.incoming().flatten() {
+    let sessions: Sessions = Arc::new(Mutex::new(HashMap::new()));
+    for (numero, conn) in (0u64..).zip(serveur.incoming().flatten()) {
         // Les comptes de personnes seulement (pas root, pas les services).
         let Some(uid) = uid_de(&conn).filter(|u| (1000..60000).contains(u)) else { continue };
         let Ok(garde) = conn.try_clone() else { continue };
-        if let Some(ancienne) = sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(uid, garde) {
+        if let Some((_, ancienne)) = sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(uid, (numero, garde)) {
             let _ = ancienne.shutdown(std::net::Shutdown::Both);
         }
         let s = sessions.clone();
-        std::thread::spawn(move || servir(conn, uid, s));
+        std::thread::spawn(move || {
+            servir(conn, uid);
+            oublier(&s, uid, numero);
+        });
     }
 }
 
 #[cfg(test)]
 mod essais {
+    /// uhid lâche : le programme de la session doit VOIR la connexion se
+    /// fermer, sinon il ne se reconnecte jamais.
+    #[test]
+    fn une_connexion_finie_se_ferme_des_deux_cotes() {
+        use super::*;
+        let sessions: Sessions = Default::default();
+        let ouvrir = |numero: u64| {
+            let (ici, mut chez_elle) = UnixStream::pair().unwrap();
+            chez_elle.set_read_timeout(Some(std::time::Duration::from_millis(300))).unwrap();
+            sessions.lock().unwrap().insert(1000, (numero, ici.try_clone().unwrap()));
+            drop(ici); // la fin de `servir`
+            (numero, move || chez_elle.read(&mut [0u8; 1]).ok())
+        };
+        let (_, mut lue) = ouvrir(1);
+        assert_eq!(lue(), None, "la copie gardée retient la connexion");
+        oublier(&sessions, 1000, 1);
+        assert_eq!(lue(), Some(0), "fermée : elle peut se reconnecter");
+        assert!(sessions.lock().unwrap().is_empty());
+        // Une ancienne qui finit tard ne ferme pas la nouvelle.
+        let (_, mut lue) = ouvrir(3);
+        oublier(&sessions, 1000, 2);
+        assert_eq!(lue(), None);
+        assert_eq!(sessions.lock().unwrap().len(), 1);
+    }
+
     #[test]
     fn la_creation_uhid() {
         let e = super::creation(1000);

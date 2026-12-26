@@ -16,6 +16,8 @@ use std::io::Read;
 use std::process::{Command, Stdio};
 use tauri::Emitter;
 
+const PAQUET: &str = "/usr/lib/grenos/grenos-paquet";
+
 /// `^[A-Za-z0-9][A-Za-z0-9._+-]*$`, comme `IDENTIFIANT_SAIN` de grenplace.
 pub fn identifiant_sain(id: &str) -> bool {
     let mut c = id.chars();
@@ -34,22 +36,6 @@ struct Avance {
     bien: bool,
 }
 
-/// Ce paquet vient-il du dépôt de son éditeur (usr/share/grenos/depots) ?
-pub fn depot_editeur(identifiant: &str) -> bool {
-    identifiant_sain(identifiant) && ["list", "deb"].iter().any(|e| std::path::Path::new(&format!("/usr/share/grenos/depots/{identifiant}.{e}")).is_file())
-}
-
-/// Les paquets à installer avec celui-ci (usr/share/grenos/depots/<id>.avec),
-/// chacun passé à la même règle de nom que l'identifiant.
-pub fn paquets_avec(identifiant: &str) -> Vec<String> {
-    if !identifiant_sain(identifiant) {
-        return Vec::new();
-    }
-    std::fs::read_to_string(format!("/usr/share/grenos/depots/{identifiant}.avec"))
-        .map(|t| t.split_whitespace().filter(|p| identifiant_sain(p)).map(String::from).collect())
-        .unwrap_or_default()
-}
-
 /// Le premier « NN% » d'une ligne.
 pub(crate) fn pour_cent(texte: &str) -> Option<u32> {
     let i = texte.find('%')?;
@@ -63,10 +49,6 @@ pub(crate) fn pour_cent(texte: &str) -> Option<u32> {
 
 pub(crate) fn etape(ligne: &str) -> bool {
     ["Unpacking", "Dépaquetage", "Setting up", "Paramétrage", "Installing"].iter().any(|d| ligne.starts_with(d))
-}
-
-fn avec<'a>(debut: &[&'a str], reste: &[&'a str]) -> Vec<&'a str> {
-    [debut, reste].concat()
 }
 
 /// Lance une commande et rapporte chaque ligne (flatpak réécrit la sienne
@@ -92,26 +74,31 @@ fn courir(programme: &str, arguments: &[&str], mut ligne: impl FnMut(&str)) -> b
         })
     });
     if let Some(mut sortie) = enfant.stdout.take() {
+        // En OCTETS jusqu'à la fin de la ligne (23 décembre) : décodée par
+        // morceaux de 1 024, une lettre accentuée à cheval sur deux lectures
+        // devenait deux « � » dans le détail.
         let mut tampon = [0u8; 1024];
-        let mut courante = String::new();
+        let mut courante: Vec<u8> = Vec::new();
+        let mut rendre = |octets: &mut Vec<u8>| {
+            let texte = String::from_utf8_lossy(octets);
+            if !texte.trim().is_empty() {
+                ligne(texte.trim_end());
+            }
+            octets.clear();
+        };
         while let Ok(n) = sortie.read(&mut tampon) {
             if n == 0 {
                 break;
             }
-            for c in String::from_utf8_lossy(&tampon[..n]).chars() {
-                if c == '\r' || c == '\n' {
-                    if !courante.trim().is_empty() {
-                        ligne(courante.trim_end());
-                    }
-                    courante.clear();
+            for &o in &tampon[..n] {
+                if o == b'\r' || o == b'\n' {
+                    rendre(&mut courante);
                 } else {
-                    courante.push(c);
+                    courante.push(o);
                 }
             }
         }
-        if !courante.trim().is_empty() {
-            ligne(courante.trim_end());
-        }
+        rendre(&mut courante);
     }
     if let Some(Ok(t)) = erreurs.map(|f| f.join()) {
         for l in t.lines().filter(|l| !l.trim().is_empty()) {
@@ -162,38 +149,13 @@ pub fn installer(app: tauri::AppHandle, cle: String, nom: String, source: String
                 courir("flatpak", &["install", "-y", "--noninteractive", "flathub", &identifiant], &mut suivre)
             }
         } else {
+            // UN SEUL programme en administrateur (23 décembre), donc une seule
+            // demande de mot de passe : dépôt de l'éditeur, lecture des dépôts,
+            // installation, vérification d'un pilote. Voir grenos-paquet.
             let p = privilegie();
-            let (programme, debut) = (p[0].as_str(), p[1..].iter().map(String::as_str).collect::<Vec<_>>());
-            // Une application publiée dans le dépôt de son ÉDITEUR (Claude
-            // Desktop, 20 novembre) : le dépôt n'est branché qu'ici, au clic
-            // (voir grenos-depot-editeur), et ses paquets recommandés viennent
-            // avec — pour Claude, le trousseau sans lequel on ne se connecte pas.
-            let editeur = depot_editeur(&identifiant);
-            // Ce qui s'installe AVEC (pilote NVIDIA, 20 novembre : les en-têtes
-            // du noyau, sans lesquels son module ne se compile pas).
-            let avec_lui = paquets_avec(&identifiant);
-            if editeur && !courir(programme, &avec(&debut, &["/usr/lib/grenos/grenos-depot-editeur", &identifiant]), &mut suivre) {
-                false
-            } else {
-                courir(programme, &avec(&debut, &["apt-get", "update"]), &mut suivre);
-                let mut commande = vec!["apt-get", "install", "-y"];
-                if mise_a_jour {
-                    commande.push("--only-upgrade");
-                }
-                if editeur {
-                    commande.push("--install-recommends");
-                }
-                commande.extend(avec_lui.iter().map(String::as_str));
-                commande.push(&identifiant);
-                let pose = courir(programme, &avec(&debut, &commande), &mut suivre);
-                // Un pilote : son module est-il compilé pour CE noyau ? Sinon
-                // le script revient au pilote libre, et c'est un échec dit.
-                if pose && editeur {
-                    courir(programme, &avec(&debut, &["/usr/lib/grenos/grenos-depot-editeur", "--apres", &identifiant]), &mut suivre)
-                } else {
-                    pose
-                }
-            }
+            let mut commande: Vec<&str> = p[1..].iter().map(String::as_str).collect();
+            commande.extend([PAQUET, if mise_a_jour { "mettre-a-jour" } else { "installer" }, identifiant.as_str()]);
+            courir(&p[0], &commande, &mut suivre)
         };
         let ensuite = a_faire.borrow().clone();
         let texte = match (bien, mise_a_jour) {

@@ -11,5 +11,5 @@ use crate::systeme::{detacher, dire};
 pub fn horloge_sonner(texte: String) -> Result<(), String> {
     let texte: String = texte.chars().filter(|c| !c.is_control()).take(120).collect();
     dire("horloge : minuteur termine");
-    detacher("notify-send", &["--app-name=Horloge", "--urgency=critical", "--icon=grenos-horloge", "Minuteur", &texte])
+    detacher("notify-send", &["--app-name=Horloge", "--urgency=critical", "--icon=grenos-horloge", "--", "Minuteur", &texte])
 }

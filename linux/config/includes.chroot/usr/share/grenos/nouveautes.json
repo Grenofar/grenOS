@@ -16,6 +16,76 @@
       "texte": "Après un appui sur la touche Windows, changer « Barre des tâches » dans Réglages faisait disparaître le dock jusqu'au prochain démarrage. Il revient maintenant en une seconde."
     },
     {
+      "id": "2026-12-25-assistant-petits-ecrans",
+      "date": "2026-12-25",
+      "genre": "correctif",
+      "titre": "Premier démarrage : « Continuer » reste à l'écran",
+      "texte": "Sur un portable en 1366x768, le bouton « Continuer » de l'assistant sortait de l'écran à certaines étapes, comme le clavier ou l'apparence. Il est maintenant toujours visible, au même endroit, et c'est le contenu qui défile."
+    },
+    {
+      "id": "2026-12-25-wifi-mot-de-passe",
+      "date": "2026-12-25",
+      "genre": "correctif",
+      "titre": "Wi-Fi : on peut se corriger, et le mot de passe reste caché",
+      "texte": "Au premier démarrage, une faute dans le mot de passe du Wi-Fi empêchait ensuite de se connecter, même avec le bon. C'est réparé, et tu peux afficher ce que tu tapes. Pendant une connexion, les autres programmes du PC ne peuvent plus lire ce mot de passe. S'il est faux, le réseau n'est plus gardé comme « enregistré »."
+    },
+    {
+      "id": "2026-12-25-theme-clair-lisible",
+      "date": "2026-12-25",
+      "genre": "correctif",
+      "titre": "Thème clair : les titres se lisent enfin",
+      "texte": "Les titres de section, la colonne triée et les jours fériés étaient en couleur pâle sur fond blanc, dans une douzaine de fenêtres et dans le menu. Ils prennent maintenant la teinte foncée de ta couleur d'accent."
+    },
+    {
+      "id": "2026-12-25-barre-son-reseau",
+      "date": "2026-12-25",
+      "genre": "correctif",
+      "titre": "La barre suit le son aussitôt, et dit vrai sur le réseau",
+      "texte": "L'icône du son change en même temps que le volume, au lieu de quelques secondes plus tard, et la barre travaille moins en fond. Avec Docker ou une machine virtuelle, elle montrait un câble branché alors que tu étais en Wi-Fi ou sans réseau : elle ne regarde plus que les vraies cartes."
+    },
+    {
+      "id": "2026-12-23-maj-reprise",
+      "date": "2026-12-23",
+      "genre": "correctif",
+      "titre": "Une mise à jour coupée au milieu se termine toute seule",
+      "texte": "Après une coupure de courant pendant une mise à jour, grenOS refusait toutes les suivantes, et GrenPlace n'installait plus d'application Debian. Le démarrage suivant finit maintenant l'installation avant d'ouvrir le bureau. La barre avance vraiment pendant l'installation, un dépôt ajouté par une autre application ne bloque plus rien s'il est en panne, et sans réseau grenOS ne dit plus « à jour » sans avoir pu vérifier."
+    },
+    {
+      "id": "2026-12-23-grenplace-un-mot-de-passe",
+      "date": "2026-12-23",
+      "genre": "correctif",
+      "titre": "GrenPlace : un seul mot de passe par installation",
+      "texte": "Installer une application Debian demandait le mot de passe à chaque étape, jusqu'à quatre fois pour un pilote. Il est demandé une fois. Et une installation lancée juste après le démarrage attend son tour au lieu d'échouer, quand grenOS cherche des mises à jour au même moment."
+    },
+    {
+      "id": "2026-12-23-sauvegarde-aboutit",
+      "date": "2026-12-23",
+      "genre": "correctif",
+      "titre": "La sauvegarde ne s'arrête plus pour un seul fichier",
+      "texte": "Un fichier illisible, ou un raccourci impossible à copier sur une clé FAT32 ou exFAT, annulait toute la sauvegarde du jour sans rien dire. Le reste est maintenant copié. Quand le disque est plein, la plus ancienne copie laisse sa place, et une notification prévient si la sauvegarde n'a pas pu se faire."
+    },
+    {
+      "id": "2026-12-23-fichiers-disques",
+      "date": "2026-12-23",
+      "genre": "correctif",
+      "titre": "Explorateur et partitions : rien ne se perd",
+      "texte": "Couper puis coller au même endroit ne renomme plus le fichier. Une copie arrêtée au milieu ne laisse plus de fichier incomplet, et les fichiers copiés gardent leur date. Dans Partitions, un disque dont le nom contient un espace se formate, et un disque encore utilisé n'est plus jamais modifié."
+    },
+    {
+      "id": "2026-12-23-securite",
+      "date": "2026-12-23",
+      "genre": "correctif",
+      "titre": "Sécurité : GrenLink, clés d'accès et mots de passe copiés",
+      "texte": "Le code à six chiffres de GrenLink ne peut plus être deviné en envoyant beaucoup d'essais à la fois. Un fichier de clés d'accès ou un agenda abîmé est mis de côté au lieu d'être effacé. Win+V ne garde plus ce que copie un gestionnaire de mots de passe. Plusieurs bibliothèques sont passées à leur version corrigée."
+    },
+    {
+      "id": "2026-12-23-grenai-modeles",
+      "date": "2026-12-23",
+      "genre": "correctif",
+      "titre": "GrenAI répond de nouveau avec Gemini",
+      "texte": "Le modèle que GrenAI proposait pour Gemini a été arrêté par Google, et celui d'OpenAI s'arrête en janvier. GrenAI propose maintenant ceux qui les remplacent. Un modèle que tu as choisi toi-même ne change pas."
+    },
+    {
       "id": "2026-12-22-recherche-grenplace",
       "date": "2026-12-22",
       "genre": "correctif",

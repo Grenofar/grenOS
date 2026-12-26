@@ -294,14 +294,29 @@ pub fn dossiers() -> Vec<String> {
 /// Lance un tour de Claude ; les lignes de stream-json arrivent sur stdout.
 pub fn lancer(programme: &Path, dossier: &Path, message: &str, reprise: Option<&str>, mode: &str) -> std::io::Result<Child> {
     let mut c = commande(programme);
+    // LE MESSAGE PAR L'ENTRÉE STANDARD (23 décembre), jamais en argument :
+    // « - fais ceci » y était pris pour une option et refusé, et une vraie
+    // option de `claude` aurait passé outre le mode de permission choisi sur
+    // le PC. Il n'apparaît plus non plus dans la liste des processus.
     c.current_dir(dossier)
-        .args(["-p", message, "--output-format", "stream-json", "--verbose", "--permission-mode", mode])
+        .args(["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", mode])
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(id) = reprise {
         c.args(["--resume", id]);
     }
-    c.spawn()
+    let mut enfant = c.spawn()?;
+    if let Some(mut entree) = enfant.stdin.take() {
+        // Dans un fil : un long message ne tient pas dans le tube, et
+        // `claude` peut écrire avant d'avoir tout lu.
+        let message = message.to_string();
+        std::thread::spawn(move || {
+            use std::io::Write;
+            let _ = entree.write_all(message.as_bytes());
+        });
+    }
+    Ok(enfant)
 }
 
 /// Une ligne de stream-json devient zéro, un ou plusieurs événements.
@@ -367,6 +382,16 @@ pub fn expliquer(erreur: &str) -> String {
 pub fn suivre(enfant: &mut Child, mut envoyer: impl FnMut(&Value) -> bool) -> bool {
     let mut fin_vue = false;
     let mut present = true;
+    // Les erreurs dans un fil : leur tube plein (64 Ko) arrêtait `claude`
+    // net, et le tour ne finissait jamais.
+    let erreurs = enfant.stderr.take().map(|mut e| {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut t = Vec::new();
+            let _ = e.read_to_end(&mut t);
+            String::from_utf8_lossy(&t).into_owned()
+        })
+    });
     if let Some(sortie) = enfant.stdout.take() {
         for l in BufReader::new(sortie).lines().map_while(Result::ok) {
             for e in traduire(&l) {
@@ -377,11 +402,7 @@ pub fn suivre(enfant: &mut Child, mut envoyer: impl FnMut(&Value) -> bool) -> bo
             }
         }
     }
-    let mut erreurs = String::new();
-    if let Some(mut e) = enfant.stderr.take() {
-        use std::io::Read;
-        let _ = e.read_to_string(&mut erreurs);
-    }
+    let erreurs = erreurs.and_then(|f| f.join().ok()).unwrap_or_default();
     let _ = enfant.wait();
     if !fin_vue && present {
         let derniere = erreurs.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("Claude s'est arrêté.");
@@ -423,6 +444,27 @@ mod essais {
         let refus = traduire(r#"{"type":"result","is_error":false,"result":"x","permission_denials":[{"tool_name":"Bash","tool_input":{"command":"rm -rf build"}}]}"#);
         assert_eq!(refus[0]["refus"][0], "Bash : rm -rf build");
         assert!(refus[0].get("erreur").is_none());
+    }
+
+    /// Un faux `claude` : il dit ses arguments, puis ce qu'il a reçu.
+    #[test]
+    fn un_tour_entier() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("grenlink-claude-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let p = d.join("claude");
+        // 200 Ko d'erreurs d'abord : le tour doit finir quand même.
+        fs::write(&p, "#!/bin/sh\nhead -c 200000 /dev/zero | tr '\\0' x >&2\nprintf '%s\\n' \"$*\" > arguments\ncat > message\necho '{\"type\":\"result\",\"is_error\":false}'\n").unwrap();
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+        let message = format!("--dangerously-skip-permissions\n{}", "é".repeat(100_000));
+        let mut enfant = lancer(&p, &d, &message, Some("abc-1"), "plan").unwrap();
+        let mut recus = Vec::new();
+        assert!(suivre(&mut enfant, |e| { recus.push(e.clone()); true }));
+        assert_eq!(recus, vec![json!({"type": "fin", "refus": []})]);
+        assert_eq!(lire(d.join("message")), message);
+        let arguments = lire(d.join("arguments"));
+        assert_eq!(arguments.trim(), "-p --output-format stream-json --verbose --permission-mode plan --resume abc-1");
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

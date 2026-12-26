@@ -98,10 +98,13 @@ dev=${2:-}
 case "$geste" in
 lister)
     n=0; g=0
-    lsblk -Pnpo NAME,FSTYPE,SIZE,LABEL,TYPE 2>/dev/null | while read -r ligne; do
-        NAME=""; FSTYPE=""; SIZE=""; LABEL=""; TYPE=""
-        eval "$ligne"
+    # Pas d'`eval` de la sortie de lsblk (23 décembre) : on est root, et le nom
+    # d'une clé USB est choisi par qui l'a formatée. LABEL se lit à part ; les
+    # quatre autres colonnes n'ont jamais d'espace, FSTYPE en dernier car lui
+    # seul peut être vide.
+    lsblk -nrpo NAME,TYPE,SIZE,FSTYPE 2>/dev/null | while read -r NAME TYPE SIZE FSTYPE; do
         [ "$TYPE" = part ] || continue
+        LABEL=$(lsblk -dno LABEL "$NAME" 2>/dev/null)
         case "$FSTYPE" in ext4|btrfs|xfs) ;; *) continue ;; esac
         valide "$NAME" || continue
         ou=$(monte_ou "$NAME")

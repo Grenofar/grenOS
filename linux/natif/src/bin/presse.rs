@@ -48,6 +48,10 @@ const STYLE: &str = r#"
 #presse .pied { padding: 8px 14px 12px 14px; }
 "#;
 
+/// La cible par laquelle un gestionnaire de mots de passe dit « ne garde pas
+/// ceci » aux historiques de presse-papier (convention de KDE, suivie par tous).
+const SECRET: &str = "x-kde-passwordManagerHint";
+
 /// La vignette d'une image copiée, au plus : elle tient dans une ligne.
 const VIGNETTE_L: i32 = 360;
 const VIGNETTE_H: i32 = 96;
@@ -306,6 +310,12 @@ impl Presse {
         p.presse_papier.connect_local("owner-change", false, move |_| {
             let r = q.clone();
             q.presse_papier.request_contents(&gdk::Atom::intern("TARGETS"), move |presse, cibles| {
+                // Un secret copié depuis un gestionnaire de mots de passe
+                // (KeePassXC, les navigateurs) le dit par cette cible : il se
+                // colle, mais ne s'affiche pas en clair dans la liste.
+                if cibles.targets().is_some_and(|c| c.iter().any(|a| a.name() == SECRET)) {
+                    return;
+                }
                 let (uris, texte, image) =
                     (cibles.targets_include_uri(), cibles.targets_include_text(), cibles.targets_include_image(false));
                 if uris {

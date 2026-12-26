@@ -26,10 +26,13 @@ Dans votre message, veuillez inclure :
 
 Cette procédure s'applique aux éléments suivants de grenOS Linux :
 - L'image système située dans le répertoire `linux/`.
-- Les programmes du bureau grenOS : la barre, le bureau et le panneau du son
-  natifs (`linux/natif/`, Rust), les fenêtres de `grenos-ui` (`linux/ui/`,
-  Rust et Tauri), et ce qui reste en Python sous
+- Les programmes de grenOS, en Rust : la barre, le bureau et le panneau du son
+  (`linux/natif/`), les fenêtres de `grenos-ui` (`linux/ui/`), les programmes
+  sans fenêtre (`linux/outils/`), et les scripts lancés en administrateur sous
   `linux/config/includes.chroot/usr/lib/grenos/`.
+- Ce qui écoute le réseau : GrenLink (`linux/outils/src/grenlink/`, port 53317)
+  et grenOS Serveur (`serveur/`).
+- grenOS Console (`linux/console/`) et le créateur de clé (`createur/`).
 - Le dépôt APT de grenOS et sa clé de signature.
 - Le site de téléchargement et la file des propositions `grenget`.
 

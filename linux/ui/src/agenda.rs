@@ -67,6 +67,7 @@ fn ecrire(v: &[Evenement]) -> Result<(), String> {
     if let Some(d) = f.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
+    crate::systeme::garder_si_illisible(&f)?;
     let tmp = f.with_extension("json.part");
     std::fs::write(&tmp, serde_json::to_string_pretty(v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &f).map_err(|e| e.to_string())
@@ -114,6 +115,23 @@ mod essais {
         assert!(valable(&e("18/11/2026", "", "x")).is_err());
         assert!(valable(&e("2026-11-18", "2h", "x")).is_err());
         assert!(valable(&e("2026-11-18", "", "   ")).is_err());
+    }
+
+    #[test]
+    fn un_agenda_abime_n_est_pas_efface() {
+        use crate::systeme::garder_si_illisible;
+        let d = std::env::temp_dir().join(format!("grenos-agenda-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("agenda.json");
+        assert!(garder_si_illisible(&f).is_ok(), "absent : rien à garder");
+        std::fs::write(&f, "[]").unwrap();
+        garder_si_illisible(&f).unwrap();
+        assert!(f.exists(), "sain : il reste à sa place");
+        std::fs::write(&f, r#"[{"id":"1","titre":"Dent"#).unwrap();
+        garder_si_illisible(&f).unwrap();
+        assert!(!f.exists());
+        assert!(std::fs::read_to_string(d.join("agenda.json.illisible")).unwrap().contains("Dent"));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

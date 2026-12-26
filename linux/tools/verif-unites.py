@@ -26,11 +26,33 @@ import os
 import re
 import sys
 
-CHROOT_BASE = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "config",
-    "includes.chroot",
-)
+LINUX = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CHROOT_BASE = os.path.join(LINUX, "config", "includes.chroot")
+
+
+def _compiles():
+    """Les programmes Rust, absents de l'arbre tant qu'on n'a pas compilé.
+
+    Depuis le 10 décembre, ils arrivent de `linux/outils` et `linux/natif`,
+    chacun avec sa liste `destinations` (« nom chemin »). Trois autres sont
+    posés un par un par scripts/construire-binaires.sh : on lit leurs chemins
+    là-bas, pour ne pas tenir une quatrième liste. Un chemin qui n'est ni ici
+    ni dans l'arbre reste refusé."""
+    chemins = set()
+    for caisse in ("outils", "natif"):
+        with open(os.path.join(LINUX, caisse, "destinations"), encoding="utf-8") as f:
+            for ligne in f:
+                mots = ligne.split()
+                if len(mots) == 2 and not ligne.startswith("#"):
+                    chemins.add("/" + mots[1])
+    script = os.path.join(os.path.dirname(LINUX), "scripts", "construire-binaires.sh")
+    with open(script, encoding="utf-8") as f:
+        for chemin in re.findall(r"includes\.chroot(/usr/[A-Za-z0-9/._-]+)", f.read()):
+            chemins.add(chemin)
+    return chemins
+
+
+COMPILES = _compiles()
 
 
 def _iter_unit_files(root):
@@ -125,7 +147,8 @@ def _check_file(path):
                     exec_path = _parse_exec(v)
                     if exec_path:
                         mapped = _map_usr_path(exec_path)
-                        if mapped is not None and not os.path.exists(mapped):
+                        if (mapped is not None and not os.path.exists(mapped)
+                                and exec_path not in COMPILES):
                             errors.append(
                                 f"ExecStart pointe vers un fichier absent dans le chroot — {exec_path}"
                             )

@@ -623,7 +623,7 @@ fn outil(e: &mut Etat, nom: &str, a: &Value) -> Result<Value, String> {
             }
             // `gtk-launch` lit le .desktop ; à défaut, le programme lui-même.
             for commande in [vec!["gtk-launch".to_string(), nom.clone()], vec![nom.clone()]] {
-                if Command::new(&commande[0]).args(&commande[1..]).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn().is_ok() {
+                if outils::commun::lancer_sans_attendre(Command::new(&commande[0]).args(&commande[1..]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0)) {
                     return Ok(texte(&format!("Lancé : {}", commande.join(" ")), false));
                 }
             }

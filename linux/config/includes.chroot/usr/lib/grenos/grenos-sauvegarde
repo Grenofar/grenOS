@@ -25,6 +25,15 @@
 #
 # La copie se fait d'abord dans un dossier « .partielle » renommé à la fin :
 # un disque débranché au milieu ne laisse pas une copie qui a l'air complète.
+#
+# UN FICHIER QUI NE PASSE PAS N'ANNULE PLUS LE RESTE (23 décembre). rsync rend
+# 23 dès qu'un seul fichier est illisible, ou qu'un lien ne peut pas exister
+# sur une clé FAT32 ou exFAT, et 24 si un fichier disparaît pendant la copie.
+# On prenait ça pour un disque débranché, et on effaçait TOUT : sur ces clés,
+# un seul lien dans Documents, et aucune sauvegarde n'aboutissait jamais, sans
+# rien dire. La copie reste, et on dit ce qui manque. Le disque plein, lui,
+# fait partir la plus ancienne copie, au lieu d'arrêter les sauvegardes pour
+# de bon.
 
 set -u
 SOURCES="Documents Images Musique Vidéos Bureau"
@@ -35,10 +44,19 @@ dire() {
     echo "$1"
 }
 
+# Une sauvegarde qui échoue en silence est pire que pas de sauvegarde : on
+# prévient, une fois par jour (le minuteur passe toutes les heures).
+prevenir() {
+    marque="${XDG_RUNTIME_DIR:-/tmp}/grenos-sauvegarde-prevenu-$(date +%Y%m%d)"
+    [ -e "$marque" ] && return 0
+    : > "$marque" 2>/dev/null || return 0
+    notify-send --app-name=Sauvegarde --icon=drive-harddisk -- "$1" "$2" >/dev/null 2>&1 || true
+}
+
 # Le disque : le premier volume monté, inscriptible, sous /media/<compte> ou
 # /run/media/<compte> — là où l'explorateur monte les disques USB.
 destination() {
-    for base in "/media/$USER" "/run/media/$USER"; do
+    for base in ${GRENOS_MEDIAS:-"/media/$USER" "/run/media/$USER"}; do
         [ -d "$base" ] || continue
         for d in "$base"/*; do
             if [ -d "$d" ] && [ -w "$d" ]; then
@@ -87,6 +105,13 @@ if [ -z "$DISQUE" ]; then
     exit 0
 fi
 
+# UNE SEULE À LA FOIS : « gren sauvegarde maintenant » pendant celle du
+# minuteur effaçait sa copie partielle sous elle.
+VERROU="${XDG_RUNTIME_DIR:-/tmp}/grenos-sauvegarde-$(id -u).verrou"
+if command -v flock >/dev/null 2>&1 && exec 9>"$VERROU"; then
+    flock -n 9 || { dire "une sauvegarde est deja en cours"; exit 0; }
+fi
+
 AUJOURDHUI=$(date +%Y-%m-%d)
 if [ "${1:-}" != "--forcer" ] && ls -1d "$RACINE/$AUJOURDHUI"* >/dev/null 2>&1; then
     exit 0
@@ -99,21 +124,52 @@ DERNIERE=$(ls -1d "$RACINE"/2* 2>/dev/null | grep -v '\.partielle$' | tail -1)
 rm -rf "$RACINE"/*.partielle 2>/dev/null
 mkdir -p "$PARTIELLE"
 
+copies() { ls -1d "$RACINE"/2* 2>/dev/null | grep -v '\.partielle$'; }
+
 COPIES=0
+OUBLIES=0
+PREMIER=""
+ERREURS=$(mktemp) || exit 0
+trap 'rm -f "$ERREURS"' EXIT
 for dossier in $SOURCES; do
     [ -d "$HOME/$dossier" ] || continue
     LIEN=""
     [ -n "$DERNIERE" ] && [ -d "$DERNIERE/$dossier" ] && LIEN="--link-dest=$DERNIERE/$dossier"
-    # shellcheck disable=SC2086
-    if rsync -a --delete $LIEN "$HOME/$dossier/" "$PARTIELLE/$dossier/" 2>/dev/null; then
-        COPIES=$((COPIES + 1))
-    else
-        dire "la copie de $dossier s'est arretee (disque plein ou debranche ?)"
-        rm -rf "$PARTIELLE"
-        exit 0
-    fi
+    while :; do
+        rsync -a --delete ${LIEN:+"$LIEN"} "$HOME/$dossier/" "$PARTIELLE/$dossier/" 2>"$ERREURS"
+        CODE=$?
+        grep -q 'No space left' "$ERREURS" && CODE=11
+        # Plein : la plus ancienne copie s'en va, tant qu'il en reste deux. La
+        # dernière, jamais — c'est elle que les liens prolongent.
+        if [ "$CODE" = 11 ] && [ "$(copies | wc -l)" -ge 2 ]; then
+            VIEILLE=$(copies | head -n 1)
+            dire "disque plein : la copie $(basename "$VIEILLE") laisse sa place"
+            rm -rf "$VIEILLE"
+            continue
+        fi
+        break
+    done
+    case "$CODE" in
+        0) ;;
+        # Copié, sauf ce que rsync nomme : une ligne par fichier.
+        23|24)
+            OUBLIES=$((OUBLIES + $(grep -c '^rsync: \|^file has vanished' "$ERREURS")))
+            [ -n "$PREMIER" ] || PREMIER=$(head -n 1 "$ERREURS" | cut -c1-120)
+            ;;
+        *)
+            if [ "$CODE" = 11 ]; then POURQUOI="le disque est plein"; else POURQUOI="le disque a peut-être été débranché"; fi
+            dire "la copie de $dossier s'est arrêtée ($POURQUOI, code $CODE)"
+            prevenir "La sauvegarde n'a pas pu se faire" "La copie de $dossier s'est arrêtée : $POURQUOI. Tes copies précédentes n'ont pas bougé."
+            rm -rf "$PARTIELLE"
+            exit 0
+            ;;
+    esac
+    COPIES=$((COPIES + 1))
 done
 mv "$PARTIELLE" "$NOUVELLE"
+if [ "$OUBLIES" -gt 0 ]; then
+    dire "$OUBLIES element(s) n'ont pas pu etre copies : $PREMIER"
+fi
 
 # La relecture : un fichier au hasard, comparé octet par octet.
 TEMOIN=$(cd "$NOUVELLE" 2>/dev/null && find . -type f -size -50M 2>/dev/null | shuf -n 1 2>/dev/null)
@@ -126,7 +182,7 @@ else
 fi
 
 # Les plus anciennes au-delà de trente.
-ls -1d "$RACINE"/2* 2>/dev/null | grep -v '\.partielle$' | head -n "-$GARDER" | while read -r vieille; do
+copies | head -n "-$GARDER" | while read -r vieille; do
     rm -rf "$vieille"
 done
 

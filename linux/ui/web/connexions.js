@@ -91,7 +91,11 @@
     }
     D.wifi.replaceChildren(...lignes);
     const n = visibles.length;
-    dire(n ? `${n} réseau${n > 1 ? "x" : ""} trouvé${n > 1 ? "s" : ""}.` : "Aucun réseau trouvé.");
+    // Éteint n'est pas « personne à portée » : on dit quoi faire.
+    dire(n ? `${n} réseau${n > 1 ? "x" : ""} trouvé${n > 1 ? "s" : ""}.`
+      : D.interWifi.disabled ? ""
+      : D.interWifi.checked ? "Aucun réseau trouvé."
+      : "Le Wi-Fi est éteint : allume-le avec l'interrupteur ci-dessus.");
   }
 
   function rafraichir() { lireEtat(); chercherWifi(); }
@@ -298,10 +302,10 @@
     // aussi quand la fenêtre est déjà ouverte.
     window.grenosOnglet = (cle) => { if (cle === "bt" || cle === "wifi") choisir(cle); };
     if (window.GRENOS_ONGLET) window.grenosOnglet(window.GRENOS_ONGLET);
-    chercherWifi();
     const e = await lireEtat();
-    if (!e) return;
+    if (!e) { chercherWifi(); return; }
     D.interWifi.checked = e.wifi_on; D.interWifi.disabled = !e.wifi_la;
+    chercherWifi();
     D.interBt.checked = e.bt_on; D.interBt.disabled = !e.bt_la;
     if (!e.wifi_la) D.noteWifi.textContent = "Aucune carte Wi-Fi sur cette machine. Le câble, lui, fonctionne sans rien régler.";
     poserAdaptateur();

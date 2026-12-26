@@ -72,6 +72,100 @@ fn nmcli(secondes: u32, arguments: &[&str]) -> Option<Output> {
     avec_delai(secondes, "nmcli", arguments)
 }
 
+/// Se connecter à un réseau protégé. Le mot de passe passe par l'ENTRÉE de
+/// nmcli (`--ask`), jamais par sa ligne de commande : tous les comptes et tous
+/// les programmes du PC la lisent dans /proc, et elle y restait le temps de la
+/// connexion (25 décembre).
+///
+/// On lit ce que nmcli demande, au lieu de répondre à l'aveugle : refusé, il
+/// repose sa question et attendrait une minute, même son entrée fermée (vu
+/// avec le vrai nmcli et des radios simulées, mac80211_hwsim) ; et un réseau
+/// d'entreprise demande d'abord un identifiant, qui n'est pas ce mot de passe.
+fn connecter_protege(nom: &str, mot_de_passe: &str) -> Result<(), String> {
+    use std::io::{Read, Write};
+    use std::sync::mpsc::RecvTimeoutError;
+    let muet = || "Le gestionnaire de réseau n'a pas répondu.".to_string();
+    let mut enfant = commande("nmcli")
+        .args(["--ask", "device", "wifi", "connect", nom])
+        .env("LC_ALL", "C.UTF-8")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|_| muet())?;
+    let (Some(mut entree), Some(mut sortie), Some(mut erreurs)) = (enfant.stdin.take(), enfant.stdout.take(), enfant.stderr.take()) else {
+        return Err(muet());
+    };
+    let (envoi, reception) = std::sync::mpsc::channel::<Vec<u8>>();
+    std::thread::spawn(move || {
+        let mut tampon = [0u8; 1024];
+        while let Ok(n @ 1..) = sortie.read(&mut tampon) {
+            if envoi.send(tampon[..n].to_vec()).is_err() {
+                return;
+            }
+        }
+    });
+    let erreurs = std::thread::spawn(move || {
+        let mut t = Vec::new();
+        let _ = erreurs.read_to_end(&mut t);
+        String::from_utf8_lossy(&t).into_owned()
+    });
+    let fin = std::time::Instant::now() + Duration::from_secs(60);
+    let mut lu = Vec::new();
+    let mut donne = false;
+    let arret = loop {
+        match reception.recv_timeout(fin.saturating_duration_since(std::time::Instant::now())) {
+            Ok(octets) => lu.extend(octets),
+            Err(RecvTimeoutError::Disconnected) => break None,
+            Err(RecvTimeoutError::Timeout) => break Some("Le réseau n'a pas répondu à temps."),
+        }
+        // « Password (802-11-wireless-security.psk): », ou « Username (802-1x.identity): ».
+        let t = String::from_utf8_lossy(&lu);
+        if t.contains("(802-1x.") {
+            break Some("Ce réseau demande aussi un identifiant (école, entreprise) : ajoute-le dans Paramètres › Réseau › Réglages avancés.");
+        }
+        match t.matches("(802-11-wireless-security.").count() {
+            0 => {}
+            1 if donne => {}
+            1 => {
+                donne = true;
+                let _ = writeln!(entree, "{mot_de_passe}");
+            }
+            _ => break Some(REFUSE),
+        }
+    };
+    let bien = match arret {
+        Some(_) => {
+            let _ = enfant.kill();
+            let _ = enfant.wait();
+            false
+        }
+        None => enfant.wait().is_ok_and(|s| s.success()),
+    };
+    if bien {
+        return Ok(());
+    }
+    let souci = arret.map(str::to_string).unwrap_or_else(|| {
+        let e = refus(&erreurs.join().unwrap_or_default());
+        match e.as_str() {
+            // « Il faut un mot de passe », alors qu'on vient d'en donner un.
+            DEMANDE => REFUSE.into(),
+            // En WPA3, une box ne dit pas que le mot de passe est faux : elle
+            // se tait, et NetworkManager la croit partie.
+            PARTI => DOUTE.into(),
+            _ => e,
+        }
+    });
+    if souci == REFUSE || souci == DOUTE {
+        // Le profil qui vient de naître porte un mauvais mot de passe : il se
+        // montrerait « enregistré », et réessaierait sans fin.
+        for p in profils_de(nom) {
+            nmcli(20, &["connection", "delete", "id", &p]);
+        }
+    }
+    Err(souci)
+}
+
 fn bluetoothctl(secondes: u32, arguments: &[&str]) -> Option<Output> {
     avec_delai(secondes, "bluetoothctl", arguments)
 }
@@ -232,13 +326,18 @@ pub async fn connexions_wifi_connu(nom: String) -> bool {
     !profils_de(&nom).is_empty()
 }
 
+const DEMANDE: &str = "Ce réseau demande un mot de passe.";
+const REFUSE: &str = "Mot de passe refusé.";
+const PARTI: &str = "Ce réseau n'est plus à portée.";
+const DOUTE: &str = "Le réseau ne répond pas : vérifie le mot de passe, ou rapproche-toi de la box.";
+
 pub(crate) fn refus(message: &str) -> String {
     if message.contains("Secrets were required") || message.contains("no secrets") {
-        "Ce réseau demande un mot de passe.".into()
+        DEMANDE.into()
     } else if message.to_lowercase().contains("invalid") || message.contains("802-11-wireless-security") {
-        "Mot de passe refusé.".into()
-    } else if message.contains("No network with SSID") {
-        "Ce réseau n'est plus à portée.".into()
+        REFUSE.into()
+    } else if message.contains("No network with SSID") || message.contains("network could not be found") {
+        PARTI.into()
     } else if message.trim().is_empty() {
         "La connexion a échoué.".into()
     } else {
@@ -252,19 +351,26 @@ pub(crate) fn refus(message: &str) -> String {
 /// le mot de passe d'un réseau protégé, qu'il ait été enregistré ou non.
 #[tauri::command]
 pub async fn connexions_wifi_connecter(nom: String, mot_de_passe: String) -> Result<String, String> {
+    // Une ligne de plus répondrait à la question suivante de nmcli.
+    if mot_de_passe.contains(['\n', '\r']) {
+        return Err("Un mot de passe tient sur une ligne.".into());
+    }
     let profils = profils_de(&nom);
-    let o = if !mot_de_passe.is_empty() {
+    if !mot_de_passe.is_empty() {
         for p in &profils {
             nmcli(20, &["connection", "delete", "id", p]);
         }
-        nmcli(60, &["device", "wifi", "connect", &nom, "password", &mot_de_passe])
-    } else if let Some(p) = profils.first() {
+        return connecter_protege(&nom, &mot_de_passe).map(|_| format!("Connecté à {nom}."));
+    }
+    let o = if let Some(p) = profils.first() {
         nmcli(60, &["--wait", "45", "connection", "up", "id", p])
     } else {
         nmcli(60, &["device", "wifi", "connect", &nom])
     };
     match o {
         None => Err("Le gestionnaire de réseau n'a pas répondu.".into()),
+        // 124 : `timeout` a coupé.
+        Some(o) if o.status.code() == Some(124) => Err("Le réseau n'a pas répondu à temps.".into()),
         Some(o) if !o.status.success() => Err(refus(&String::from_utf8_lossy(&o.stderr))),
         Some(_) => Ok(format!("Connecté à {nom}.")),
     }
@@ -1024,6 +1130,7 @@ mod essais {
         assert_eq!(refus("Error: Secrets were required, but not provided."), "Ce réseau demande un mot de passe.");
         assert_eq!(refus("802-11-wireless-security.psk: property is invalid"), "Mot de passe refusé.");
         assert_eq!(refus("Error: No network with SSID 'X' found."), "Ce réseau n'est plus à portée.");
+        assert_eq!(refus("Error: Connection activation failed: The Wi-Fi network could not be found."), "Ce réseau n'est plus à portée.");
         assert_eq!(refus(""), "La connexion a échoué.");
     }
 
@@ -1042,8 +1149,20 @@ case "$*" in
   "--wait 45 connection up id Maison")
     [ -f "$ICI/bon" ] && exit 0
     echo "Error: Connection activation failed: Secrets were required, but not provided." >&2; exit 4 ;;
-  "device wifi connect Maison password bon") touch "$ICI/bon"; echo "Device 'wlan0' successfully activated." ;;
-  "device wifi connect Maison password faux") echo "Error: Connection activation failed: 802-11-wireless-security.psk: property is invalid" >&2; exit 4 ;;
+  "--ask device wifi connect Maison")
+    # Comme le vrai 1.52 : une question, et la même encore si c'est refusé.
+    printf "Push of the WPS button on the router or a password is required to access the wireless network 'Maison'.\nPassword (802-11-wireless-security.psk): "
+    IFS= read -r mot
+    if [ "$mot" = 'b$n "é' ]; then touch "$ICI/bon"; echo "Device 'wlan0' successfully activated."; exit 0; fi
+    printf "Passwords or encryption keys are required to access the wireless network 'Maison'.\nPassword (802-11-wireless-security.psk): "
+    exec sleep 60 ;;
+  "--ask device wifi connect Lycee")
+    printf "Username (802-1x.identity): "
+    IFS= read -r mot; echo "DONNE $mot" >> "$JOURNAL"; exec sleep 60 ;;
+  "--ask device wifi connect Neuve")
+    # WPA3, mauvais mot de passe : la box se tait.
+    printf "Password (802-11-wireless-security.psk): "; IFS= read -r mot
+    echo "Error: Connection activation failed: The Wi-Fi network could not be found." >&2; exit 4 ;;
   "connection delete id "*) echo "Connection successfully deleted." ;;
   *) exit 0 ;;
 esac
@@ -1120,19 +1239,43 @@ esac
         assert_eq!(e, "Ce réseau demande un mot de passe.");
         assert!(journal(&j).contains(&"nmcli --wait 45 connection up id Maison".to_string()));
         // Un mauvais mot de passe : refusé, dit en français.
+        let debut = std::time::Instant::now();
         let e = attendre(connexions_wifi_connecter("Maison".into(), "faux".into())).unwrap_err();
         assert_eq!(e, "Mot de passe refusé.");
+        assert!(debut.elapsed() < Duration::from_secs(20), "refusé tout de suite, pas après une minute");
+        // Avant (le profil d'avant) ET après (celui qui vient d'échouer).
+        assert_eq!(journal(&j).iter().filter(|l| *l == "nmcli connection delete id Maison").count(), 2);
+        let e = attendre(connexions_wifi_connecter("Neuve".into(), "faux".into())).unwrap_err();
+        assert!(e.contains("vérifie le mot de passe"), "{e}");
+        // Un réseau d'entreprise : le mot de passe ne part pas comme identifiant.
+        let e = attendre(connexions_wifi_connecter("Lycee".into(), "secret".into())).unwrap_err();
+        assert!(e.contains("identifiant"), "{e}");
+        assert!(!journal(&j).iter().any(|l| l.contains("secret")));
         // Le bon : l'ancien profil est supprimé AVANT, puis la connexion.
         std::fs::remove_file(&j).unwrap();
-        let ok = attendre(connexions_wifi_connecter("Maison".into(), "bon".into())).unwrap();
+        let ok = attendre(connexions_wifi_connecter("Maison".into(), "b$n \"é".into())).unwrap();
         assert_eq!(ok, "Connecté à Maison.");
         let appels = journal(&j);
+        // Le mot de passe n'est dans AUCUNE ligne de commande.
+        assert!(!appels.iter().any(|l| l.contains("b$n") || l.contains("password")), "{appels:?}");
+        // Une deuxième ligne répondrait à une autre question : rien n'est lancé.
+        assert!(attendre(connexions_wifi_connecter("Maison".into(), "a\nb".into())).is_err());
+        assert_eq!(journal(&j).len(), appels.len());
         let supprime = appels.iter().position(|l| l == "nmcli connection delete id Maison").expect("ancien profil supprimé");
-        let connecte = appels.iter().position(|l| l == "nmcli device wifi connect Maison password bon").expect("connexion");
+        let connecte = appels.iter().position(|l| l == "nmcli --ask device wifi connect Maison").expect("connexion");
         assert!(supprime < connecte, "{appels:?}");
         // Et ensuite, sans rien redemander.
         assert!(attendre(connexions_wifi_connecter("Maison".into(), String::new())).is_ok());
         let _ = std::fs::remove_dir_all(ici);
+    }
+
+    /// Avec le vrai nmcli et un vrai NetworkManager, dans une machine d'essai
+    /// aux radios simulées : WIFI=<réseau> MOT=<mot de passe> … --ignored.
+    #[test]
+    #[ignore]
+    fn wifi_reel() {
+        let v = |n: &str| std::env::var(n).unwrap_or_default();
+        println!("REPONSE {:?}", attendre(connexions_wifi_connecter(v("WIFI"), v("MOT"))));
     }
 
     #[test]

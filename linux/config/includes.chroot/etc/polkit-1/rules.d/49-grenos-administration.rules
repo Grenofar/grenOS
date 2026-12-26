@@ -132,7 +132,10 @@ polkit.addRule(function (action, subject) {
         "com.ubuntu.pkexec.gufw",
         // GParted (19 novembre) : sans mot de passe sur la machine, son
         // bouton serait mort comme l'étaient ceux de Disques.
-        "org.gnome.gparted"
+        "org.gnome.gparted",
+        // « Préparer Fortnite » (23 décembre) : même raison. Action à nous,
+        // fr.grenos.anti-triche.policy, qui ne lance que grenos-anti-triche.
+        "fr.grenos.anti-triche"
     ];
     // Les disques (gnome-disk-utility, 18 novembre) : formater, partitionner,
     // lire l'état SMART. Destructeur, donc SEULEMENT pour la session locale

@@ -12,19 +12,23 @@
 ## Ce qu'est grenOS
 
 Une distribution Linux **à base Debian trixie**, assemblée par `live-build`.
-Ce qui est à nous, c'est tout le visible : X11 sans composition, `openbox`
-pour placer les fenêtres, et notre bureau. Depuis le 18 novembre, il est en
-**Rust** pour l'essentiel :
+Ce qui est à nous, c'est tout le visible : X11, `openbox` pour placer les
+fenêtres, et notre bureau. Sur un vrai PC à carte graphique reconnue, `picom`
+compose l'écran, sans aucun effet : il cadence les fenêtres à la fréquence de
+l'écran et s'efface devant un jeu (`compositeur_raison`, dans `grenos-session`).
+Depuis le 10 décembre, tous nos programmes sont en **Rust** ; restent des
+scripts shell pour ce qui enchaîne des commandes du système :
 
 | Partie | Langage | Où | Pourquoi ce choix |
 |---|---|---|---|
 | la barre, le bureau, le panneau du son | Rust + gtk-rs (natif) | `linux/natif/` | ils tournent en permanence : ils doivent être légers |
 | les fenêtres (Réglages, Fichiers, GrenPlace, Jeux, grenHub, grenPerf, Tâches, Mises à jour, l'assistant…) | Rust + Tauri 2, pages HTML/JS | `linux/ui/` | UN processus pour toutes, un seul thème (`web/style.css`) |
-| les bibliothèques de mesure et de réglage (`sante`, `jeux`, `magasin`, `ecran`, `heure`, `son`…) | Python 3 | `linux/config/includes.chroot/usr/lib/grenos/` | éprouvées par nos essais ; `pont.py` les appelle en JSON pour grenos-ui |
+| les mesures et les réglages (`sante`, `jeux`, `ecran`, `reglages`…), `gren`, `grenget`, `grenshell`, le moteur de l'installateur, GrenLink, les clés d'accès | Rust, sans fenêtre | `linux/outils/` | une bibliothèque partagée : `src/pont.rs` la donne en JSON à grenos-ui, `src/bin/` en fait des programmes |
+| ce qui prépare la session, met à jour, répare | shell | `linux/config/includes.chroot/usr/bin/`, `usr/lib/grenos/` | chacun a son essai dans `linux/tools/essai-*.sh` |
 
-Chaque `/usr/bin/grenos-*` en Python est resté le **point d'entrée** : il passe
-la main à la version Rust dès sa première ligne (`exec grenos-ui <page>`, ou
-`natif.passer_la_main`), et `--python` force l'ancienne fenêtre en repli.
+`linux/outils/destinations` et `linux/natif/destinations` disent où chaque
+programme compilé est posé. Les `/usr/bin/grenos-*` qui restent en shell sont
+des **points d'entrée** : une ligne qui ouvre la bonne page de grenos-ui.
 
 Le noyau Rust de `kernel/` est **arrêté depuis le 17 septembre**. Il reste dans
 le dépôt, ses images restent téléchargeables, et il n'est plus développé.
@@ -39,7 +43,7 @@ Tout est sous `linux/` :
 | `linux/auto/config` | les options de `live-build`, dont `--apt-recommends false` |
 | `linux/config/package-lists/grenos.list.chroot` | chaque paquet, **chaque ligne justifiée** |
 | `linux/config/hooks/normal/` | les gardes de construction : ils refusent l'image |
-| `linux/config/includes.chroot/` | **notre bureau** : `usr/bin/grenos-*`, `usr/lib/grenos/*.py`, thèmes, services |
+| `linux/config/includes.chroot/` | ce qui est copié tel quel : scripts, thèmes, services, réglages. `make-deb.sh` refuse un fichier d'ici qui n'irait pas aussi dans le paquet, sauf s'il dit pourquoi |
 | `linux/data/catalogue.json` | le catalogue de GrenPlace |
 | `linux/tools/` | `make-deb.sh`, `make-apt-repo.sh`, `essai-maj.sh`, les `verif-*.py` |
 
@@ -49,12 +53,15 @@ Et pour le Rust :
 |---|---|
 | `linux/ui/` | `grenos-ui` : `src/<page>.rs` (les commandes), `web/<page>.js` et `.css` (la page) |
 | `linux/natif/` | la barre (`src/bin/barre.rs`), le bureau, le panneau du son |
-| `scripts/construire-binaires.sh` | compile les trois caisses Rust, Rust figé, `Cargo.lock` exigé |
+| `linux/outils/` | tout ce qui n'a pas de fenêtre, et la bibliothèque que les deux autres partagent |
+| `linux/coins/`, `linux/adaptateur-xbox/` | les coins arrondis, et le pilote de la clé sans fil Xbox |
+| `scripts/construire-binaires.sh` | compile les cinq caisses Rust, Rust figé, `Cargo.lock` exigé |
 | `linux/debian-instantane` | la date où Debian est figé pour les constructions reproductibles (K3) |
 
-`usr/lib/grenos/grenosui.py` tient **la seule palette** du système : la barre
-native la lit (`linux/natif/src/theme.rs`), et `grenos-ui` lit les mêmes
-réglages (`~/.config/grenos/`).
+`linux/config/includes.chroot/usr/share/grenos/style/` tient **la seule
+palette** du système (`nuit.css`, `jour.css`, `accents.txt`, `modele.css`) : la
+barre native l'embarque à la compilation (`linux/natif/src/theme.rs`), et
+`grenos-ui` lit les mêmes réglages (`~/.config/grenos/`).
 
 ### Ajouter une fenêtre à grenos-ui
 
@@ -89,6 +96,10 @@ Trois raccourcis :
   lundi.
 - les gardes locales, avant de pousser :
   `for f in linux/tools/verif-*.py; do python3 "$f"; done` depuis la racine.
+  Un seul ne peut pas passer là : `verif-installateur.py` lit la configuration
+  de Calamares sur un système construit (la CI le lance dans l'image). Ajoute
+  `sh linux/tools/essai-reprise.sh` et `essai-sauvegarde.sh` si tu touches aux
+  mises à jour, à la sauvegarde ou aux partitions.
 
 Deux règles qui ont chacune coûté du temps :
 
@@ -129,6 +140,7 @@ Tous tournent au début de `linux.yml`, avant toute construction.
 | `linux/tools/verif-shell.py` | une **barre oblique inverse égarée hors guillemets** dans nos scripts shell. Il connaît `$( )` comme un nouveau contexte de citation |
 | `linux/tools/verif-recherches.py` | une recherche du parcours d'essai qui **désigne plus d'une application**. Il rejoue la règle exacte du menu sur les séquences déclarées par `# recherche-menu:` dans `scripts/ci-demarrage.sh`, avec la correspondance AZERTY |
 | `linux/tools/verif-recommandes.py` | **rien.** Il ne refuse pas : il *liste* les `Recommends` qui seront absents à cause de `--apt-recommends false`, avec un registre `AVIS` où chaque verdict porte sa raison. Sa propre conclusion le dit : « Ce contrôle ne refuse rien » |
+| `linux/tools/verif-unites.py` | un service ou un minuteur mal formé, et un `ExecStart` qui ne désigne **ni un fichier de l'arbre, ni un programme compilé** (lus dans les `destinations`) ; un service « oneshot » qui retarderait le démarrage en dormant |
 | `linux/tools/verif-fenetres.py` | un **appel lent pendant qu'une fenêtre se dessine** — `vulkaninfo` a déjà laissé la page Jeux vide vingt-cinq secondes |
 
 Et pendant la construction, les hooks de `linux/config/hooks/normal/` refusent

@@ -146,6 +146,19 @@ jobs:
       # message en anglais de son anti-triche ; grenOS previent avant.
       - name: Fortnite previent de ce qui manque, 11 cas
         run: sh linux/tools/essai-fortnite-prevenir.sh
+      # 23 decembre : le controle existait, personne ne le lancait, et il
+      # etait casse depuis le passage a Rust (ticket 34).
+      - name: Chaque service lance un programme qui existe
+        run: python3 linux/tools/verif-unites.py
+      # 23 decembre : une installation coupee bloquait apt pour toujours, un
+      # depot tiers illisible arretait grenOS, et sans reseau la fenetre
+      # disait « a jour ». Une application s installe en une seule demande.
+      - name: La mise a jour se releve d une coupure, 32 cas
+        run: sh linux/tools/essai-reprise.sh
+      # 23 decembre : un fichier illisible annulait toute la sauvegarde, sans
+      # un mot ; et un disque « Disque ssd » ne se demontait pas.
+      - name: La sauvegarde aboutit, et rien n est demonte de force, 10 cas
+        run: sh linux/tools/essai-sauvegarde.sh
       # 28 novembre : Verr Num allume a la connexion et dans la session,
       # jamais sur un portable, et toujours 0 (LightDM).
       - name: Verr Num allume tout seul, 7 cas

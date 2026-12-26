@@ -56,6 +56,9 @@ pub fn palette_pour(theme: &str, accent: &str) -> Palette {
         base.insert("accent".into(), a.clone());
         base.insert("accent-clair".into(), clair.clone());
         base.insert("accent-sombre".into(), sombre.clone());
+        // L'accent d'un TEXTE : clair la nuit, sombre le jour. Le clair sur la
+        // barre de jour, blanche, ne se lisait pas (25 décembre).
+        base.insert("accent-texte".into(), if theme == "jour" { sombre } else { clair }.clone());
         base.insert("second".into(), second.clone());
     }
     base
@@ -111,6 +114,10 @@ mod tests {
         let violet = palette_pour("nuit", "violet");
         assert_eq!(violet.get("accent").map(String::as_str), Some("#7c5cff"));
         assert_eq!(violet.get("second").map(String::as_str), Some("#22d3ee"));
+        // Un texte à la couleur de l'accent se lit le jour comme la nuit.
+        let texte = |theme: &str, accent: &str| palette_pour(theme, accent).get("accent-texte").cloned().unwrap_or_default();
+        assert_eq!((texte("nuit", "bleu").as_str(), texte("jour", "bleu").as_str()), ("#7cb0ff", "#1d4ed8"));
+        assert!(!texte("nuit", "").is_empty() && !texte("jour", "").is_empty());
     }
 
     #[test]

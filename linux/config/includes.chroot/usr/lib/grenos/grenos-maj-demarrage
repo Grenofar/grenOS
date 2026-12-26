@@ -181,6 +181,28 @@ peindre_le_fond
 etape "Préparation" 3
 
 export DEBIAN_FRONTEND=noninteractive
+# DPKG EN ANGLAIS, CAR ON LE LIT (23 décembre). systemd donne à ce service la
+# langue de la machine : sur un PC installé, dpkg écrit « Paramétrage de … »,
+# et le suivi cherchait « Setting up ». La barre restait à 10 % tout du long,
+# et le bureau annonçait « 0 paquet(s) installé(s) » après une mise à jour
+# réussie. La machine d'essai, elle, n'a pas de langue : elle ne l'a pas vu.
+export LC_ALL=C.UTF-8
+
+# UNE INSTALLATION COUPÉE D'ABORD (23 décembre, voir grenos-reprise) : sans
+# cela, apt refuse tout ce qui suit, à chaque démarrage, pour toujours.
+if [ -x /usr/lib/grenos/grenos-reprise ]; then
+    COUPEE=non
+    if /usr/lib/grenos/grenos-reprise etat; then
+        COUPEE=oui
+        etape "Reprise de l'installation coupée" 5
+    fi
+    if /usr/lib/grenos/grenos-reprise terminer > "$DOSSIER/maj-reprise" 2>&1; then
+        rm -f /var/lib/grenos/reprise-tentee 2>/dev/null || true
+        [ "$COUPEE" = oui ] && dire "installation coupee : terminee"
+    else
+        dire "installation coupee : elle n a pas pu etre terminee"
+    fi
+fi
 
 # Les noyaux posés AVANT l'installation : grenos-pilotes-a-charger compare
 # après, pour savoir si un redémarrage de plus est nécessaire (3 décembre).
@@ -190,7 +212,7 @@ export DEBIAN_FRONTEND=noninteractive
 # Les paquets ont normalement déjà été téléchargés en arrière-plan par
 # `grenos-maj-verif` : `full-upgrade` les trouve dans le cache et n'a plus qu'à
 # les poser. C'est ce qui rend l'attente courte au lieu d'interminable.
-apt-get update -qq >/dev/null 2>&1 || true
+timeout 180 apt-get update -qq >/dev/null 2>&1 || true
 
 # Combien de paquets vont être posés ? apt le dit avant de commencer, et c'est
 # la seule façon d'avoir une barre qui AVANCE au lieu d'une barre qui saute.
@@ -250,6 +272,9 @@ else
     # Le repli, comme dans la fenêtre : une option refusée ne doit pas
     # empêcher la machine de se mettre à jour.
     etape "Nouvel essai" 12
+    # Ce que le premier essai a laissé à moitié posé, sinon apt refuse.
+    [ -x /usr/lib/grenos/grenos-reprise ] \
+        && /usr/lib/grenos/grenos-reprise terminer >> "$DOSSIER/maj-journal" 2>&1
     apt-get -y full-upgrade >> "$DOSSIER/maj-journal" 2>&1 &
     APT=$!
     suivre_dpkg "$APT"
@@ -344,6 +369,9 @@ if [ -d "$FILE" ]; then
         mv -f "$TRAVAIL" "$FILE/faits/$(basename "$TRAVAIL").$VERDICT" 2>/dev/null \
             || rm -f "$TRAVAIL" 2>/dev/null || true
     done
+    # Un travail coupé au bout de son temps a pu l'être au milieu de dpkg.
+    [ -x /usr/lib/grenos/grenos-reprise ] \
+        && /usr/lib/grenos/grenos-reprise terminer >> "$DOSSIER/maj-journal" 2>&1
     # Un travail peut avoir posé un service ou une entrée de menu : c'est
     # `appliquer-systeme` qui les branche, exactement comme après un paquet.
     [ -x /usr/lib/grenos/appliquer-systeme ] \

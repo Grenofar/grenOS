@@ -369,6 +369,33 @@ fi
 remettre_les_sources
 echo "maj : le pire des cas laisse la machine demarrable"
 
+# ---- Une installation coupee au milieu de dpkg (23 decembre) -----------------
+#
+# Une coupure de courant pendant dpkg laisse un numero dans updates/, et apt
+# refuse alors TOUT (« dpkg was interrupted, you must manually run… »). Rien
+# dans grenOS ne lancait cette commande : la machine ne se mettait plus jamais
+# a jour. On la met dans cet etat pour de vrai, avec le vrai apt.
+echo "--- une installation coupee se finit au demarrage suivant ---"
+: > /var/lib/dpkg/updates/0001
+if apt-get -y install >/dev/null 2>&1; then
+    echo "reprise : apt travaille malgre la coupure, l essai ne prouve plus rien" >&2
+    exit 1
+fi
+/usr/lib/grenos/grenos-reprise etat || { echo "reprise : la coupure n est pas vue" >&2; exit 1; }
+"$SCRIPT" || { echo "reprise : le script de demarrage a rendu une erreur" >&2; exit 1; }
+if ! apt-get -y install >/dev/null 2>&1; then
+    echo "reprise : apt refuse toujours de travailler apres le redemarrage" >&2
+    exit 1
+fi
+echo "reprise : apt remarche apres le redemarrage"
+
+# GrenPlace et grenget installent par un seul programme (23 decembre) : avec le
+# vrai apt, une petite application de Debian, puis sa « mise a jour ».
+/usr/lib/grenos/grenos-paquet installer sl >/dev/null || { echo "grenos-paquet n installe pas" >&2; exit 1; }
+dpkg-query -W -f='${Status}' sl | grep -q 'ok installed' || { echo "grenos-paquet dit oui, mais sl n est pas la" >&2; exit 1; }
+/usr/lib/grenos/grenos-paquet mettre-a-jour sl >/dev/null || { echo "grenos-paquet ne met pas a jour" >&2; exit 1; }
+echo "grenos-paquet : une application installee, puis mise a jour"
+
 # ---- La file de travaux du prochain demarrage -------------------------------
 #
 # Demandee le 27 septembre : « qu on puisse changer des systemes importants et

@@ -35,11 +35,11 @@ et l'ordre de travail (en fin de fichier) est public, donc discutable.
 
 | # | Demande | État |
 |---|---|---|
-| A1 | Compatibilité **NVMe** : voir et utiliser un disque NVMe | **[prouvé]** (18 nov.) — la machine d'essai a un disque NVMe ; « nvme0n1 4G : le disque NVMe est vu » dans deux passages verts du même commit (CI 44343831083 sur claude/suite, 44354350634 sur main) |
+| A1 | Compatibilité **NVMe** : voir et utiliser un disque NVMe | **[prouvé]** (18 nov.) — la machine d'essai a un disque NVMe ; « nvme0n1 4G : le disque NVMe est vu » dans deux passages verts du même commit (CI 44343831083 sur claude/suite, 44354350634 sur main) ; et **sur un vrai PC** (25 déc.) : grenOS installé sur un NVMe en GPT/UEFI, il en démarre chaque jour |
 | A2 | Pilotes **USB au-delà du clavier et de la souris** : manette, webcam, casque | **[écrit] en partie** (18 nov.) — manettes : `steam-devices` ouvre leurs règles udev ; webcams (UVC) et casques USB (audio class) sont des pilotes du noyau Debian, sans rien à ajouter. Rien n'est prouvé : la machine d'essai n'a ni l'un ni l'autre |
-| A3 | Plus de **matériel Wi-Fi** reconnu | **[écrit]** — **la cause première est trouvée, et ce n'étaient pas les micrologiciels** : `wpasupplicant` etait absent, donc aucune carte ne pouvait rejoindre un réseau WPA. Corrigé le 14 octobre, avec un garde. Les micrologiciels par carte restent [à faire] |
+| A3 | Plus de **matériel Wi-Fi** reconnu | **[prouvé]** (25 déc.) — le Wi-Fi fonctionne sur de vrais PC, dit par Grenofar. Ce qui l'empêchait : **la cause première est trouvée, et ce n'étaient pas les micrologiciels** : `wpasupplicant` etait absent, donc aucune carte ne pouvait rejoindre un réseau WPA. Corrigé le 14 octobre, avec un garde. Les micrologiciels par carte restent [à faire] |
 | A4 | **Son fonctionnel à 100 %**, en VirtualBox comme sur l'ISO | [sa main] — la CI entend un son propre, sa machine reste muette ; la page Son nomme maintenant la sortie |
-| A5 | **UEFI/GPT** vérifié et durci pour les machines modernes | [prouvé] pour le démarrage UEFI (partition EFI au secteur 540, OVMF démarre) ; GPT sur disque installé : [à faire] |
+| A5 | **UEFI/GPT** vérifié et durci pour les machines modernes | [prouvé] pour le démarrage UEFI (partition EFI au secteur 540, OVMF démarre) ; GPT sur disque installé : **[prouvé]** (25 déc.) — le PC de Grenofar démarre en UEFI sur un NVMe en GPT |
 | A6 | **SMP** : exploiter tous les cœurs | [prouvé] — Linux le fait seul ; ce qui limite, c'est l'hôte |
 | A7 | **AHCI/SATA** réellement testé — « il se peut qu'il ne soit juste pas fonctionnel » | [prouvé] partiellement : la machine d'essai démarre sur un disque SATA et garde ses fichiers |
 | A8 | Voir **tous les stockages USB / SATA / NVMe** depuis l'explorateur | [prouvé] pour SATA interne (`montage : sans mot de passe — amovible oui, interne oui`) ; USB et NVMe : [à faire] |
@@ -257,9 +257,9 @@ et l'ordre de travail (en fin de fichier) est public, donc discutable.
 
 | # | Geste | État |
 |---|---|---|
-| J1 | Installer | [écrit] — l'installateur s'ouvre et est habillé ; aucune installation n'a été menée à son terme |
+| J1 | Installer | **[prouvé]** (25 déc.) — l'installation sur un disque fonctionne sur de vrais PC, dit par Grenofar ; la sienne, sur un NVMe en GPT/UEFI, sert tous les jours |
 | J2 | Démarrer | [prouvé] |
-| J3 | **Se connecter au Wi-Fi** | [à faire] — mais le maillon manquant est nommé : sans `wpasupplicant`, c'était impossible quelle que soit la carte. Corrigé ; QEMU n'ayant pas de Wi-Fi, seule sa machine pourra le prouver |
+| J3 | **Se connecter au Wi-Fi** | **[prouvé]** (25 déc.) — ça fonctionne sur de vrais PC, dit par Grenofar. Ce qui l'empêchait au départ : sans `wpasupplicant`, aucune carte ne le pouvait |
 | J4 | Installer une application | [prouvé] — Flathub répond, une application s'installe |
 | J5 | Mettre à jour | [prouvé] — y compris au redémarrage, avant le bureau |
 | J6 | Brancher une clé USB | **[prouvé]** (18 nov.) — une clé FAT32 branchée PENDANT la session (moniteur QEMU, USB 3) ; udev la dit avec son étiquette et son système de fichiers, et l'explorateur la monte d'un clic — deux passages verts du même commit (CI 44343831083 sur claude/suite, 44354350634 sur main) |

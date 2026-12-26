@@ -128,10 +128,15 @@ La barre des tâches, le menu, le bureau, l’explorateur et les réglages sont 
 
 Chaque image est **construite, démarrée et photographiée par une machine** avant d’être publiée : le bureau s’ouvre, le démarrage UEFI passe, la mise à jour s’installe, et elle démarre sans disque ni carte réseau. Sans ces cinq preuves, elle ne sort pas.
 
-### ⚠️ Ce qui ne marche pas encore, dit avant que tu télécharges
+### 💻 Vu fonctionner sur de vrais PC
 
-- **Le Wi-Fi** n’a été essayé que sur une carte Realtek RTL8851BE pour l’instant.
-- **L’installation sur un disque** n’a été menée jusqu’au bout que sur un seul PC : sauvegarde tes fichiers avant. La machine VirtualBox, elle, ne risque rien.
+- **Le Wi-Fi** fonctionne : se connecter, retenir le réseau, s’y reconnecter seul.
+- **L’installation sur un disque** fonctionne, NVMe compris, et la machine installée reçoit les mises à jour.
+
+### 💡 À savoir avant de télécharger
+
+- **Essaie d’abord depuis la clé** : tu verras tout de suite si ton Wi-Fi, ton son et ton écran marchent, sans rien installer. Une carte Wi-Fi rare ou toute récente peut encore manquer de pilote.
+- **Sauvegarde tes fichiers** avant d’installer, comme pour n’importe quel système. La machine VirtualBox, elle, ne risque rien.
 
 <br>
 

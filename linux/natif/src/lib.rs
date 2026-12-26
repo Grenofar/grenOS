@@ -14,6 +14,7 @@ pub mod fenetres;
 pub mod theme;
 
 use std::cell::{Cell, RefCell};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
@@ -44,7 +45,9 @@ pub fn maison() -> PathBuf {
 pub fn dire(texte: &str) {
     use std::os::unix::fs::FileTypeExt;
     let serie = std::fs::metadata("/dev/ttyS0").map(|m| m.file_type().is_char_device()).unwrap_or(false);
-    if !serie {
+    // Un quart d'heure après le démarrage, grenos-preuve s'en va : plus
+    // personne ne relève les billets, ils s'entasseraient en mémoire.
+    if !serie || Path::new("/run/grenos/billets-fermes").exists() {
         eprintln!("grenos: {texte}");
         return;
     }
@@ -58,7 +61,11 @@ pub fn dire(texte: &str) {
     }
     let t = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     let nom = format!("{}-{}-{}", t.as_secs(), std::process::id(), t.subsec_nanos() % 65536);
-    let _ = std::fs::write(boite.join(nom), format!("{texte}\n"));
+    // Lisible par son auteur et par root seulement.
+    use std::os::unix::fs::OpenOptionsExt;
+    if let Ok(mut f) = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(boite.join(nom)) {
+        let _ = writeln!(f, "{texte}");
+    }
 }
 
 /// Lance une commande détachée : si elle meurt, la barre survit — et si la

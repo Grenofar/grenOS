@@ -28,7 +28,8 @@ use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit};
 use aes_gcm::aead::{Aead, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
 use hmac::{Hmac, Mac};
-use p256::elliptic_curve::sec1::ToEncodedPoint;
+use p256::elliptic_curve::sec1::ToSec1Point;
+use p256::elliptic_curve::Generate;
 use p256::{PublicKey, SecretKey};
 use sha2::{Digest, Sha256};
 
@@ -97,7 +98,7 @@ pub fn depuis_chiffres(texte: &str) -> Option<Vec<u8>> {
 }
 
 fn point(cle: &PublicKey, compresse: bool) -> Vec<u8> {
-    cle.to_encoded_point(compresse).as_bytes().to_vec()
+    cle.to_sec1_point(compresse).as_bytes().to_vec()
 }
 
 // ---- Le Bluetooth ---------------------------------------------------------------
@@ -481,7 +482,7 @@ impl Session {
     pub fn new(genre: &str) -> Session {
         let secret = hasard::<16>();
         Session {
-            identite: SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng),
+            identite: SecretKey::generate(),
             cle_eid: deriver(&secret, b"", EID_KEY, 64),
             id_tunnel: deriver(&secret, b"", TUNNEL_ID, 16),
             secret,
@@ -532,7 +533,7 @@ impl Session {
         let psk = deriver(&self.secret, &a.clair, PSK, 32);
         let mut tunnel = Tunnel::ouvrir(s, &hote, &chemin)?;
         let r = (|| {
-            let (main, premier) = Initiateur::premier_message(&psk, &self.identite, SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng));
+            let (main, premier) = Initiateur::premier_message(&psk, &self.identite, SecretKey::generate());
             tunnel.envoyer(&premier, 2)?;
             let mut message = tunnel.recevoir()?;
             if message == [0] {
@@ -627,7 +628,7 @@ mod essais {
         n.mix_hash(e_pc);
         n.mix_key(e_pc);
         assert!(n.dechiffrer_et_hacher(&message[65..]).unwrap().is_empty());
-        let e = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        let e = SecretKey::generate();
         let ep = point(&e.public_key(), false);
         n.mix_hash(&ep);
         n.mix_key(&ep);
@@ -642,9 +643,9 @@ mod essais {
 
     #[test]
     fn poignee_de_main_et_messages() {
-        let identite = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        let identite = SecretKey::generate();
         let psk = hasard::<32>();
-        let (main, m1) = Initiateur::premier_message(&psk, &identite, SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng));
+        let (main, m1) = Initiateur::premier_message(&psk, &identite, SecretKey::generate());
         let (m2, mut tel) = repondre(&psk, &identite.public_key(), &m1);
         let mut pc = main.reponse(&m2).unwrap();
         for taille in [0, 1, 31, 32, 200] {

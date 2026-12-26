@@ -64,12 +64,10 @@ garantie() {
 }
 
 reponse=$(garantie)
-ETAT=$(printf '%s' "$reponse" | cut -d'|' -f1)
-TEXTE=$(printf '%s' "$reponse" | cut -d'|' -f2-)
-
-mkdir -p /run/grenos 2>/dev/null || true
-printf '%s\n' "$ETAT" > /run/grenos/retour-garantie 2>/dev/null || true
-dire "$TEXTE"
+# Il s'écrivait aussi dans /run/grenos (25 décembre) : la session n'y a pas
+# droit, d'où une erreur dans son journal à chaque ouverture, et rien ne lisait
+# ce fichier.
+dire "$(printf '%s' "$reponse" | cut -d'|' -f2-)"
 
 # Et on ne s arrete jamais en erreur : ce script est une MESURE, pas une
 # operation. Le faire echouer ferait echouer ce qui l appelle, et ce qui

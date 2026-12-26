@@ -23,7 +23,7 @@ window, .fenetre { background-color: @fond; color: @texte; }
     color: @texte-faible;
 }
 .entree-titre { font-weight: 600; }
-.grand-chiffre { font-size: 22px; font-weight: 700; color: @accent-clair; }
+.grand-chiffre { font-size: 22px; font-weight: 700; color: @accent-texte; }
 
 /* ---- La carte : l'unité de mise en page de tout le système ------------- */
 .carte {
@@ -118,7 +118,7 @@ entry image { color: @texte-faible; }
 
 .apercu {
     font-family: "Hack", monospace;
-    color: @accent-clair;
+    color: @accent-texte;
     font-size: 16px;
     letter-spacing: 0.3px;
 }

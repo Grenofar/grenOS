@@ -59,7 +59,11 @@ fn detacher(programme: &str, arguments: &[String]) -> Result<(), String> {
     c.args(arguments).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     use std::os::unix::process::CommandExt;
     c.process_group(0);
-    c.spawn().map(|_| ()).map_err(|e| format!("{programme} : {e}"))
+    let mut enfant = c.spawn().map_err(|e| format!("{programme} : {e}"))?;
+    // Ramassé quand il se ferme : la Console vit toute la session, et chaque
+    // jeu ou application y laissait un processus zombie.
+    std::thread::spawn(move || { let _ = enfant.wait(); });
+    Ok(())
 }
 
 // ---------------------------------------------------------- navigateurs
