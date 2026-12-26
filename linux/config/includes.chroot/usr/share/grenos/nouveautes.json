@@ -2,6 +2,20 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-25-dock-se-cache",
+      "date": "2026-12-25",
+      "genre": "nouveaute",
+      "titre": "Le dock se cache et devient un trait",
+      "texte": "Trois secondes après le départ de la souris, le dock se transforme en un trait, puis s'efface : tes fenêtres prennent tout l'écran. Touche le bas de l'écran pour revoir le trait, passe dessus et le dock ressort par-dessus l'application. Le trait est blanc sur un fond sombre, noir sur un fond clair. Les boutons en bas des applications restent cliquables, et un clic à côté du dock le range tout de suite. Rien ne sort par-dessus un jeu en plein écran. Pour garder le dock affiché : Réglages, Apparence, « Cacher le dock tout seul »."
+    },
+    {
+      "id": "2026-12-25-barre-relancee",
+      "date": "2026-12-25",
+      "genre": "correctif",
+      "titre": "Passer de la barre au dock ne le fait plus disparaître",
+      "texte": "Après un appui sur la touche Windows, changer « Barre des tâches » dans Réglages faisait disparaître le dock jusqu'au prochain démarrage. Il revient maintenant en une seconde."
+    },
+    {
       "id": "2026-12-25-assistant-petits-ecrans",
       "date": "2026-12-25",
       "genre": "correctif",

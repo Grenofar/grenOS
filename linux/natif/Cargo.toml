@@ -90,7 +90,7 @@ gtk = "0.18"
 gdkx11 = "0.18"
 # Les fenêtres des autres (barre des tâches) et la bande réservée : x11rb, pur
 # Rust, comme grenos-coins. Il remplace libwnck, que gtk-rs ne lie plus.
-x11rb = { version = "0.13", default-features = false, features = ["xtest", "xfixes", "xinput"] }
+x11rb = { version = "0.13", default-features = false, features = ["xtest", "xfixes", "xinput", "composite"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Ce qui était en Python et n'a pas de fenêtre (9 décembre) : un seul code,

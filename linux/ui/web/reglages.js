@@ -129,6 +129,8 @@
             async (v) => { try { dire.textContent = await api.appeler("reglages_dpi", { dpi: Number(v) }); } catch (e) { dire.textContent = String(e); } })),
           ligne("Barre des tâches", choix([["barre", "Barre"], ["dock", "Dock"]], await api.appeler("reglages_barre_lire"),
             async (v) => { try { dire.textContent = await api.appeler("reglages_barre", { disposition: v }); } catch (e) { dire.textContent = String(e); } })),
+          ligne("Cacher le dock tout seul", interrupteur(await api.appeler("reglages_dock_cache_lire"),
+            async (v) => { try { dire.textContent = await api.appeler("reglages_dock_cache", { actif: v }); } catch (e) { dire.textContent = String(e); } })),
           ligne("Dispositions en glissant une fenêtre", interrupteur(await api.appeler("reglages_dispositions_lire"),
             async (v) => { try { dire.textContent = await api.appeler("reglages_dispositions", { actif: v }); } catch (e) { dire.textContent = String(e); } })),
           dire,

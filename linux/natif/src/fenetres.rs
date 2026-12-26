@@ -128,6 +128,35 @@ impl Ecran {
         self.propriete32(xid, self.a("_NET_WM_STATE"), AtomEnum::ATOM.into(), 64).contains(&self.a("_NET_WM_STATE_FULLSCREEN"))
     }
 
+    /// Une application en plein écran occupe-t-elle le devant de cet écran
+    /// (x, y, largeur, hauteur) ? On regarde la première fenêtre visible en
+    /// partant du dessus, pas seulement celle qui a le clavier : un film reste
+    /// en plein écran sur le second écran pendant qu'on écrit sur le premier.
+    pub fn plein_ecran_devant(&self, (ox, oy, l, h): (i32, i32, i32, i32)) -> bool {
+        let courant = self.propriete32(self.racine, self.a("_NET_CURRENT_DESKTOP"), AtomEnum::CARDINAL.into(), 1).first().copied();
+        let sans_interet = [self.a("_NET_WM_WINDOW_TYPE_DESKTOP"), self.a("_NET_WM_WINDOW_TYPE_DOCK")];
+        for xid in self.empilement().into_iter().rev() {
+            let etats = self.propriete32(xid, self.a("_NET_WM_STATE"), AtomEnum::ATOM.into(), 64);
+            if etats.contains(&self.a("_NET_WM_STATE_HIDDEN")) {
+                continue;
+            }
+            let types = self.propriete32(xid, self.a("_NET_WM_WINDOW_TYPE"), AtomEnum::ATOM.into(), 16);
+            if types.iter().any(|t| sans_interet.contains(t)) {
+                continue;
+            }
+            let sien = self.propriete32(xid, self.a("_NET_WM_DESKTOP"), AtomEnum::CARDINAL.into(), 1).first().copied();
+            if !sur_ce_bureau(sien, courant) {
+                continue;
+            }
+            let (Some((x, y)), Some((lf, hf))) = (self.position(xid), self.taille(xid)) else { continue };
+            let (cx, cy) = (x + lf as i32 / 2, y + hf as i32 / 2);
+            if cx >= ox && cx < ox + l && cy >= oy && cy < oy + h {
+                return etats.contains(&self.a("_NET_WM_STATE_FULLSCREEN"));
+            }
+        }
+        false
+    }
+
     /// L'aperçu À JOUR si la fenêtre en a un (et il est alors gardé), sinon
     /// la dernière image gardée d'elle (voir `crate::apercus`) : une fenêtre
     /// réduite montre ce qu'elle montrait.
