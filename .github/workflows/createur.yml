@@ -35,11 +35,16 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 75
     steps:
+      # Le jeton de ce job peut écrire dans le dépôt : laissé dans .git, il
+      # serait lisible par le script de construction de chaque dépendance.
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
+      # --locked : les dépendances du commit, relues, jamais celles du jour.
       - name: Compiler le createur
         working-directory: createur
-        run: cargo build --release
+        run: cargo build --release --locked
 
       - name: La derniere image publiee
         shell: pwsh

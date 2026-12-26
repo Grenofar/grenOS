@@ -1,0 +1,59 @@
+#!/bin/sh
+# Installer grenOS Console, ou la mettre à jour (26 décembre 2026).
+#
+# LA FAILLE. La fenêtre téléchargeait le paquet dans le dossier de la personne,
+# en vérifiait la somme, PUIS demandait le mot de passe pour qu'apt l'installe
+# depuis ce même dossier. Tant que la question était à l'écran, n'importe quel
+# programme de la session pouvait remplacer le fichier déjà vérifié : ses
+# scripts s'exécutaient en administrateur.
+#
+# LE CORRECTIF. Celui qui installe est celui qui télécharge. Ce programme ne
+# reçoit AUCUN fichier : il va chercher la dernière version publiée, dans un
+# dossier que root seul peut écrire, la vérifie et l'installe là.
+#
+#   grenos-console-paquet installer     (administrateur)
+#
+# Il parle par lignes, comme grenos-maj-preparer :
+#   @etape <pour cent> <texte>     @fin ok|echec <texte>
+set -u
+PATH=${GRENOS_PATH:-/usr/sbin:/usr/bin:/sbin:/bin}
+export LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
+umask 022
+
+DEPOT=Grenofar/grenOS
+etape() { printf '@etape %s %s\n' "$1" "$2"; }
+fin() { printf '@fin %s %s\n' "$1" "$2"; [ "$1" = ok ]; exit; }
+# https seulement, redirections comprises.
+prendre() { curl -fsSL --proto '=https' "$@"; }
+
+[ "$#" -eq 1 ] && [ "$1" = installer ] || { echo "usage : grenos-console-paquet installer" >&2; exit 2; }
+[ "$(id -u)" -eq 0 ] || [ -n "${GRENOS_ESSAI:-}" ] || { echo "Il faut être administrateur." >&2; exit 1; }
+
+etape 3 "Je cherche la dernière version sur GitHub…"
+REPONSE=$(prendre --max-time 15 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$DEPOT/releases?per_page=40") \
+    || fin echec "GitHub ne répond pas. Vérifie la connexion."
+# Trois nombres, et rien d'autre : ce texte entre dans une adresse et un nom.
+V=$(printf '%s' "$REPONSE" | grep -oE '"tag_name": *"console-v[0-9]+\.[0-9]+\.[0-9]+"' | head -n 1 | sed 's/.*console-v//; s/"$//')
+[ -n "$V" ] || fin echec "grenOS Console n'est pas encore publiée sur GitHub."
+
+DOSSIER=$(mktemp -d /var/tmp/grenos-console-XXXXXX) || fin echec "Pas de place pour télécharger."
+trap 'rm -rf "$DOSSIER"' EXIT
+trap 'exit 1' HUP INT TERM
+chmod 0755 "$DOSSIER"    # apt lit le fichier sous son propre compte (_apt)
+NOM="grenos-console_${V}_amd64.deb"
+BASE="https://github.com/$DEPOT/releases/download/console-v$V"
+etape 12 "Téléchargement de grenOS Console $V depuis GitHub…"
+prendre --max-time 300 -o "$DOSSIER/$NOM" "$BASE/$NOM" && prendre --max-time 60 -o "$DOSSIER/SHA256SUMS" "$BASE/SHA256SUMS" \
+    || fin echec "Le téléchargement a échoué. Vérifie la connexion."
+
+etape 65 "Vérification du fichier…"
+ATTENDU=$(awk -v n="$NOM" '$2 == n || $2 == "*" n { print $1; exit }' "$DOSSIER/SHA256SUMS")
+[ -n "$ATTENDU" ] || fin echec "La somme de contrôle manque sur GitHub : rien n'est installé."
+[ "$(sha256sum "$DOSSIER/$NOM" | cut -d' ' -f1)" = "$ATTENDU" ] \
+    && [ "$(dpkg-deb -f "$DOSSIER/$NOM" Package 2>/dev/null)" = grenos-console ] \
+    || fin echec "Le fichier téléchargé ne correspond pas : rien n'est installé."
+
+etape 75 "Installation…"
+apt-get -o DPkg::Lock::Timeout=120 install -y "$DOSSIER/$NOM" \
+    || fin echec "L'installation a échoué : rien n'a changé."
+fin ok "grenOS Console $V est installée."

@@ -92,19 +92,14 @@ pub fn console_maj_tout(app: tauri::AppHandle) -> Result<(), String> {
 fn tout(app: &tauri::AppHandle) -> Bilan {
     let avancer = |part: u32, texte: &str| { let _ = app.emit("maj-tout-avance", Avance { part, texte: texte.into() }); };
     let mut bilan = Bilan::default();
-    // Un téléchargement manqué n'empêche pas grenOS de se mettre à jour.
+    // Le paquet, c'est l'aide qui va le chercher, en administrateur : la Console
+    // ne lui donne aucun fichier. Raté, il n'empêche pas grenOS de se mettre à jour.
     bilan.version = crate::console::derniere_version().ok().filter(|v| crate::console::plus_recente(v, crate::console::VERSION));
-    let paquet = if bilan.version.is_some() {
-        match crate::console::telecharger(&|_, t| avancer(2, t)) {
-            Ok(p) => Some(p),
-            Err(e) => { dire(&format!("mise à jour : {e}")); bilan.console = Some(false); None }
-        }
-    } else { None };
     avancer(5, "Autorisation…");
     let p = privilegie();
     let mut c = Command::new(&p[0]);
     c.args(&p[1..]).arg(AIDE);
-    if let Some((deb, somme)) = &paquet { c.arg(deb).arg(somme); }
+    if bilan.version.is_some() { c.arg("console"); }
     let enfant = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
     let code = match enfant {
         Ok(mut e) => {
@@ -117,10 +112,7 @@ fn tout(app: &tauri::AppHandle) -> Bilan {
         }
         Err(_) => false,
     };
-    if let Some((deb, _)) = &paquet {
-        let _ = std::fs::remove_file(deb);
-        if bilan.console.is_none() { bilan.console = Some(false); }
-    }
+    if bilan.version.is_some() && bilan.console.is_none() { bilan.console = Some(false); }
     if bilan.texte.is_empty() {
         bilan.texte = if code { "La mise à jour s'est arrêtée sans rien dire.".into() }
             else { "L'autorisation a été refusée, ou la mise à jour a échoué.".into() };

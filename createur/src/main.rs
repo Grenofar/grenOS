@@ -92,10 +92,20 @@ static EN_COURS: AtomicBool = AtomicBool::new(false);
 
 // ------------------------------------------------------------------ Windows
 
+/// Le PowerShell de Windows, par son chemin complet (26 décembre 2026).
+///
+/// Lancé par son seul nom, Windows le cherche D'ABORD dans le dossier de ce
+/// programme : Téléchargements, le plus souvent. Un site peut y faire déposer un
+/// faux « powershell.exe », et ce programme tourne en administrateur.
+fn chemin_powershell(racine: Option<std::ffi::OsString>) -> PathBuf {
+    let racine = racine.map(PathBuf::from).filter(|r| r.is_absolute()).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    racine.join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe")
+}
+
 /// Un script PowerShell, sortie en UTF-8, sans fenêtre noire.
 fn powershell(script: &str) -> Result<String, String> {
     let entete = "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; ";
-    let mut c = std::process::Command::new("powershell.exe");
+    let mut c = std::process::Command::new(chemin_powershell(std::env::var_os("SystemRoot")));
     c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"])
         .arg(format!("{entete}{script}"));
     #[cfg(windows)]
@@ -507,6 +517,14 @@ fn main() {
 #[cfg(all(test, windows))]
 mod essais {
     use super::*;
+
+    #[test]
+    fn powershell_n_est_jamais_cherche_a_cote_du_programme() {
+        let p = chemin_powershell(std::env::var_os("SystemRoot"));
+        assert!(p.is_absolute() && p.is_file(), "{}", p.display());
+        assert!(chemin_powershell(Some("ici".into())).is_absolute());
+        assert!(chemin_powershell(None).is_absolute());
+    }
 
     /// Le script de préparation doit au moins se LIRE : le parseur de
     /// PowerShell le décompose sans rien exécuter (rien n'est effacé). Une

@@ -2,6 +2,20 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-26-securite-administrateur",
+      "date": "2026-12-26",
+      "genre": "correctif",
+      "titre": "Sécurité : les droits administrateur mieux gardés",
+      "texte": "Un programme malveillant lancé dans ta session pouvait obtenir les droits administrateur sans ton mot de passe, en passant par les clés de sécurité (YubiKey…). C'est fermé. Si tu en avais enregistré une, ajoute-la de nouveau dans Réglages ; ton mot de passe marche toujours. L'installation de grenOS Console et la lecture des disques dans GrenRecovery sont renforcées aussi."
+    },
+    {
+      "id": "2026-12-26-securite-grenlink-claude",
+      "date": "2026-12-26",
+      "genre": "correctif",
+      "titre": "Sécurité : GrenLink et l'arrêt d'urgence de Claude",
+      "texte": "Un site ouvert dans ton navigateur ne peut plus parler à GrenLink, et un envoi ne peut plus remplir ton disque : il garde toujours 1 Go libre. L'arrêt d'urgence de Claude (le pointeur dans le coin en haut à gauche) bloque maintenant aussi les commandes et les applications, plus seulement la souris et le clavier."
+    },
+    {
       "id": "2026-12-26-dock-ouverture-vive",
       "date": "2026-12-26",
       "genre": "nouveaute",

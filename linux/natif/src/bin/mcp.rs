@@ -9,7 +9,10 @@
 //! application.
 //!
 //! L'ARRÊT D'URGENCE : pointeur posé dans le coin en haut à gauche, et plus
-//! aucune action souris ni clavier tant que Claude n'a pas été relancé.
+//! aucune action tant que Claude n'a pas été relancé : ni souris, ni clavier,
+//! ni commande, ni application (les deux dernières depuis le 26 décembre :
+//! l'arrêt laissait Claude continuer à lancer des commandes). Il peut encore
+//! regarder l'écran.
 //!
 //! LE CURSEUR DE CLAUDE (grenos-mcp-curseur) glisse jusqu'au point visé ; le
 //! clic passe par le vrai pointeur, caché (XFixes), posé sur le point,
@@ -287,14 +290,25 @@ fn vers_capture(e: &Etat, x: f64, y: f64) -> (i64, i64) {
 
 /// L'arrêt d'urgence : pointeur dans le coin en haut à gauche.
 fn verifier_arret(e: &mut Etat) -> Result<(), String> {
-    let message = "ARRÊT D'URGENCE : la personne a posé le pointeur dans le coin en haut à gauche. Plus aucune action souris ou clavier jusqu'à ce que Claude soit relancé.";
+    let p = pointeur_reel(e);
+    arreter_si(e, Some(p))
+}
+
+/// Pareil pour une commande, qui n'a pas besoin d'écran : un pointeur illisible
+/// (pas de session graphique) n'est pas un pointeur dans le coin.
+fn verifier_arret_commande(e: &mut Etat) -> Result<(), String> {
+    let p = x_natif(e).ok().and_then(|x| x.pointeur());
+    arreter_si(e, p)
+}
+
+fn arreter_si(e: &mut Etat, pointeur: Option<(i32, i32)>) -> Result<(), String> {
+    let message = "ARRÊT D'URGENCE : la personne a posé le pointeur dans le coin en haut à gauche. Plus aucune action (souris, clavier, commande, application) jusqu'à ce que Claude soit relancé.";
     if e.arret {
         return Err(message.into());
     }
-    let (px, py) = pointeur_reel(e);
-    if px <= 2 && py <= 2 {
+    if pointeur.is_some_and(|(px, py)| px <= 2 && py <= 2) {
         e.arret = true;
-        let _ = Command::new("notify-send").args(["--app-name=grenOS", "Claude arrêté", "Plus aucune action souris ou clavier. Relance Claude pour lui rendre la main."]).status();
+        let _ = Command::new("notify-send").args(["--app-name=grenOS", "Claude arrêté", "Plus aucune action. Relance Claude pour lui rendre la main."]).status();
         return Err(message.into());
     }
     Ok(())
@@ -465,6 +479,7 @@ fn nombre(a: &Value, c: &str) -> Result<f64, String> {
 fn outil(e: &mut Etat, nom: &str, a: &Value) -> Result<Value, String> {
     match nom {
         "executer" => {
+            verifier_arret_commande(e)?;
             let commande = a["commande"].as_str().unwrap_or("");
             if commande.trim().is_empty() {
                 return Err("commande vide".into());
@@ -617,6 +632,7 @@ fn outil(e: &mut Etat, nom: &str, a: &Value) -> Result<Value, String> {
             Ok(texte(&format!("Fenêtre {id} au premier plan."), false))
         }
         "ouvrir_application" => {
+            verifier_arret_commande(e)?;
             let nom = a["nom"].as_str().unwrap_or("").trim().to_string();
             if nom.is_empty() {
                 return Err("nom vide".into());
@@ -738,6 +754,17 @@ use std::os::unix::process::CommandExt;
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn l_arret_vaut_aussi_pour_les_commandes() {
+        let mut e = Etat { repere: Repere { x: 0, y: 0, echelle: 1.0 }, arret: false, x: None, curseur: Curseur::default(), pose: HashMap::new() };
+        assert!(arreter_si(&mut e, None).is_ok(), "pas d'écran : ce n'est pas un pointeur dans le coin");
+        assert!(arreter_si(&mut e, Some((500, 1))).is_ok());
+        e.arret = true;
+        assert!(arreter_si(&mut e, None).is_err() && arreter_si(&mut e, Some((500, 500))).is_err(), "arrêté, il le reste");
+        assert!(outil(&mut e, "executer", &json!({"commande": "true"})).is_err());
+        assert!(outil(&mut e, "ouvrir_application", &json!({"nom": "true"})).is_err());
+    }
 
     #[test]
     fn les_touches() {

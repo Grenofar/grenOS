@@ -82,6 +82,10 @@ def verifier(v):
         faute("la source doit être flatpak ou apt")
     if v.get("rayon") and v["rayon"] not in RAYONS:
         faute(f"le rayon « {v['rayon']} » n'existe pas")
+    # Ce lien entre au catalogue, et le site l'affiche : une vraie adresse web,
+    # jamais « javascript: » ni un signe qui fermerait l'attribut.
+    if v.get("site") and not re.match(r"^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[^\s<>\"'`]*)?$", v["site"]):
+        faute("le site officiel doit être une adresse https://…")
     if len(v.get("description", "")) > 160:
         faute("la description dépasse 160 caractères : une phrase suffit")
 

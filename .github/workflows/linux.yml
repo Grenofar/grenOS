@@ -166,6 +166,8 @@ jobs:
       # 26 decembre : le pare-feu et le clavier de Reglages, avec un faux ufw.
       - name: Le pare-feu et le clavier des Reglages, 17 cas
         run: sh linux/tools/essai-parefeu-clavier.sh
+      - name: Ce qui tourne en administrateur ne se detourne pas, 33 cas
+        run: sh linux/tools/essai-securite-admin.sh
       # 9 decembre : les programmes Rust de linux/outils (ce qui etait en
       # Python), compiles dans Debian avec le Rust de la construction, et
       # leurs essais (`cargo test`). Avant les essais qui s en servent.
@@ -394,19 +396,27 @@ jobs:
       # PARTIE PUBLIQUE de la vraie clé (lue dans la pré-version `depot-apt`,
       # pour l'image), et une clé JETABLE, fabriquée ici, pour signer son
       # dépôt d'essai. Elle ne publie rien (voir « Publier le depot APT »).
+      #
+      # HORS DU DÉPÔT, ET EFFACÉE APRÈS LA SIGNATURE (26 décembre 2026). Sur
+      # main, `secret.asc` restait à la racine jusqu'à la fin du job. Or toute
+      # la suite monte ce dossier dans des conteneurs — dont celui, privilégié,
+      # qui installe les centaines de paquets de l'image : un seul paquet piégé
+      # aurait pu lire la clé, et signer des mises à jour pour toutes les
+      # machines. $RUNNER_TEMP n'est monté nulle part.
       - name: La cle du depot
         id: key
         env:
           APT_SIGNING_KEY: ${{ github.ref == 'refs/heads/main' && secrets.APT_SIGNING_KEY || '' }}
         run: |
           set -u
+          CLE="$RUNNER_TEMP/cle-apt.asc"
           if [ "$GITHUB_REF" != refs/heads/main ]; then
             curl -fsSL -o linux/grenos-apt.gpg "https://github.com/${GITHUB_REPOSITORY}/releases/download/depot-apt/grenos-apt.gpg"
             curl -fsSL -o linux/grenos-apt.asc "https://github.com/${GITHUB_REPOSITORY}/releases/download/depot-apt/grenos-apt.asc"
             export GNUPGHOME=$(mktemp -d)
             chmod 700 "$GNUPGHOME"
             gpg --batch --quiet --passphrase '' --quick-gen-key "grenOS essai de branche <essai@grenos.invalid>" ed25519 sign 1d
-            gpg --batch --armor --export-secret-keys > secret.asc
+            ( umask 077; gpg --batch --armor --export-secret-keys > "$CLE" )
             rm -rf "$GNUPGHOME"
             echo "branche : cle publique reelle pour l'image, cle jetable pour le depot d'essai"
             echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -418,11 +428,11 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          printf '%s\n' "$APT_SIGNING_KEY" > secret.asc
+          ( umask 077; printf '%s\n' "$APT_SIGNING_KEY" > "$CLE" )
           # La partie publique, celle que l'image embarque.
           export GNUPGHOME=$(mktemp -d)
           chmod 700 "$GNUPGHOME"
-          gpg --batch --quiet --import secret.asc
+          gpg --batch --quiet --import "$CLE"
           gpg --batch --export > linux/grenos-apt.gpg
           gpg --batch --armor --export > linux/grenos-apt.asc
           rm -rf "$GNUPGHOME"
@@ -495,7 +505,17 @@ jobs:
           mkdir -p linux/config/packages.chroot
           cp "dist/grenos-systeme_${VERSION}_all.deb" "dist/grenos-desktop_${VERSION}_all.deb" linux/config/packages.chroot/
           ls -l linux/config/packages.chroot/
-          APT_SECRET_KEY="$PWD/secret.asc" linux/tools/make-apt-repo.sh apt "dist/grenos-systeme_${VERSION}_all.deb" "dist/grenos-desktop_${VERSION}_all.deb"
+          APT_SECRET_KEY="$RUNNER_TEMP/cle-apt.asc" linux/tools/make-apt-repo.sh apt "dist/grenos-systeme_${VERSION}_all.deb" "dist/grenos-desktop_${VERSION}_all.deb"
+
+      # Elle a servi : plus rien, dans la suite du job, ne doit pouvoir la lire.
+      - name: La cle de signature quitte la machine
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/cle-apt.asc"
+          if grep -rlsI --exclude-dir=.git --exclude-dir=target -e '-----BEGIN PGP PRIVATE KE[Y]' . ; then
+            echo "::error::Une cle privee est encore dans le dossier de construction."
+            exit 1
+          fi
 
       # Le depot APT est ce que les vraies machines interrogent pour se mettre
       # a jour. **Seule `main` a le droit d'y ecrire.**

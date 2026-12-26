@@ -24,6 +24,11 @@
 set -u
 RACINE=/run/grenos-recup
 mkdir -p "$RACINE"
+# On ne fait que REGARDER ces disques (26 décembre). Une clé USB peut porter un
+# programme « à root » (setuid) ou un faux fichier de périphérique : ouverte
+# sans ces options, n'importe quel compte de cette machine pouvait s'en servir
+# pour devenir administrateur.
+REGARDER=ro,nosuid,nodev,noexec
 
 dire() { grenos-dire "recuperation : $1" 2>/dev/null || true; }
 
@@ -57,7 +62,10 @@ efi_de() {
 MONTES=""
 P=""
 monter_rw() {
-    p=$(point "$1")
+    # Pour réparer, il faut bien pouvoir lancer ce que ce disque contient : le
+    # dossier est donc fermé aux autres comptes, le temps du geste.
+    mkdir -p "$RACINE/reparer" && chmod 0700 "$RACINE/reparer" || return 1
+    p="$RACINE/reparer/$(basename "$1")"
     mkdir -p "$p"
     # Ouverte en lecture seule par « Récupérer des fichiers » ? On la ferme
     # d'abord : un second montage par-dessus échouerait.
@@ -111,12 +119,14 @@ lister)
         tmp=""
         if [ -z "$ou" ]; then
             tmp=$(point "$NAME"); mkdir -p "$tmp"
-            mount -o ro "$NAME" "$tmp" 2>/dev/null && ou=$tmp || tmp=""
+            mount -o "$REGARDER" "$NAME" "$tmp" 2>/dev/null && ou=$tmp || tmp=""
         fi
         grenos=non; comptes=""; machine=""
         if [ -n "$ou" ] && [ -f "$ou/etc/os-release" ]; then
             grep -qi grenos "$ou/etc/os-release" "$ou/etc/grenos/identite" 2>/dev/null && grenos=oui
-            machine=$(propre "$(cat "$ou/etc/hostname" 2>/dev/null)")
+            # Pas à travers un lien : « /etc/hostname -> /etc/shadow » montrerait
+            # un fichier de CE système.
+            [ -L "$ou/etc/hostname" ] || machine=$(propre "$(head -c 64 "$ou/etc/hostname" 2>/dev/null)")
             for h in "$ou"/home/*; do
                 [ -d "$h" ] || continue
                 c=$(basename "$h")
@@ -163,7 +173,7 @@ ouvrir)
     ou=$(monte_ou "$dev")
     if [ -z "$ou" ]; then
         ou=$(point "$dev"); mkdir -p "$ou"
-        mount -o ro "$dev" "$ou" || exit 1
+        mount -o "$REGARDER" "$dev" "$ou" || exit 1
     fi
     trap - EXIT
     dire "$(basename "$dev") ouverte en lecture seule"

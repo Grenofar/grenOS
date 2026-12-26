@@ -279,7 +279,20 @@ fn connexion(tcp: TcpStream, etat: &Etat) -> io::Result<()> {
     router(&requete, &mut lecteur, etat)
 }
 
+/// Cette demande vient-elle d'une page web ? Un navigateur le dit lui-même
+/// (« Origin »), et aucune app LocalSend ni GrenLink ne l'envoie.
+///
+/// 26 décembre. Une page ouverte sur ce PC peut écrire à 127.0.0.1 sans rien
+/// demander : avec « Recevoir de tous », n'importe quel site pouvait afficher de
+/// faux messages et déposer des fichiers dans Téléchargements.
+fn d_une_page_web(r: &Requete) -> bool {
+    r.entetes.contains_key("origin") || r.entetes.contains_key("sec-fetch-site")
+}
+
 fn router(r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()> {
+    if d_une_page_web(r) {
+        return http::repondre(l.get_mut(), 403, "", b"");
+    }
     if let Some(route) = r.chemin.strip_prefix(BASE_LS) {
         return match (r.methode.as_str(), route) {
             ("GET" | "POST", "/info") => http::json(l.get_mut(), 200, &etat.info(r.tls)),
@@ -430,6 +443,21 @@ fn preparer_envoi(r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()> {
     http::json(l.get_mut(), 200, &reponse)
 }
 
+/// Ce qui reste toujours libre sur le disque : un PC plein n'ouvre plus sa
+/// session, et ne se met plus à jour.
+const RESERVE: u64 = 1024 * 1024 * 1024;
+
+/// La place libre là où est ce dossier ; « beaucoup » si on ne sait pas.
+fn place_libre(dossier: &Path) -> u64 {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(c) = std::ffi::CString::new(dossier.as_os_str().as_bytes()) else { return u64::MAX };
+    // SAFETY: statvfs n'écrit que dans `s`, qui nous appartient.
+    unsafe {
+        let mut s: libc::statvfs = std::mem::zeroed();
+        if libc::statvfs(c.as_ptr(), &mut s) == 0 { s.f_bavail as u64 * s.f_frsize as u64 } else { u64::MAX }
+    }
+}
+
 fn recevoir_fichier(r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()> {
     recevoir_dans(&dossier_recus(), r, l, etat)
 }
@@ -447,6 +475,11 @@ fn recevoir_dans(dossier: &Path, r: &Requete, l: &mut Lecteur, etat: &Etat) -> i
         }
     };
     let Some((nom, taille)) = fichier else { return http::repondre(l.get_mut(), 403, "", b"") };
+    fs::create_dir_all(dossier)?;
+    if place_libre(dossier) < RESERVE.saturating_add(taille) {
+        dire("envoi refusé : le disque est presque plein");
+        return http::repondre(l.get_mut(), 500, "", b"");
+    }
     let chemin = reserver(dossier, &nom)?;
     let resultat = (|| -> io::Result<u64> {
         let mut f = fs::File::create(&chemin)?;
@@ -466,6 +499,11 @@ fn recevoir_dans(dossier: &Path, r: &Requete, l: &mut Lecteur, etat: &Etat) -> i
             }
             f.write_all(&tampon[..n])?;
             if total % (8 * 1024 * 1024) < n as u64 {
+                // Une taille non annoncée (0) est acceptée : sans ceci, un
+                // appareil du réseau remplirait le disque.
+                if place_libre(dossier) < RESERVE {
+                    return Err(io::Error::other("le disque est presque plein"));
+                }
                 let mut s = prendre(&etat.session);
                 match s.as_mut() {
                     Some(s) if s.id == sid && !s.annulee => s.derniere = Instant::now(),
@@ -556,7 +594,7 @@ fn appairer(r: &Requete, l: &mut Lecteur) -> io::Result<()> {
     let v: Value = serde_json::from_slice(&corps).unwrap_or(Value::Null);
     let code = v.get("code").and_then(Value::as_str).unwrap_or("");
     let empreinte = v.get("empreinte").and_then(Value::as_str).unwrap_or("");
-    let nom = v.get("nom").and_then(Value::as_str).unwrap_or("Téléphone");
+    let nom = &nom_affichable(v.get("nom").and_then(Value::as_str).unwrap_or("Téléphone"));
     if empreinte.is_empty() || !reglages::verifier_code(code) {
         return http::json(l.get_mut(), 403, &json!({"message": "Code incorrect ou expiré. Ouvre GrenLink sur le PC pour en voir un nouveau."}));
     }
@@ -736,6 +774,24 @@ mod essais {
         assert_eq!(nom_affichable(" \n"), "Un appareil");
         assert_eq!(nom_affichable(&"é".repeat(500)).chars().count(), 60);
         assert_eq!(sans_balises("2 < 3 & <a href='x'>ici</a>"), "2 &lt; 3 &amp; &lt;a href='x'&gt;ici&lt;/a&gt;");
+    }
+
+    #[test]
+    fn une_page_web_n_entre_pas() {
+        let demande = |tete: &str| {
+            let brut = format!("POST {BASE_LS}/prepare-upload HTTP/1.1\r\nHost: 127.0.0.1:53317\r\n{tete}\r\n");
+            http::lire_tete(&mut io::Cursor::new(brut.into_bytes()), "127.0.0.1".into(), false).unwrap()
+        };
+        assert!(d_une_page_web(&demande("Origin: https://exemple.org\r\n")));
+        assert!(d_une_page_web(&demande("origin: null\r\n")));
+        assert!(d_une_page_web(&demande("Sec-Fetch-Site: cross-site\r\n")));
+        assert!(!d_une_page_web(&demande("User-Agent: Dart/3.5 (dart:io)\r\n")));
+    }
+
+    #[test]
+    fn la_place_libre_se_lit() {
+        assert!(place_libre(Path::new("/")) < u64::MAX);
+        assert_eq!(place_libre(Path::new("/n'existe pas")), u64::MAX);
     }
 
     #[test]

@@ -5,17 +5,20 @@
 //! ne clique « Installer », rien n'est téléchargé ni posé. Le paquet
 //! (grenos-console_<v>_amd64.deb) vient des versions publiées du dépôt
 //! GitHub de grenOS — étiquette « console-v<v> », avec son SHA256SUMS — et
-//! de nulle part ailleurs. Voir linux/console/README.md.
+//! de nulle part ailleurs : grenos-console-paquet s'en charge, en
+//! administrateur. Voir linux/console/README.md.
 
 use crate::systeme::{dire, privilegie, sortie};
 use serde::Serialize;
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use tauri::Emitter;
 
 const DEPOT: &str = "Grenofar/grenOS";
 const PROGRAMME: &str = "/usr/bin/grenos-console";
+const PAQUET: &str = "/usr/lib/grenos/grenos-console-paquet";
 
 fn maison() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/root".into()))
@@ -76,49 +79,47 @@ fn avancer(app: &tauri::AppHandle, part: u32, texte: &str) {
     let _ = app.emit("mode-jeu", Avance { part, texte: texte.into(), fin: false, bien: false });
 }
 
-/// Installer (ou mettre à jour) : la dernière version publiée, téléchargée
-/// depuis GitHub seulement, somme SHA-256 vérifiée, installée, effacée.
+/// Ce qu'une ligne de grenos-console-paquet veut dire.
+#[derive(Debug, PartialEq)]
+enum Ligne { Etape(u32, String), Fin(bool, String), Autre }
+
+fn lire_ligne(l: &str) -> Ligne {
+    let coupe = |r: &str| r.split_once(' ').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((r.to_string(), String::new()));
+    if let Some(r) = l.strip_prefix("@etape ") {
+        let (p, t) = coupe(r);
+        return Ligne::Etape(p.parse().unwrap_or(0).min(100), t);
+    }
+    if let Some(r) = l.strip_prefix("@fin ") {
+        let (v, t) = coupe(r);
+        return Ligne::Fin(v == "ok", t);
+    }
+    Ligne::Autre
+}
+
+/// Installer (ou mettre à jour) : la dernière version publiée. C'est
+/// grenos-console-paquet, en administrateur, qui télécharge, vérifie et
+/// installe. La fenêtre ne lui donne aucun fichier : elle gardait le paquet
+/// dans le dossier de la personne, où un autre programme pouvait l'échanger
+/// entre la vérification et l'installation (26 décembre).
 #[tauri::command]
 pub fn mode_jeu_installer(app: tauri::AppHandle) -> Result<(), String> {
     std::thread::spawn(move || {
-        let resultat = (|| -> Result<String, String> {
-            avancer(&app, 3, "Je cherche la dernière version sur GitHub…");
-            let v = derniere_version()?;
-            let dossier = maison().join(".cache/grenos/console");
-            fs::create_dir_all(&dossier).map_err(|e| e.to_string())?;
-            let nom = format!("grenos-console_{v}_amd64.deb");
-            let base = format!("https://github.com/{DEPOT}/releases/download/console-v{v}");
-            let deb = dossier.join(&nom);
-            let sommes = dossier.join("SHA256SUMS");
-            avancer(&app, 12, &format!("Téléchargement de grenOS Console {v} depuis GitHub…"));
-            for (url, chemin) in [(format!("{base}/{nom}"), &deb), (format!("{base}/SHA256SUMS"), &sommes)] {
-                let ok = Command::new("curl").args(["-fsSL", "--proto", "=https", "--max-time", "300", "-o"]).arg(chemin).arg(&url)
-                    .stdin(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
-                if !ok { return Err("Le téléchargement a échoué. Vérifie la connexion.".into()); }
+        avancer(&app, 1, "Le mot de passe administrateur peut être demandé.");
+        let p = privilegie();
+        let mut fin = None;
+        if let Ok(mut e) = Command::new(&p[0]).args(&p[1..]).args([PAQUET, "installer"])
+            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
+        {
+            for l in e.stdout.take().into_iter().flat_map(|s| BufReader::new(s).lines()).map_while(Result::ok) {
+                match lire_ligne(&l) {
+                    Ligne::Etape(part, texte) => avancer(&app, part, &texte),
+                    Ligne::Fin(bien, texte) => fin = Some((bien, texte)),
+                    Ligne::Autre => {}
+                }
             }
-            avancer(&app, 65, "Vérification du fichier…");
-            let attendu = fs::read_to_string(&sommes).unwrap_or_default().lines()
-                .find(|l| l.ends_with(&nom)).and_then(|l| l.split_whitespace().next()).map(String::from)
-                .ok_or("La somme de contrôle manque sur GitHub : rien n'est installé.")?;
-            let calcule = sortie("sha256sum", &[&deb.to_string_lossy()]).split_whitespace().next().unwrap_or("").to_string();
-            if calcule != attendu {
-                let _ = fs::remove_file(&deb);
-                return Err("Le fichier téléchargé ne correspond pas : rien n'est installé.".into());
-            }
-            avancer(&app, 75, "Installation… le mot de passe administrateur peut être demandé.");
-            let p = privilegie();
-            let ok = Command::new(&p[0]).args(&p[1..]).args(["apt-get", "install", "-y"]).arg(&deb)
-                .stdin(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
-            let _ = fs::remove_file(&deb);
-            let _ = fs::remove_file(&sommes);
-            let _ = fs::remove_dir(&dossier);
-            if !ok { return Err("L'installation a été refusée ou a échoué : rien n'a changé.".into()); }
-            Ok(v)
-        })();
-        let (bien, texte) = match resultat {
-            Ok(v) => (true, format!("grenOS Console {v} est installée.")),
-            Err(e) => (false, e),
-        };
+            let _ = e.wait();
+        }
+        let (bien, texte) = fin.unwrap_or((false, "L'installation a été refusée ou a échoué : rien n'a changé.".into()));
         dire(&format!("mode jeu : {texte}"));
         let _ = app.emit("mode-jeu", Avance { part: 100, texte, fin: true, bien });
     });
@@ -178,6 +179,14 @@ pub fn mode_jeu_ouvrir() -> Result<(), String> {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn les_lignes_du_programme() {
+        assert_eq!(lire_ligne("@etape 65 Vérification du fichier…"), Ligne::Etape(65, "Vérification du fichier…".into()));
+        assert_eq!(lire_ligne("@fin ok grenOS Console 0.7.0 est installée."), Ligne::Fin(true, "grenOS Console 0.7.0 est installée.".into()));
+        assert_eq!(lire_ligne("@fin echec Vérifie la connexion."), Ligne::Fin(false, "Vérifie la connexion.".into()));
+        assert_eq!(lire_ligne("Réception de :1 http://…"), Ligne::Autre);
+    }
 
     #[test]
     fn versions() {

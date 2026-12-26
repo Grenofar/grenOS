@@ -592,8 +592,23 @@ update-mime-database /usr/share/mime >/dev/null 2>&1 || true
 # toute authentification — la connexion, sudo, polkit. pam-auth-update
 # --package n'active que les profils « Default: yes » que l'administrateur
 # n'a pas désactivés lui-même.
-if [ -f /usr/share/pam-configs/grenos-cle-securite ] &&    ls /lib/*/security/pam_u2f.so /usr/lib/*/security/pam_u2f.so >/dev/null 2>&1; then
-    pam-auth-update --package >/dev/null 2>&1         && echo "grenos: cle de securite proposee a l'authentification (pam_u2f, facultative)"
+if [ -f /usr/share/pam-configs/grenos-cle-securite ] && \
+   ls /lib/*/security/pam_u2f.so /usr/lib/*/security/pam_u2f.so >/dev/null 2>&1; then
+    pam-auth-update --package >/dev/null 2>&1 \
+        && echo "grenos: cle de securite proposee a l'authentification (pam_u2f, facultative)"
+fi
+# LA LISTE DES CLÉS N'EST PLUS DANS LE DOSSIER DE LA PERSONNE (26 décembre,
+# voir grenos-cle-securite) : n'importe quel programme de la session pouvait y
+# ajouter la sienne et devenir administrateur. Sur une machine dont on a
+# modifié /etc/pam.d à la main, pam-auth-update refuse d'y toucher et
+# l'ancienne ligne resterait : on la corrige alors directement. NOTRE ligne
+# seulement, reconnue à sa phrase : une clé exigée par un réglage à soi, dont
+# on viderait la liste, enfermerait la personne dehors.
+COMMUN=${GRENOS_PAM_COMMUN:-/etc/pam.d/common-auth}
+if grep 'pam_u2f\.so.*Touche ta cle de securite' "$COMMUN" 2>/dev/null | grep -qv 'authfile='; then
+    sed -i '/pam_u2f\.so.*Touche ta cle de securite/{/authfile=/!s#pam_u2f\.so#pam_u2f.so authfile=/etc/grenos/cles-securite#}' "$COMMUN" \
+        && echo "grenos: $COMMUN lit desormais les cles de securite dans /etc/grenos" \
+        || echo "grenos: attention : $COMMUN lit encore les cles de securite dans le dossier de la personne"
 fi
 
 echo "grenos: systeme branche"

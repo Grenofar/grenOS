@@ -32,7 +32,9 @@ if [ "$#" -lt 2 ]; then
     exit 2
 fi
 
-NOM="$1"
+# Une seule ligne : il s'écrit aussi en commentaire dans le script, et une
+# deuxième ligne y serait une commande lancée en administrateur.
+NOM=$(printf '%s' "$1" | tr -d '\000-\037\177')
 shift
 
 # `/var/lib`, et surtout pas `/run`.
