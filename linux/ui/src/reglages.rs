@@ -416,25 +416,37 @@ pub fn reglages_barre(disposition: String) -> Result<String, String> {
     })
 }
 
-/// Le dock qui se cache (25 décembre) : oui, sauf « non » dans
-/// ~/.config/grenos/dock-cache. Le dock relit ce fichier au signal du thème :
-/// pas besoin de le relancer.
-#[tauri::command]
-pub fn reglages_dock_cache_lire() -> bool {
-    let maison = std::env::var("HOME").unwrap_or_default();
-    lire(&format!("{maison}/.config/grenos/dock-cache")).trim() != "non"
+/// Quel dock (26 décembre) : « vif », celui de base, s'ouvre dès qu'on vise la
+/// place du trait ; « trait », l'ancien, montre d'abord le trait ; « fixe »
+/// reste toujours affiché. C'est ~/.config/grenos/dock-cache, avec les mêmes
+/// mots que natif::repli::version : « non » (toujours affiché) existait avant.
+fn version_dock_de(texte: &str) -> &'static str {
+    match texte.trim() {
+        "non" => "fixe",
+        "trait" => "trait",
+        _ => "vif",
+    }
 }
 
 #[tauri::command]
-pub fn reglages_dock_cache(actif: bool) -> Result<String, String> {
-    crate::systeme::ecrire_reglage("dock-cache", if actif { "oui" } else { "non" })?;
+pub fn reglages_dock_version_lire() -> String {
+    let maison = std::env::var("HOME").unwrap_or_default();
+    version_dock_de(&lire(&format!("{maison}/.config/grenos/dock-cache"))).to_string()
+}
+
+/// Le dock relit ce fichier au signal du thème : pas besoin de le relancer.
+#[tauri::command]
+pub fn reglages_dock_version(version: String) -> Result<String, String> {
+    let (mot, phrase) = match version.as_str() {
+        "vif" => ("oui", "Le dock se range tout seul. Glisse la souris en bas, au milieu : il s'ouvre tout de suite."),
+        "trait" => ("trait", "L'ancien dock : touche le bas de l'écran, un trait apparaît, et passer dessus fait sortir le dock."),
+        "fixe" => ("non", "Le dock reste toujours affiché, et les fenêtres s'arrêtent au-dessus."),
+        _ => return Err("Version du dock inconnue.".into()),
+    };
+    crate::systeme::ecrire_reglage("dock-cache", mot)?;
     let _ = Command::new("pkill").args(["-USR1", "-f", "grenos-shell-natif"]).status();
-    dire(&format!("reglages : dock {}", if actif { "qui se cache" } else { "toujours affiche" }));
-    Ok(if actif {
-        "Le dock se range 3 secondes après ton départ. Touche le bas de l'écran : un trait apparaît, passe dessus pour le faire sortir.".into()
-    } else {
-        "Le dock reste toujours affiché, et les fenêtres s'arrêtent au-dessus.".into()
-    })
+    dire(&format!("reglages : dock {version}"));
+    Ok(phrase.into())
 }
 
 /// Les dispositions en glissant une fenêtre (20 novembre) : allumées sauf
@@ -650,6 +662,14 @@ mod essais {
         assert!(reste.contains("telephone"), "le reste du fichier ne bouge pas");
         assert!(sans_cle_acces(contenu, "Z").is_none());
         assert!(cles_acces_publiques("").is_empty());
+    }
+
+    #[test]
+    fn la_version_du_dock_garde_les_anciens_reglages() {
+        assert_eq!(version_dock_de(""), "vif", "de base");
+        assert_eq!(version_dock_de("oui\n"), "vif");
+        assert_eq!(version_dock_de("trait\n"), "trait");
+        assert_eq!(version_dock_de("non\n"), "fixe");
     }
 
     #[test]

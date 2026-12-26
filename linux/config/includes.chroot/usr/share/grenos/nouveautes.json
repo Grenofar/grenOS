@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-26-dock-ouverture-vive",
+      "date": "2026-12-26",
+      "genre": "nouveaute",
+      "titre": "Le dock s'ouvre dès que tu vises sa place",
+      "texte": "Glisse la souris en bas, au milieu : le dock sort tout de suite, sans montrer le trait d'abord. Le trait se voit quand le dock se referme, ou quand tu touches le bas de l'écran à côté. Un clic donné pendant qu'il monte va encore à ton application, et le fait redescendre. Rien ne sort par-dessus un jeu en plein écran. Tu préfères l'ancien ? Réglages, Apparence, « Version du dock » : l'ancien avec le trait d'abord, ou le dock toujours affiché."
+    },
+    {
       "id": "2026-12-26-grenplace-file",
       "date": "2026-12-26",
       "genre": "nouveaute",
@@ -41,7 +48,7 @@
       "date": "2026-12-25",
       "genre": "nouveaute",
       "titre": "Le dock se cache et devient un trait",
-      "texte": "Trois secondes après le départ de la souris, le dock se transforme en un trait, puis s'efface : tes fenêtres prennent tout l'écran. Touche le bas de l'écran pour revoir le trait, passe dessus et le dock ressort par-dessus l'application. Le trait est blanc sur un fond sombre, noir sur un fond clair. Les boutons en bas des applications restent cliquables, et un clic à côté du dock le range tout de suite. Rien ne sort par-dessus un jeu en plein écran. Pour garder le dock affiché : Réglages, Apparence, « Cacher le dock tout seul »."
+      "texte": "Trois secondes après le départ de la souris, le dock se transforme en un trait, puis s'efface : tes fenêtres prennent tout l'écran. Touche le bas de l'écran pour revoir le trait, passe dessus et le dock ressort par-dessus l'application. Le trait est blanc sur un fond sombre, noir sur un fond clair. Les boutons en bas des applications restent cliquables, et un clic à côté du dock le range tout de suite. Rien ne sort par-dessus un jeu en plein écran. Pour garder le dock affiché : Réglages, Apparence, « Version du dock »."
     },
     {
       "id": "2026-12-25-barre-relancee",

@@ -303,8 +303,8 @@
         { const nom = (window.APERCU_APPLIS.find((x) => x.identifiant === a.identifiant) || {}).nom || a.identifiant;
           window.APERCU_APPLIS = window.APERCU_APPLIS.filter((x) => x.identifiant !== a.identifiant);
           return { fait: `${nom} est désinstallée.`, souci: "", raccourcis: a.identifiant === "com.discordapp.Discord" ? 1 : 0 }; }
-      case "reglages_dock_cache_lire": return true;
-      case "reglages_dock_cache": return a.actif ? "Le dock se range 3 secondes après ton départ." : "Le dock reste toujours affiché.";
+      case "reglages_dock_version_lire": return "vif";
+      case "reglages_dock_version": return { vif: "Le dock se range tout seul. Glisse la souris en bas, au milieu : il s'ouvre tout de suite.", trait: "L'ancien dock : touche le bas de l'écran, un trait apparaît, et passer dessus fait sortir le dock.", fixe: "Le dock reste toujours affiché, et les fenêtres s'arrêtent au-dessus." }[a.version];
       case "reglages_dispositions_lire": return true;
       case "reglages_dispositions": return "En faisant glisser une fenêtre vers le haut, la barre des dispositions apparaît.";
       case "reglages_barre_lire": return window.APERCU_BARRE || "dock";
