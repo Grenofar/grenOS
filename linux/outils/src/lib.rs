@@ -24,6 +24,7 @@ pub mod pont;
 pub mod premier;
 pub mod reglages;
 pub mod sante;
+pub mod sauvegarde;
 pub mod sober;
 pub mod steam;
 pub mod trousseau;

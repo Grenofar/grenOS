@@ -163,6 +163,9 @@ jobs:
       # jamais sur un portable, et toujours 0 (LightDM).
       - name: Verr Num allume tout seul, 7 cas
         run: sh linux/tools/essai-verr-num.sh
+      # 26 decembre : le pare-feu et le clavier de Reglages, avec un faux ufw.
+      - name: Le pare-feu et le clavier des Reglages, 17 cas
+        run: sh linux/tools/essai-parefeu-clavier.sh
       # 9 decembre : les programmes Rust de linux/outils (ce qui etait en
       # Python), compiles dans Debian avec le Rust de la construction, et
       # leurs essais (`cargo test`). Avant les essais qui s en servent.

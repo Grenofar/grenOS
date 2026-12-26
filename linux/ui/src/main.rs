@@ -20,6 +20,7 @@ mod agenda;
 mod horloge;
 mod fichiers;
 mod reglages;
+mod reglages_pc;
 mod desinstaller;
 mod jeux;
 mod grenplace;
@@ -517,6 +518,14 @@ fn main() {
             reglages::reglages,
             reglages::reglages_signatures,
             reglages::reglages_partitions_agir,
+            reglages_pc::reglages_parefeu,
+            reglages_pc::reglages_sauvegarde,
+            reglages_pc::reglages_sauvegarde_regler,
+            reglages_pc::reglages_sauvegarde_maintenant,
+            reglages_pc::reglages_clavier,
+            reglages_pc::reglages_clavier_choisir,
+            reglages_pc::reglages_souris,
+            reglages_pc::reglages_souris_regler,
             desinstaller::reglages_applications,
             desinstaller::reglages_desinstaller_apercu,
             desinstaller::reglages_desinstaller,
@@ -552,6 +561,12 @@ fn main() {
             grenplace::grenplace_catalogue,
             grenplace::grenplace_retards,
             grenplace::grenplace_installe,
+            grenplace::grenplace_details,
+            grenplace::grenplace_ouvrir,
+            grenplace::grenplace_gerer,
+            installer::installations,
+            installer::installation_retirer,
+            installer::installations_ranger,
             hub::hub_etat,
             hub::hub_diagnostic,
             taches::taches_mesure,
@@ -611,7 +626,8 @@ fn main() {
             // La dernière fenêtre fermée par la personne (code absent) ne
             // termine pas le résident ; un `exit()` demandé, si.
             if let tauri::RunEvent::ExitRequested { api, code: None, .. } = evenement {
-                if RESIDENT.load(std::sync::atomic::Ordering::SeqCst) {
+                // Ni celui qui installe encore : la file finit, puis il s'en va.
+                if RESIDENT.load(std::sync::atomic::Ordering::SeqCst) || installer::occupe() {
                     api.prevent_exit();
                 }
             }

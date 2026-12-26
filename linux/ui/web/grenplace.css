@@ -16,13 +16,50 @@ body[data-page="grenplace"] { overflow: hidden; }
 .gp-colonne .tete h1 { font-size: 24px; }
 .gp-recherche { padding: 11px 15px; font-size: 15px; }
 .gp-liste { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
-.gp-fiche { display: flex; align-items: center; gap: 16px; padding: 14px 16px; }
+.gp-fiche { display: flex; align-items: center; gap: 12px; padding: 6px 16px 6px 6px; flex: none; }
+/* La fiche s'ouvre en cliquant dessus : un vrai bouton, donc au clavier aussi. */
+.gp-corps { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; padding: 8px 10px; border: none; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gp-corps:hover strong { color: var(--accent-clair); }
+.gp-gestes { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.gp-avance { width: 130px; display: flex; flex-direction: column; gap: 4px; align-items: stretch; text-align: right; }
+.gp-rate { color: var(--danger); font-weight: 650; }
 .gp-logo, .gp-tuile { flex: none; width: 48px; height: 48px; border-radius: 12px; }
 .gp-logo { object-fit: contain; }
 .gp-tuile { display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 24px; }
 .gp-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.gp-texte p { margin: 0; color: var(--texte-2); font-size: 13.5px; line-height: 1.4; }
+.gp-texte .etiquette, .gp-fait .etiquette { margin: 0; }
+.gp-description { color: var(--texte-2); font-size: 13.5px; line-height: 1.4; }
 .gp-installe { display: inline-flex; align-items: center; gap: 6px; color: var(--reussi); font-weight: 650; padding: 0 8px; }
 .gp-installe svg { width: 16px; height: 16px; }
 .gp-tete-maj { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.gp-nombre { color: var(--texte-3); font-size: 12px; font-weight: 600; }
+
+/* La file d'installation (26 décembre), en bas : on continue de choisir. */
+.gp-file { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
+.gp-file[hidden], .gp-file-liste[hidden], .gp-file .progression[hidden], .gp-file .bouton[hidden] { display: none; }
+.gp-file-tete, .gp-file-ligne { display: flex; align-items: center; gap: 12px; }
+.gp-file-tete > strong, .gp-file-ligne > strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-file-liste { list-style: none; margin: 0; padding: 0; max-height: 34vh; overflow: auto; display: flex; flex-direction: column; }
+.gp-file-liste li { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--bord); }
+.gp-file-liste .journal { max-height: 140px; overflow: auto; }
+
+/* La fiche complète. */
+.cx-dialogue.gp-grande { width: min(860px, calc(100vw - 48px)); max-width: none; max-height: calc(100vh - 48px); display: flex; flex-direction: column; gap: 14px; overflow: hidden; text-align: left; }
+.gp-haut { display: flex; align-items: center; gap: 14px; }
+.gp-haut h2 { margin: 0; }
+.gp-details { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 14px; padding-right: 6px; }
+.gp-details > * { margin: 0; flex: none; }
+.gp-details h3 { font-size: 15px; }
+.gp-long { white-space: pre-line; line-height: 1.55; color: var(--texte-2); user-select: text; -webkit-user-select: text; }
+.gp-captures { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.gp-capture { flex: none; padding: 0; border: 1px solid var(--bord); border-radius: 12px; overflow: hidden; background: var(--surface); cursor: zoom-in; }
+.gp-capture img { display: block; height: 190px; width: auto; min-width: 120px; object-fit: contain; }
+.gp-capture.grande { cursor: zoom-out; }
+.gp-capture.grande img { height: min(440px, 52vh); max-width: 780px; }
+.gp-faits { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.gp-fait { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.gp-permissions { padding-left: 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 24px; color: var(--texte-2); }
+.gp-permissions .large { color: var(--texte); font-weight: 650; }
+.gp-alerte { padding: 10px 14px; border-radius: 10px; color: var(--texte); background: color-mix(in srgb, var(--danger) 16%, transparent); }
 @media (max-width: 720px) { .page-grenplace { grid-template-columns: 1fr; } .gp-volet { flex-direction: row; overflow-x: auto; padding: 4px; } .gp-volet hr { display: none; } .gp-volet button { border-radius: 8px; white-space: nowrap; } .gp-volet button.actif::before { display: none; } }
+@media (max-width: 720px) { .gp-haut, .gp-fiche { flex-wrap: wrap; } }

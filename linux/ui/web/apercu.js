@@ -171,14 +171,44 @@
         { slug: "steam", nom: "Steam", rayon: "Jeux", editeur: "Valve", description: "Des milliers de jeux, dont beaucoup de jeux Windows qui tournent ici.", logo: "https://dl.flathub.org/repo/appstream/x86_64/icons/128x128/com.valvesoftware.Steam.png", source: "flatpak", identifiant: "com.valvesoftware.Steam", installe: true },
         { slug: "gimp", nom: "GIMP", rayon: "Création", editeur: "GIMP", description: "Retoucher des photos, dessiner.", logo: "", source: "flatpak", identifiant: "org.gimp.GIMP", installe: false },
         { slug: "grenserveurs", nom: "GrenServeurs", rayon: "Système", editeur: "grenOS", description: "Gérer tous tes serveurs depuis ton PC, ou faire de ce PC un serveur.", logo: "https://raw.githubusercontent.com/Grenofar/grenOS/main/serveur/app/icons/icon.png", source: "apt", identifiant: "grenserveurs", installe: false },
+        { slug: "audacity", nom: "Audacity", rayon: "Création", editeur: "Muse Group", description: "Enregistrer et couper du son.", logo: "", source: "flatpak", identifiant: "org.audacityteam.Audacity", installe: false },
+        { slug: "claude", nom: "Claude Desktop", rayon: "Intelligence artificielle", editeur: "Anthropic", description: "Claude dans sa propre fenêtre.", logo: "", source: "apt", identifiant: "claude-desktop", installe: false, editeur_direct: true },
         { slug: "libreoffice", nom: "LibreOffice", rayon: "Bureautique", editeur: "The Document Foundation", description: "Textes, tableurs, présentations.", logo: "", source: "apt", identifiant: "libreoffice", installe: false }] };
       case "grenplace_retards": await attendre(900); return ["steam"];
+      // La file de installer.rs, en faux : l'une après l'autre. « audacity » échoue.
       case "installer": {
-        const e = window.APERCU_ECOUTE || {};
-        (async () => { for (const p of [10, 35, 70, 100]) { await attendre(400); e.installation && e.installation({ cle: a.cle, part: p, ligne: `Téléchargement ${p} %`, texte: null, fin: false, bien: false }); }
-          e.installation && e.installation({ cle: a.cle, part: 100, ligne: null, texte: `${a.nom} est installé. Il est dans le menu.`, fin: true, bien: true }); })();
+        const f = (window.APERCU_FILE = window.APERCU_FILE || []);
+        const dire = (x) => { const e = window.APERCU_ECOUTE || {}; e.installation && e.installation({ part: null, ligne: null, texte: null, fin: false, bien: false, ...x }); };
+        const t = { cle: a.cle, nom: a.nom, source: a.source, identifiant: a.identifiant, mise_a_jour: !!a.miseAJour, etat: "attente", part: 0, texte: "En attente", detail: "" };
+        f.push(t);
+        window.APERCU_TOUR = (window.APERCU_TOUR || Promise.resolve()).then(async () => {
+          if (!f.includes(t)) return;
+          t.etat = "cours";
+          for (const p of [2, 10, 35, 70, 92]) { await attendre(window.APERCU_PAS || 400); t.part = p; dire({ cle: a.cle, part: p, ligne: `Téléchargement ${p} %`, texte: "Téléchargement et installation…" }); }
+          const bien = a.identifiant !== "org.audacityteam.Audacity";
+          t.etat = bien ? "fait" : "echec"; t.part = 100;
+          t.texte = bien ? (a.miseAJour ? `${a.nom} est à jour.` : `${a.nom} est installé. Il est dans le menu.`) : "L'installation s'est arrêtée. Le détail est ci-dessous.";
+          dire({ cle: a.cle, part: 100, texte: t.texte, fin: true, bien });
+        });
         return null;
       }
+      case "installations": return (window.APERCU_FILE || []).map((t) => ({ ...t }));
+      case "installation_retirer": {
+        window.APERCU_FILE = window.APERCU_FILE || [];
+        const i = window.APERCU_FILE.findIndex((t) => t.cle === a.cle && t.etat === "attente");
+        if (i < 0) throw "Elle a déjà commencé.";
+        window.APERCU_FILE.splice(i, 1);
+        (window.APERCU_ECOUTE || {}).installation({ cle: a.cle, part: null, ligne: null, texte: "Retirée de la file.", fin: true, bien: false });
+        return null;
+      }
+      case "installations_ranger": { const f = window.APERCU_FILE || []; f.splice(0, f.length, ...f.filter((t) => t.etat === "attente" || t.etat === "cours")); return null; }
+      case "grenplace_ouvrir": case "grenplace_gerer": return null;
+      case "grenplace_details": await attendre(500);
+        if (a.source === "apt") return { description: "Une suite bureautique complète : textes, tableurs, présentations.", captures: [], version: "26.8.3", telecharger: "210 Mo", place: "804 Mo", site: "https://www.libreoffice.org/" };
+        return { description: "GIMP est un logiciel libre de retouche d'images.\n• Calques, masques et filtres\n• Lit les fichiers Photoshop", version: "3.2.8", licence_libre: true, verifie: true, abandonnee: a.identifiant.includes("audacity"),
+          captures: [1, 2, 3].map((n) => ({ petite: `https://dl.flathub.org/media/org/gimp/GIMP/800933a572869e1c8daee367dc2287cb/screenshots/image-${n}_752x423@1.png`, grande: `https://dl.flathub.org/media/org/gimp/GIMP/800933a572869e1c8daee367dc2287cb/screenshots/image-${n}_1248x702@1.png` })),
+          telecharger: "103 Mo", place: "269 Mo", site: "https://www.gimp.org/",
+          permissions: [{ texte: "Tous tes fichiers", large: true }, { texte: "Internet et le réseau", large: false }, { texte: "Tes appareils branchés : manettes, caméra…", large: false }] };
       // #preparer:maj, #preparer:redemarrer, #preparer:tourne, #preparer:pascal
       case "preparer_etat": {
         const cas = location.hash.split(":")[1] || "maj";
@@ -222,6 +252,24 @@
       }
       case "reglages_partitions_agir": await attendre(1500); window.APERCU_PARTITIONS_AGIR = a;
         return a.geste === "donner" ? { ...(await window.APERCU("reglages", { fonction: "reglages_partitions" })), fait: "Place donnée à grenOS : /mnt/Stockage, ouverte à chaque démarrage." } : { souci: "Annulé : le mot de passe n'a pas été donné." };
+      // 26 décembre : pare-feu, sauvegardes, clavier et souris. ?serveur : un PC
+      // qui refuse le pare-feu ; ?pave : un portable ; ?disque : une clé branchée.
+      case "reglages_parefeu": await attendre(700);
+        if (location.search.includes("serveur")) throw "Ce PC est un serveur GrenServeurs : allumer le pare-feu ici couperait les PC qui y sont reliés. Rien n'a changé.";
+        return a.actif ? "Le pare-feu est allumé." : "Le pare-feu est éteint.";
+      case "reglages_sauvegarde": case "reglages_sauvegarde_regler": case "reglages_sauvegarde_maintenant": {
+        if (commande === "reglages_sauvegarde_maintenant") await attendre(1200);
+        const la = location.search.includes("disque");
+        const n = (window.APERCU_COPIES = (window.APERCU_COPIES || 3) + (commande === "reglages_sauvegarde_maintenant" ? 1 : 0));
+        return { active: commande === "reglages_sauvegarde_regler" ? a.actif : false, presente: true, disque: la ? "/media/lea/COPIES" : "", copies: la ? n : 0,
+          dossier: "/media/lea/COPIES/grenOS-sauvegardes/grenos-lea", derniere: la ? "26/12/2026 à 01:30" : null, chiffre: false, fait: true,
+          detail: "copie 2026-12-26_0130 sur COPIES — 5 dossier(s), restauration verifiee sur Documents/lettre.odt" };
+      }
+      case "reglages_clavier": return { claviers: DONNEES.claviers.map((c) => c.nom), actuel: 0, disposition: "fr" };
+      case "reglages_clavier_choisir": await attendre(500); return `C'est fait : ${DONNEES.claviers[a.index].nom}. L'écran de connexion le prend aussi, au prochain démarrage.`;
+      case "reglages_souris": return { souris: 1, paves: location.search.includes("pave") ? 1 : 0, vitesse: 0, naturel: false, pave_naturel: true, pave_toucher: false };
+      case "reglages_souris_regler": return null;
+      case "grenplace_installe": return false;
       case "reglages_reseau": return "connecté";
       case "reglages_compte": return { protege: false, adresse: "lea@grenos", nom: "Léa" };
       case "reglages_parcourir_fond": return "/usr/share/backgrounds/aurore.png";

@@ -365,6 +365,18 @@ pub mod securite {
         }
     }
 
+    /// Le pare-feu (ufw) est-il allumé ? Lu dans son fichier, lisible par
+    /// tous : pas besoin d'être administrateur pour le savoir.
+    pub fn pare_feu_actif() -> bool {
+        ufw_actif(&crate::commun::lire("/etc/ufw/ufw.conf"))
+    }
+
+    pub fn ufw_actif(conf: &str) -> bool {
+        conf.lines().any(|l| {
+            l.trim().split_once('=').is_some_and(|(k, v)| k.trim() == "ENABLED" && v.trim().trim_matches('"').eq_ignore_ascii_case("yes"))
+        })
+    }
+
     /// Une phrase qui dit où on en est, et qui ne ment pas.
     pub fn resume() -> String {
         if !present() {
@@ -382,6 +394,15 @@ pub mod securite {
         #[test]
         fn la_date() {
             assert_eq!(super::date_utc(1796415420), "2026-12-04 20:17");
+        }
+
+        #[test]
+        fn le_pare_feu() {
+            assert!(super::ufw_actif("# ufw.conf\nENABLED=yes\nLOGLEVEL=low\n"));
+            assert!(super::ufw_actif("ENABLED = \"yes\""));
+            assert!(!super::ufw_actif("ENABLED=no\n"));
+            assert!(!super::ufw_actif("#ENABLED=yes\n"));
+            assert!(!super::ufw_actif(""));
         }
     }
 }
