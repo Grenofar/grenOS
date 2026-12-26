@@ -7,7 +7,7 @@
 -->
 <policyconfig>
   <vendor>grenOS</vendor>
-  <action id="fr.grenos.console-paquet">
+  <action id="fr.grenos.mode-jeu-paquet">
     <description>Install grenOS Console</description>
     <description xml:lang="fr">Installer grenOS Console</description>
     <message>Your password is required to install grenOS Console</message>
@@ -18,6 +18,6 @@
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_admin</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/grenos/grenos-console-paquet</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/grenos/grenos-mode-jeu-paquet</annotate>
   </action>
 </policyconfig>

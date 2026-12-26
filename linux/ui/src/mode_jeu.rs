@@ -5,7 +5,7 @@
 //! ne clique « Installer », rien n'est téléchargé ni posé. Le paquet
 //! (grenos-console_<v>_amd64.deb) vient des versions publiées du dépôt
 //! GitHub de grenOS — étiquette « console-v<v> », avec son SHA256SUMS — et
-//! de nulle part ailleurs : grenos-console-paquet s'en charge, en
+//! de nulle part ailleurs : grenos-mode-jeu-paquet s'en charge, en
 //! administrateur. Voir linux/console/README.md.
 
 use crate::systeme::{dire, privilegie, sortie};
@@ -18,7 +18,7 @@ use tauri::Emitter;
 
 const DEPOT: &str = "Grenofar/grenOS";
 const PROGRAMME: &str = "/usr/bin/grenos-console";
-const PAQUET: &str = "/usr/lib/grenos/grenos-console-paquet";
+const PAQUET: &str = "/usr/lib/grenos/grenos-mode-jeu-paquet";
 
 fn maison() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/root".into()))
@@ -79,7 +79,7 @@ fn avancer(app: &tauri::AppHandle, part: u32, texte: &str) {
     let _ = app.emit("mode-jeu", Avance { part, texte: texte.into(), fin: false, bien: false });
 }
 
-/// Ce qu'une ligne de grenos-console-paquet veut dire.
+/// Ce qu'une ligne de grenos-mode-jeu-paquet veut dire.
 #[derive(Debug, PartialEq)]
 enum Ligne { Etape(u32, String), Fin(bool, String), Autre }
 
@@ -97,7 +97,7 @@ fn lire_ligne(l: &str) -> Ligne {
 }
 
 /// Installer (ou mettre à jour) : la dernière version publiée. C'est
-/// grenos-console-paquet, en administrateur, qui télécharge, vérifie et
+/// grenos-mode-jeu-paquet, en administrateur, qui télécharge, vérifie et
 /// installe. La fenêtre ne lui donne aucun fichier : elle gardait le paquet
 /// dans le dossier de la personne, où un autre programme pouvait l'échanger
 /// entre la vérification et l'installation (26 décembre).

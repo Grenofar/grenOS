@@ -106,7 +106,7 @@ for a; do :; done
 echo "apt-get $a $(stat -c %a "$(dirname "$a")") $(dpkg-deb -f "$a" Package)" >> "$T/journal"
 FAUX
 chmod +x "$T/bin/curl" "$T/bin/apt-get"
-console() { : > "$T/journal"; sh "$L/grenos-console-paquet" "$@" 2>/dev/null | tail -n 1; }
+console() { : > "$T/journal"; sh "$L/grenos-mode-jeu-paquet" "$@" 2>/dev/null | tail -n 1; }
 paquet grenos-console
 juste "la derniere version s installe" "@fin ok grenOS Console 0.7.0 est installée." "$(console installer)"
 juste "depuis un dossier que root seul ecrit" 1 "$(grep -c '^apt-get /var/tmp/grenos-console-[A-Za-z0-9]*/grenos-console_0.7.0_amd64.deb 755 grenos-console$' "$T/journal")"
@@ -121,7 +121,7 @@ juste "une etiquette piegee est ignoree" 0 "$(ETIQUETTE='console-v1.0.0/../../x'
 
 echo "Tout mettre a jour, depuis la Console"
 paquet grenos-console
-printf '#!/bin/sh\nexec sh "%s/grenos-console-paquet" "$@"\n' "$L" > "$T/bin/paquet"
+printf '#!/bin/sh\nexec sh "%s/grenos-mode-jeu-paquet" "$@"\n' "$L" > "$T/bin/paquet"
 printf '#!/bin/sh\necho "@fin ok Le système est à jour."\n' > "$T/bin/preparer"; chmod +x "$T/bin/paquet" "$T/bin/preparer"
 tout() { GRENOS_CONSOLE_PAQUET=${ICI:-$T/bin/paquet} GRENOS_PREPARER="$T/bin/preparer" sh "$RACINE/console/systeme/maj-tout" "$@" 2>/dev/null | grep -E '^@(console|fin)' | tr '\n' '|'; }
 juste "la Console, puis grenOS" "@console ok|@fin ok Le système est à jour.|" "$(tout console)"

@@ -11,7 +11,10 @@
 # reçoit AUCUN fichier : il va chercher la dernière version publiée, dans un
 # dossier que root seul peut écrire, la vérifie et l'installe là.
 #
-#   grenos-console-paquet installer     (administrateur)
+# Ce n'est pas un morceau de la Console, qui reste un paquet à part : c'est
+# l'installateur de Paramètres › Mode jeu (mode_jeu.rs).
+#
+#   grenos-mode-jeu-paquet installer     (administrateur)
 #
 # Il parle par lignes, comme grenos-maj-preparer :
 #   @etape <pour cent> <texte>     @fin ok|echec <texte>
@@ -26,7 +29,7 @@ fin() { printf '@fin %s %s\n' "$1" "$2"; [ "$1" = ok ]; exit; }
 # https seulement, redirections comprises.
 prendre() { curl -fsSL --proto '=https' "$@"; }
 
-[ "$#" -eq 1 ] && [ "$1" = installer ] || { echo "usage : grenos-console-paquet installer" >&2; exit 2; }
+[ "$#" -eq 1 ] && [ "$1" = installer ] || { echo "usage : grenos-mode-jeu-paquet installer" >&2; exit 2; }
 [ "$(id -u)" -eq 0 ] || [ -n "${GRENOS_ESSAI:-}" ] || { echo "Il faut être administrateur." >&2; exit 1; }
 
 etape 3 "Je cherche la dernière version sur GitHub…"

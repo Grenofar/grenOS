@@ -7,7 +7,7 @@
 #
 # grenOS : c'est grenos-maj-preparer, le même programme que la fenêtre « Mises à
 # jour » du bureau. Il télécharge ; l'installation se fait au redémarrage.
-# La Console : grenos-console-paquet, le même que Paramètres › Mode jeu, qui va
+# La Console : grenos-mode-jeu-paquet, le même que Paramètres › Mode jeu, qui va
 # chercher lui-même la version publiée. Ce script ne reçoit plus de fichier
 # (26 décembre) : un programme de la session pouvait lui en donner un à lui,
 # sous une demande de mot de passe qui avait l'air normale.
@@ -18,7 +18,7 @@
 set -u
 export DEBIAN_FRONTEND=noninteractive
 
-PAQUET=${GRENOS_CONSOLE_PAQUET:-/usr/lib/grenos/grenos-console-paquet}
+PAQUET=${GRENOS_CONSOLE_PAQUET:-/usr/lib/grenos/grenos-mode-jeu-paquet}
 PREPARER=${GRENOS_PREPARER:-/usr/lib/grenos/grenos-maj-preparer}
 
 if [ "${1:-}" = console ]; then
