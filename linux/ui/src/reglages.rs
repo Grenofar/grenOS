@@ -416,6 +416,27 @@ pub fn reglages_barre(disposition: String) -> Result<String, String> {
     })
 }
 
+/// Le dock qui se cache (25 décembre) : oui, sauf « non » dans
+/// ~/.config/grenos/dock-cache. Le dock relit ce fichier au signal du thème :
+/// pas besoin de le relancer.
+#[tauri::command]
+pub fn reglages_dock_cache_lire() -> bool {
+    let maison = std::env::var("HOME").unwrap_or_default();
+    lire(&format!("{maison}/.config/grenos/dock-cache")).trim() != "non"
+}
+
+#[tauri::command]
+pub fn reglages_dock_cache(actif: bool) -> Result<String, String> {
+    crate::systeme::ecrire_reglage("dock-cache", if actif { "oui" } else { "non" })?;
+    let _ = Command::new("pkill").args(["-USR1", "-f", "grenos-shell-natif"]).status();
+    dire(&format!("reglages : dock {}", if actif { "qui se cache" } else { "toujours affiche" }));
+    Ok(if actif {
+        "Le dock se range 3 secondes après ton départ. Touche le bas de l'écran : un trait apparaît, passe dessus pour le faire sortir.".into()
+    } else {
+        "Le dock reste toujours affiché, et les fenêtres s'arrêtent au-dessus.".into()
+    })
+}
+
 /// Les dispositions en glissant une fenêtre (20 novembre) : allumées sauf
 /// « non » dans ~/.config/grenos/dispositions. La barre relit ce fichier à
 /// chaque glissement : pas besoin de la relancer.

@@ -12,6 +12,15 @@
 PAUSE=1
 ESSAIS=0
 
+# LE VEILLEUR NE MEURT PLUS D'UN SIGNAL QUI NE LUI EST PAS DESTINÉ (25 décembre).
+# La touche Windows (`grenos-menu`), le thème et le fond d'écran préviennent la
+# barre et le bureau par `pkill -USR1/-USR2 -f grenos-shell`. Notre ligne de
+# commande contient ce même nom : on recevait le signal aussi, et un shell sans
+# réponse prévue en MEURT. Dès le premier appui, plus personne ne veillait :
+# passer de « Barre » à « Dock » dans Réglages arrêtait la barre pour de bon.
+# `:` et non '' : un signal ignoré le resterait pour le programme qu'on lance.
+trap : USR1 USR2
+
 while [ "$ESSAIS" -lt 20 ]; do
     DEBUT=$(date +%s)
     "$@"

@@ -8,6 +8,7 @@ pub mod batterie;
 pub mod dispositions;
 pub mod historique;
 pub mod processus;
+pub mod repli;
 pub mod thermique;
 pub mod fenetres;
 pub mod theme;
@@ -311,6 +312,18 @@ pub fn decouper_maintenant(fenetre: &gtk::Window) {
         let _ = region.union_rectangle(&gtk::cairo::RectangleInt::new(x, y, w, hh));
     }
     cadre.shape_combine_region(Some(&region), 0, 0);
+}
+
+/// Un rectangle aux coins arrondis, en chemin cairo (pour découper).
+pub fn chemin_arrondi(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    use std::f64::consts::PI;
+    let r = r.min(w / 2.0).min(h / 2.0);
+    cr.new_sub_path();
+    cr.arc(x + w - r, y + r, r, -PI / 2.0, 0.0);
+    cr.arc(x + w - r, y + h - r, r, 0.0, PI / 2.0);
+    cr.arc(x + r, y + h - r, r, PI / 2.0, PI);
+    cr.arc(x + r, y + r, r, PI, 1.5 * PI);
+    cr.close_path();
 }
 
 /// Un compositeur tourne-t-il, MAINTENANT, sur l'écran de cette fenêtre ?

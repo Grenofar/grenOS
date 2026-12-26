@@ -530,6 +530,8 @@ fn main() {
             reglages::reglages_parcourir_fond,
             reglages::reglages_dpi_lire,
             reglages::reglages_barre_lire,
+            reglages::reglages_dock_cache_lire,
+            reglages::reglages_dock_cache,
             reglages::reglages_dispositions_lire,
             reglages::reglages_dispositions,
             reglages::reglages_cle_etat,
