@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2026-12-30-dock-range-clics",
+      "date": "2026-12-30",
+      "genre": "correctif",
+      "titre": "Le dock rangé ne prend plus tes clics",
+      "texte": "Quand le dock était rangé, il redevenait parfois cliquable sans se voir, dès qu'une application s'ouvrait ou passait devant : un clic en bas de l'écran lançait une application du dock au lieu d'aller à ta fenêtre, et l'aperçu d'une fenêtre pouvait sortir tout seul. Maintenant, dock rangé, tu cliques vraiment sur ce qu'il y a dessous, et rien ne s'affiche."
+    },
+    {
       "id": "2026-12-26-securite-administrateur",
       "date": "2026-12-26",
       "genre": "correctif",

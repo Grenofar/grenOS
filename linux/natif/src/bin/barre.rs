@@ -940,6 +940,10 @@ impl Barre {
             self.tuiles.pack_start(&self.faire_tuile(t, active, propre), false, false, 0);
         }
         self.tuiles.show_all();
+        // Dock rangé : GTK vient de le rendre cliquable (voir natif::repli).
+        if let Some(r) = self.repli.borrow().as_ref() {
+            r.elements_neufs();
+        }
         // Les réponses lues ci-dessus ont pu faire entrer des événements dans
         // le tampon de x11rb : la prise ne redeviendra pas lisible pour eux.
         // On les vide ici, et on refait une fois de plus s'ils comptaient.
@@ -1033,6 +1037,12 @@ impl Barre {
         let b = self.clone();
         let id = glib::timeout_add_local_once(Duration::from_millis(450), move || {
             *b.minuteur_apercu.borrow_mut() = None;
+            // Dock rangé, souris posée à sa place : pas de bulle au-dessus de
+            // rien (30 décembre, « j'ai l'aperçu de la fenêtre qui s'affiche »
+            // en regardant une image).
+            if b.repli.borrow().as_ref().is_some_and(|r| r.range()) {
+                return;
+            }
             b.montrer_apercu(&t, &bouton);
         });
         *self.minuteur_apercu.borrow_mut() = Some(id);

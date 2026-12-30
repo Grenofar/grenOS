@@ -33,6 +33,17 @@
 //! vif monte dans sa propre couleur. Le trait blanc ne se voit que lorsqu'il se
 //! referme, ou quand on touche le bas de l'écran à côté de sa place.
 //!
+//! RANGÉ, IL RESTAIT CLIQUABLE (30 décembre). Grenofar : « même quand le dock
+//! est replié et caché, c'est encore cliquable, on peut ouvrir les
+//! applications ». Sa zone de clic était bien vidée au rangement ; mais GTK la
+//! rend ENTIÈRE à chaque élément neuf posé dans la fenêtre (une boîte, une
+//! image, un trait n'ont pas de fenêtre à eux : en se réalisant, ils écrivent
+//! leur zone de clic, « aucune », sur celle du dock). Une application qui
+//! s'ouvre ou prend la main fait refaire les tuiles, et le dock invisible
+//! reprenait les clics. On la revide donc juste après avoir refait les tuiles
+//! (`elements_neufs`) ; et pour tout le reste, le serveur X nous prévient quand
+//! elle change (`evenements`).
+//!
 //! L'ANCIENNE VERSION reste au choix dans Réglages › Apparence : le trait
 //! d'abord (`Version::Trait`), ou le dock toujours affiché (`Version::Fixe`).
 //!
@@ -58,6 +69,7 @@ use gtk::prelude::*;
 use gtk::{cairo, gdk, glib};
 use x11rb::connection::Connection;
 use x11rb::protocol::composite::ConnectionExt as _;
+use x11rb::protocol::shape::{self, ConnectionExt as _};
 use x11rb::protocol::xinput::{self, ConnectionExt as _, XIEventMask};
 use x11rb::protocol::xproto::{
     ChangeWindowAttributesAux, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, EventMask, ImageFormat, KeyButMask, MapState, StackMode, Window,
@@ -357,6 +369,19 @@ const ZONE_BORD: i32 = 16;
 /// La place du trait : autant de pixels de part et d'autre du milieu.
 const DEMI_PLACE: i32 = TRAIT_LARGEUR as i32 / 2 + 30;
 
+/// Ce que le serveur X vient de nous dire.
+#[derive(Clone, Copy, Debug, Default)]
+struct Nouvelles {
+    /// La souris est entrée dans la bande, ou à la place du trait.
+    touchee: bool,
+    /// On a cliqué, n'importe où.
+    clic: bool,
+    /// Le compositeur s'est effacé, ou il est revenu.
+    transparence: bool,
+    /// Le dock vient de retrouver sa zone de clic entière.
+    zone_entiere: bool,
+}
+
 struct Bord {
     conn: RustConnection,
     racine: Window,
@@ -438,21 +463,29 @@ impl Bord {
         }
     }
 
-    /// Vide la file : la souris est-elle entrée dans la bande, a-t-on cliqué,
-    /// le compositeur s'est-il effacé ou est-il revenu ?
-    fn evenements(&self) -> (bool, bool, bool) {
-        let (mut touchee, mut clic, mut transparence) = (false, false, false);
+    /// Être prévenu quand la zone de clic de cette fenêtre change.
+    fn surveiller_la_zone(&self, fenetre: &gtk::Window) {
+        if let Some(Ok(f)) = fenetre.window().map(|f| f.downcast::<gdkx11::X11Window>()) {
+            let _ = self.conn.shape_select_input(f.xid() as u32, true);
+            let _ = self.conn.flush();
+        }
+    }
+
+    /// Vide la file : que s'est-il passé depuis la dernière fois ?
+    fn evenements(&self) -> Nouvelles {
+        let mut n = Nouvelles::default();
         while let Ok(Some(ev)) = self.conn.poll_for_event() {
             match ev {
-                Event::EnterNotify(e) => touchee |= e.event == self.bande || e.event == self.place,
+                Event::EnterNotify(e) => n.touchee |= e.event == self.bande || e.event == self.place,
                 // 1, 2, 3 : les vrais boutons ; au-delà, la molette.
-                Event::XinputRawButtonPress(e) => clic |= (1..=3).contains(&e.detail),
-                Event::MapNotify(e) => transparence |= Some(e.window) == self.superposition.get(),
-                Event::UnmapNotify(e) => transparence |= Some(e.window) == self.superposition.get(),
+                Event::XinputRawButtonPress(e) => n.clic |= (1..=3).contains(&e.detail),
+                Event::MapNotify(e) => n.transparence |= Some(e.window) == self.superposition.get(),
+                Event::UnmapNotify(e) => n.transparence |= Some(e.window) == self.superposition.get(),
+                Event::ShapeNotify(e) => n.zone_entiere |= e.shape_kind == shape::SK::INPUT && !e.shaped,
                 _ => {}
             }
         }
-        (touchee, clic, transparence)
+        n
     }
 
     /// Le compositeur s'est-il effacé ? Il peint sur une fenêtre posée devant
@@ -758,12 +791,18 @@ impl Repli {
                 }
             });
         }
+        r.bord.surveiller_la_zone(panneau);
         r.verifier();
         Some(r)
     }
 
     pub fn actif(&self) -> bool {
         self.actif.get()
+    }
+
+    /// Rangé : on ne le voit pas, rien de lui ne doit réagir.
+    pub fn range(&self) -> bool {
+        self.cache.get()
     }
 
     /// Le dock peut-il se cacher, maintenant, et comment ? (compositeur et réglage)
@@ -861,9 +900,14 @@ impl Repli {
     }
 
     fn ecouter(self: &Rc<Self>) {
-        let (touchee, clic, transparence) = self.bord.evenements();
+        let Nouvelles { touchee, clic, transparence, zone_entiere } = self.bord.evenements();
         if !self.actif.get() {
             return;
+        }
+        // Rangé, et GTK vient de le rendre cliquable (des tuiles neuves). La
+        // vider prévient aussi, mais « découpée » : pas de boucle.
+        if zone_entiere {
+            self.elements_neufs();
         }
         if transparence {
             self.suivre_la_transparence();
@@ -1102,10 +1146,28 @@ impl Repli {
     /// Openbox n'a donc rien à replacer, et il revient à l'image près.
     fn replier(&self, oui: bool) {
         self.cache.set(oui);
-        let rien = cairo::Region::create();
-        self.panneau.input_shape_combine_region(if oui { Some(&rien) } else { None });
+        if oui {
+            self.vider_la_zone();
+        } else {
+            self.panneau.input_shape_combine_region(None);
+        }
         self.former_le_dock();
         self.panneau.queue_draw();
+    }
+
+    /// Des éléments neufs viennent d'être posés dans le dock. Rangé, sa zone de
+    /// clic est revidée dans la foulée, avant même que le serveur X le dise :
+    /// l'attendre laissait passer quelques millisecondes, assez pour perdre un
+    /// clic donné juste quand une application passe devant.
+    pub fn elements_neufs(&self) {
+        if self.actif.get() && self.cache.get() {
+            self.vider_la_zone();
+        }
+    }
+
+    /// Plus aucune zone de clic : tout va à ce qu'il y a dessous.
+    fn vider_la_zone(&self) {
+        self.panneau.input_shape_combine_region(Some(&cairo::Region::create()));
     }
 
     /// La découpe du dock, sans transparence seulement : arrondi s'il est sorti
