@@ -9,7 +9,6 @@ Terminal=false
 Categories=Development;Game;
 Keywords=sbox;s&box;sandbox;editor;éditeur;jeu;créer;sbproj;
 MimeType=application/x-sbproj;
-StartupWMClass=sbox-dev
 # Le menu ne montre cette entrée que si s&box est installé
 # (linux/natif/src/applications.rs).
 X-grenOS-Si=sbox

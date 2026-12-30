@@ -105,10 +105,15 @@ pub fn empreinte() -> Option<std::time::SystemTime> {
 
 // ---- Ce qui tourne ----------------------------------------------------------------
 
+/// Les programmes de l'éditeur. Sans projet, sbox-dev devient aussitôt
+/// sbox-launcher, sa fenêtre d'accueil (« Welcome to the s&box editor ») :
+/// même processus, autre nom (vu le 30 décembre).
+pub const PROGRAMMES: [&str; 2] = ["sbox-dev", "sbox-launcher"];
+
 /// L'éditeur est-il ouvert ? (Les programmes d'un Flatpak se voient d'ici.)
 pub fn ouvert(proc: &Path) -> bool {
     std::fs::read_dir(proc).map(|d| {
-        d.flatten().any(|e| lire(&e.path().join("comm")).is_ok_and(|c| c.trim_end() == "sbox-dev"))
+        d.flatten().any(|e| lire(&e.path().join("comm")).is_ok_and(|c| PROGRAMMES.contains(&c.trim_end())))
     }).unwrap_or(false)
 }
 
@@ -329,12 +334,13 @@ mod essais {
         assert_eq!(raison(journal).as_deref(), Some("Failed to load native library 'libtoolframework2.so'"));
         assert_eq!(raison("2026/12/30 11:52:00.1\t[Generic] Hammer is unavailable.\t\n"), None);
         let d = dossier("sbox-proc");
-        for (pid, nom) in [("12", "steam"), ("40", "sbox-dev")] {
-            std::fs::create_dir_all(d.join(pid)).unwrap();
-            assert!(!ouvert(&d));
-            std::fs::write(d.join(pid).join("comm"), format!("{nom}\n")).unwrap();
+        std::fs::create_dir_all(d.join("40")).unwrap();
+        assert!(!ouvert(&d));
+        // « sbox » est le jeu, pas l'éditeur.
+        for (nom, attendu) in [("steam", false), ("sbox", false), ("sbox-dev", true), ("sbox-launcher", true)] {
+            std::fs::write(d.join("40/comm"), format!("{nom}\n")).unwrap();
+            assert_eq!(ouvert(&d), attendu, "{nom}");
         }
-        assert!(ouvert(&d));
         let _ = std::fs::remove_dir_all(d);
     }
 }

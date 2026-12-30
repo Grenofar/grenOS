@@ -186,7 +186,7 @@ fn ouvrir(argument: Option<String>) -> i32 {
         if projet.is_some() {
             montrer("L'éditeur est déjà ouvert.", "Ouvre ce projet depuis l'éditeur, ou ferme l'éditeur puis réessaie.");
         } else {
-            let _ = Command::new("xdotool").args(["search", "--onlyvisible", "--class", "sbox-dev", "windowactivate"])
+            let _ = Command::new("xdotool").args(["search", "--onlyvisible", "--class", "^sbox-(dev|launcher)$", "windowactivate"])
                 .stdout(Stdio::null()).stderr(Stdio::null()).status();
         }
         return 0;
@@ -218,8 +218,10 @@ fn ouvrir(argument: Option<String>) -> i32 {
         montrer("L'éditeur ne s'est pas encore ouvert.", "Regarde la fenêtre de Steam : il se met peut-être à jour, ou attend ta connexion.");
         return 1;
     }
-    // Un éditeur qui s'arrête tout de suite dit pourquoi dans son journal.
-    if attendre(20, || !ouvert()) {
+    // Un éditeur qui s'arrête tout de suite dit pourquoi dans son journal. Un
+    // blanc de quelques secondes n'est pas un arrêt : c'est l'accueil qui
+    // laisse la place au projet choisi.
+    if attendre(20, || !ouvert()) && !attendre(8, ouvert) {
         let journal = dossier.join("logs/sbox-dev.log");
         let neuf = std::fs::metadata(&journal).and_then(|m| m.modified()).is_ok_and(|m| m >= depart);
         let raison = if neuf { sbox::raison(&outils::commun::lire(&journal)) } else { None };
