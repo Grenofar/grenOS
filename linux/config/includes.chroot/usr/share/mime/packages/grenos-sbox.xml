@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Les projets s&box (.sbproj), ouverts par « s&box Éditeur » (30 décembre).
+  L'éditeur essaie de faire cette association lui-même et n'y arrive pas :
+  « Failed to associate project file extension ». Le contenu est du JSON,
+  donc un éditeur de texte sait toujours l'ouvrir.
+-->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-sbproj">
+    <comment>s&amp;box project</comment>
+    <comment xml:lang="fr">Projet s&amp;box</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.sbproj"/>
+    <icon name="grenos-sbox-editeur"/>
+  </mime-type>
+</mime-info>

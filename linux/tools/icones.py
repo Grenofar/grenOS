@@ -834,6 +834,38 @@ def grenlink(chemin, taille):
     png(chemin, octets(image))
 
 
+def sbox_editeur(chemin, taille):
+    """s&box Editeur (30 decembre) : une boite en volume, et un crayon dessus.
+    Notre dessin, pas le logo de s&box, qui appartient a Facepunch.
+    """
+    image, u, v = toile(taille)
+    poser(image, rectangle(u, v, 0.08, 0.08, 0.92, 0.92, rayon=0.24), ACCENT, 1.0)
+    # La boite : ses six bords, puis les trois aretes qui se rejoignent.
+    bords = [(0.46, 0.22), (0.72, 0.36), (0.72, 0.64), (0.46, 0.78),
+             (0.20, 0.64), (0.20, 0.36)]
+    for (x0, y0), (x1, y1) in zip(bords, bords[1:] + bords[:1]):
+        poser(image, segment(u, v, x0, y0, x1, y1, 0.055), CLAIR, 1.0)
+    for x, y in ((0.20, 0.36), (0.72, 0.36), (0.46, 0.78)):
+        poser(image, segment(u, v, 0.46, 0.50, x, y, 0.055), CLAIR, 1.0)
+    # Le crayon, couche a 45 degres : `l` va de la pointe a la gomme, `t` en
+    # travers. Un corps droit, une pointe en triangle, et un lisere de la
+    # couleur du fond qui le detache de la boite.
+    l = ((u - 0.52) - (v - 0.82)) / np.sqrt(2)
+    t = ((u - 0.52) + (v - 0.82)) / np.sqrt(2)
+
+    def crayon(marge):
+        demi = np.minimum(0.068, np.clip(l, 0, None) * 0.55) + marge
+        travers = np.clip((demi - np.abs(t)) / 0.012, 0, 1)
+        long = np.clip((l + marge) / 0.012, 0, 1) * np.clip((0.40 + marge - l) / 0.012, 0, 1)
+        return travers * long
+
+    poser(image, crayon(0.045), ACCENT, 1.0)
+    poser(image, crayon(0.0), CLAIR, 1.0)
+    # La bague, entre le corps et la gomme.
+    poser(image, crayon(0.0) * np.clip((0.018 - np.abs(l - 0.315)) / 0.012, 0, 1), ACCENT, 1.0)
+    png(chemin, octets(image))
+
+
 def main():
     dossier = sys.argv[1] if len(sys.argv) > 1 else '.'
     taille = int(sys.argv[2]) if len(sys.argv) > 2 else 256
@@ -878,6 +910,7 @@ def main():
     agenda(os.path.join(dossier, 'grenos-agenda.png'), taille)
     grenai(os.path.join(dossier, 'grenos-grenai.png'), taille)
     grenlink(os.path.join(dossier, 'grenos-grenlink.png'), taille)
+    sbox_editeur(os.path.join(dossier, 'grenos-sbox-editeur.png'), taille)
 
 
 if __name__ == '__main__':

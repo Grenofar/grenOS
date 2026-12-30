@@ -439,7 +439,9 @@ impl Bureau {
                 return;
             }
         }
-        lancer(&format!("xdg-open {}", natif::guillemets(&chemin.to_string_lossy())), false);
+        // xdg-open demande le type à `file`, qui ne voit que du JSON.
+        let programme = if outils::steam::sbox::est_un_projet(chemin) { "grenos-sbox-editeur" } else { "xdg-open" };
+        lancer(&format!("{programme} {}", natif::guillemets(&chemin.to_string_lossy())), false);
     }
 
     /// Ce qu'on lâche sur le bureau : posé là où on l'a lâché, calé.

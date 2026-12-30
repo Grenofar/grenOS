@@ -384,6 +384,9 @@ pub fn lance_jouer(origine: String, id: String) -> Result<(), String> {
     }
     dire(&format!("lance : jouer {origine} {id}"));
     match origine.as_str() {
+        // « s&box editor » : la version Linux, avec ses messages (mémoire, Steam
+        // à redémarrer une fois). La fiche de Steam, elle, vise Windows.
+        "steam" if id == outils::steam::sbox::EDITEUR => detacher("grenos-sbox-editeur", &[]),
         "steam" => steam(&format!("steam://rungameid/{}", id.parse::<u32>().map_err(|_| "appid refusé")?)),
         "heroic-legendary" => heroic(&format!("heroic://launch?appName={id}&runner=legendary")),
         "heroic-gog" => heroic(&format!("heroic://launch?appName={id}&runner=gog")),

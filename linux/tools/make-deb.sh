@@ -225,7 +225,9 @@ install -m 0644 "$DEDANS/usr/share/pam-configs/grenos-cle-securite" "$BUILD/usr/
 # sans quoi le fichier arriverait sans effet : le texte est lu dans un cache
 # compile, pas dans le XML.
 mkdir -p "$BUILD/usr/share/mime/packages"
-install -m 0644 "$DEDANS/usr/share/mime/packages/grenos-francais.xml" \
+# Et le type des projets s&box (30 decembre). Le dossier entier : le prochain
+# type de fichier n'aura pas de ligne a ajouter ici.
+install -m 0644 "$DEDANS"/usr/share/mime/packages/*.xml \
     "$BUILD/usr/share/mime/packages/"
 
 install -m 0644 "$DEDANS/usr/share/themes/grenOS/openbox-3/themerc" \

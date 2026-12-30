@@ -322,7 +322,10 @@ pub fn fichiers_ouvrir(chemin: String) -> Result<(), String> {
     if !Path::new(&chemin).exists() {
         return Err("Ce fichier n'existe plus.".into());
     }
-    detacher("xdg-open", &[&chemin]).map_err(|e| format!("Impossible d'ouvrir ce fichier : {e}"))
+    // Un projet s&box : xdg-open demande le type à `file`, qui ne voit que du
+    // JSON, et ouvrait l'éditeur de texte.
+    let programme = if outils::steam::sbox::est_un_projet(Path::new(&chemin)) { "grenos-sbox-editeur" } else { "xdg-open" };
+    detacher(programme, &[&chemin]).map_err(|e| format!("Impossible d'ouvrir ce fichier : {e}"))
 }
 
 /// Ce qu'on a tapé dans la barre d'adresse : un dossier, un fichier, ou rien.

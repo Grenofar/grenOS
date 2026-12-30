@@ -68,12 +68,25 @@ pub fn programme_de(commande: &str) -> String {
     commande.split_whitespace().next().map(base).unwrap_or_default()
 }
 
+/// `X-grenOS-Si=sbox` : une entrée livrée à tous, montrée seulement à qui a
+/// s&box (30 décembre). `TryExec` ne sait pas le dire : le programme est dans
+/// une bibliothèque Steam, à un endroit différent sur chaque PC.
+fn condition_remplie(condition: Option<&str>, sbox: &dyn Fn() -> bool) -> bool {
+    match condition {
+        Some("sbox") => sbox(),
+        _ => true,
+    }
+}
+
 /// Ce qu'un fichier .desktop dit d'une application (None : à ne pas montrer).
 pub fn lire_desktop(chemin: &Path) -> Option<Application> {
     let texte = std::fs::read(chemin).ok()?;
     let champs = champs_desktop(&String::from_utf8_lossy(&texte));
     let vrai = |c: &str| champs.get(c).map(|v| v.eq_ignore_ascii_case("true")).unwrap_or(false);
     if champs.get("Type").map(String::as_str) != Some("Application") || vrai("NoDisplay") || vrai("Hidden") {
+        return None;
+    }
+    if !condition_remplie(champs.get("X-grenOS-Si").map(String::as_str), &|| outils::steam::sbox::empreinte().is_some()) {
         return None;
     }
     let nom = champs.get("Name[fr]").or_else(|| champs.get("Name"))?.clone();
@@ -345,6 +358,8 @@ pub fn empreinte_dossiers() -> Vec<Option<std::time::SystemTime>> {
     ]
     .iter()
     .map(|d| std::fs::metadata(d).and_then(|m| m.modified()).ok())
+    // s&box installé ou parti : son entrée apparaît ou s'en va.
+    .chain([outils::steam::sbox::empreinte()])
     .collect()
 }
 
@@ -673,6 +688,15 @@ mod tests {
         assert_eq!(c.get("Name[fr]").map(String::as_str), Some("Web"));
         assert_eq!(c.get("Name").map(String::as_str), Some("Firefox"));
         assert_eq!(nettoyer_exec(c.get("Exec").unwrap()), "firefox-esr");
+    }
+
+    #[test]
+    fn l_editeur_sbox_n_est_montre_qu_avec_sbox() {
+        assert!(condition_remplie(Some("sbox"), &|| true) && !condition_remplie(Some("sbox"), &|| false));
+        assert!(condition_remplie(None, &|| false) && condition_remplie(Some("autre"), &|| false));
+        let c = champs_desktop(include_str!("../../config/includes.chroot/usr/share/applications/grenos-sbox-editeur.desktop"));
+        assert_eq!(c.get("X-grenOS-Si").map(String::as_str), Some("sbox"));
+        assert_eq!(nettoyer_exec(c.get("Exec").unwrap()), "grenos-sbox-editeur");
     }
 
     #[test]
