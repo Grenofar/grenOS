@@ -324,7 +324,7 @@ pub fn ouvrir() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![crate::manette::console_manettes, connexion_etat, connexion_prete, connexion_essayer, connexion_repondre, connexion_alimentation])
+        .invoke_handler(tauri::generate_handler![crate::manette::console_manettes, crate::manette::console_vibrer, connexion_etat, connexion_prete, connexion_essayer, connexion_repondre, connexion_alimentation])
         .run(tauri::generate_context!());
     if let Err(e) = r { dire(&format!("connexion : {e}")); }
     // Arrivé ici, ce n'est pas LightDM qui nous a arrêtés.

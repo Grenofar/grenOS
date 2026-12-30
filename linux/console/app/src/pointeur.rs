@@ -465,6 +465,17 @@ pub fn demarrer(app: tauri::AppHandle) {
     });
 }
 
+/// Un rectangle aux coins ronds, ligne par ligne.
+fn coins_ronds(l: i32, h: i32, r: i32) -> gtk::cairo::Region {
+    let region = gtk::cairo::Region::create();
+    for y in 0..h {
+        let d = (r - y).max(y - (h - 1 - r)).max(0) as f64;
+        let retrait = (r as f64 - ((r * r) as f64 - d * d).max(0.0).sqrt()).round() as i32;
+        let _ = region.union_rectangle(&gtk::cairo::RectangleInt::new(retrait, y, l - 2 * retrait, 1));
+    }
+    region
+}
+
 // ------------------------------------------------- le rond, à l'écran
 
 /// La fenêtre du rond, fixe : le plus gros réglage y tient, liseré compris.
@@ -511,6 +522,7 @@ pub fn montrer(app: &tauri::AppHandle) {
         if let Some(v) = gtk::prelude::WidgetExt::screen(&f).and_then(|s| s.rgba_visual()) { f.set_visual(Some(&v)); }
         // La souris passe à travers : on clique ce qui est dessous.
         f.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
+        f.shape_combine_region(Some(&contour()));
         f.connect_draw(|_, c| { dessiner(c); gtk::glib::Propagation::Stop });
         let fenetre = f.clone();
         let (mut place, mut tour) = (None, 0u32);
@@ -537,11 +549,39 @@ pub fn montrer(app: &tauri::AppHandle) {
                 fermeture: vers(ancien.fermeture, if v.appuye { 1.0 } else { 0.0 }),
                 echelle: echelle(GROSSEUR.load(Ordering::Relaxed)),
             };
-            if nouveau != ancien { DESSIN.with(|d| d.set(nouveau)); fenetre.queue_draw(); }
+            if nouveau != ancien {
+                DESSIN.with(|d| d.set(nouveau));
+                fenetre.shape_combine_region(Some(&contour()));
+                fenetre.queue_draw();
+            }
             gtk::glib::ControlFlow::Continue
         });
         *r.borrow_mut() = Some(f);
     }));
+}
+
+/// La fenêtre du rond a la forme exacte du dessin : l'anneau et le point du
+/// milieu. Ailleurs, il n'y a pas de fenêtre du tout, donc on voit toujours à
+/// travers. La transparence ne suffisait pas : devant une application en plein
+/// écran, le compositeur s'arrête, et le tour du rond devenait un carré noir.
+fn contour() -> gtk::cairo::Region {
+    use gtk::cairo::{Context, Format, ImageSurface, RectangleInt, Region};
+    let region = Region::create();
+    let Ok(mut s) = ImageSurface::create(Format::ARgb32, TAILLE, TAILLE) else { return region };
+    if let Ok(c) = Context::new(&s) { dessiner(&c); }
+    let pas = s.stride() as usize;
+    let Ok(p) = s.data() else { return region };
+    for y in 0..TAILLE as usize {
+        let plein = |x: usize| x < TAILLE as usize && p[y * pas + x * 4 + 3] >= 128;
+        let mut x = 0;
+        while x < TAILLE as usize {
+            let debut = x;
+            while plein(x) { x += 1; }
+            if x > debut { let _ = region.union_rectangle(&RectangleInt::new(debut as i32, y as i32, (x - debut) as i32, 1)); }
+            x += 1;
+        }
+    }
+    region
 }
 
 fn dessiner(c: &gtk::cairo::Context) {
@@ -557,14 +597,13 @@ fn dessiner(c: &gtk::cairo::Context) {
     c.scale(v.echelle, v.echelle);
     c.translate(-m, -m);
     let rayon = (if v.defile.is_some() { RAYON_MAX } else if v.forme == Forme::Cliquable { 19.0 } else { 14.0 }) - v.fermeture * 5.0;
-    // Un liseré sombre autour du trait clair : lisible sur du blanc comme sur du noir.
+    // Un liseré sombre autour du trait clair : lisible sur du blanc comme sur du
+    // noir. Rien dedans : on voit ce qu'on vise. Le trait bleuit sur ce qui se clique.
     c.arc(m, m, rayon, 0.0, 2.0 * PI);
-    c.set_source_rgba(0.49, 0.83, 0.99, if v.forme == Forme::Cliquable || v.appuye { 0.34 } else { 0.16 });
-    let _ = c.fill_preserve();
-    c.set_source_rgba(0.02, 0.03, 0.06, 0.75);
+    c.set_source_rgb(0.02, 0.03, 0.06);
     c.set_line_width(LISERE);
     let _ = c.stroke_preserve();
-    c.set_source_rgba(1.0, 1.0, 1.0, 1.0);
+    if v.forme == Forme::Cliquable || v.appuye { c.set_source_rgb(0.49, 0.83, 0.99) } else { c.set_source_rgb(1.0, 1.0, 1.0) }
     c.set_line_width(3.0);
     let _ = c.stroke();
     // Au milieu : une flèche double qui dit le sens, une barre de texte, ou le point visé.
@@ -603,33 +642,49 @@ fn dessiner(c: &gtk::cairo::Context) {
 
 /// Le petit clavier, en bas de l'écran où est la souris (en haut si elle est
 /// en bas) : il ne cache pas ce qu'on écrit, et ne prend jamais le focus.
-pub fn ouvrir_clavier(app: &tauri::AppHandle) {
+pub fn ouvrir_clavier(app: &tauri::AppHandle) { ouvrir_clavier_a(app, false) }
+
+/// En bas, où que soit la souris : ce qu'on écrit est en haut (discussion Steam).
+pub fn ouvrir_clavier_en_bas(app: &tauri::AppHandle) { ouvrir_clavier_a(app, true) }
+
+fn ouvrir_clavier_a(app: &tauri::AppHandle, en_bas: bool) {
     if CLAVIER.swap(true, Ordering::SeqCst) { return; }
     let (x, y) = { let v = VUE.lock().unwrap(); (v.x, v.y) };
     let a = app.clone();
     let _ = app.run_on_main_thread(move || {
+        let ecran = a.available_monitors().ok().into_iter().flatten().find(|m| {
+            let (p, t) = (m.position(), m.size());
+            x >= p.x && x < p.x + t.width as i32 && y >= p.y && y < p.y + t.height as i32
+        }).or_else(|| a.primary_monitor().ok().flatten());
+        let (px, py, pl, ph, e) = ecran.map_or((0, 0, 1920, 1080, 1.0), |m| (m.position().x, m.position().y, m.size().width as i32, m.size().height as i32, m.scale_factor()));
+        let l = (pl as f64 * 0.5).clamp(640.0, 1100.0).min(pl as f64);
+        let h = l * 0.42;
         let f = match a.get_webview_window("clavier") {
             Some(f) => f,
+            // Sa taille dès la création : donnée après, la première ouverture
+            // l'ignorait, et le clavier débordait en bas de l'écran.
             None => match WebviewWindowBuilder::new(&a, "clavier", WebviewUrl::App("petit-clavier.html".into()))
-                .title("grenOS Console — clavier").decorations(false).transparent(true).always_on_top(true)
+                .title("grenOS Console — clavier").decorations(false).transparent(true).always_on_top(true).inner_size(l / e, h / e)
                 .skip_taskbar(true).focusable(false).focused(false).resizable(false).visible(false).build() {
-                Ok(f) => f,
+                Ok(f) => {
+                    // Ses coins ronds, sans compter sur la transparence : devant un
+                    // plein écran, le compositeur s'arrête, et ils devenaient noirs.
+                    if let Ok(g) = f.gtk_window() {
+                        let taille = std::cell::Cell::new((0, 0));
+                        g.connect_size_allocate(move |g, a| {
+                            if taille.replace((a.width(), a.height())) == (a.width(), a.height()) { return; }
+                            g.shape_combine_region(Some(&coins_ronds(a.width(), a.height(), (a.width() as f64 * 0.024) as i32)));
+                        });
+                    }
+                    f
+                }
                 Err(e) => { dire(&format!("clavier : {e}")); CLAVIER.store(false, Ordering::SeqCst); return; }
             },
         };
-        let ecran = f.available_monitors().ok().into_iter().flatten().find(|m| {
-            let (p, t) = (m.position(), m.size());
-            x >= p.x && x < p.x + t.width as i32 && y >= p.y && y < p.y + t.height as i32
-        });
-        if let Some(m) = ecran {
-            let (p, t) = (m.position(), m.size());
-            let l = (t.width as f64 * 0.5).clamp(640.0, 1100.0).min(t.width as f64) as u32;
-            let h = (l as f64 * 0.42) as u32;
-            let _ = f.set_size(tauri::PhysicalSize::new(l, h));
-            let en_haut = y > p.y + (t.height as f64 * 0.55) as i32;
-            let vy = if en_haut { p.y + 24 } else { p.y + t.height as i32 - h as i32 - 24 };
-            let _ = f.set_position(tauri::PhysicalPosition::new(p.x + (t.width as i32 - l as i32) / 2, vy));
-        }
+        let _ = f.set_size(tauri::PhysicalSize::new(l as u32, h as u32));
+        let en_haut = !en_bas && y > py + (ph as f64 * 0.55) as i32;
+        let vy = if en_haut { py + 24 } else { py + ph - h as i32 - 24 };
+        let _ = f.set_position(tauri::PhysicalPosition::new(px + (pl - l as i32) / 2, vy));
         let _ = f.show();
         let _ = a.emit_to("clavier", "clavier-ouvert", ());
     });
@@ -742,10 +797,23 @@ mod essais {
             assert!((0..t).all(|i| !plein(i, 0) && !plein(i, t - 1) && !plein(0, i) && !plein(t - 1, i)));
             (0..t).filter(|x| plein(*x, t / 2)).count()
         };
-        // Le diamètre à l'écran, liseré compris : (14 + 3) × 2 × 1,15 au repos.
-        assert!((39..=40).contains(&largeur(100, None)));
+        // Au milieu de l'écran, seuls comptent les deux bords et le point.
+        assert!((18..=26).contains(&largeur(100, None)));
         assert!(largeur(200, Some((0, 1))) > largeur(100, Some((0, 1))));
         largeur(200, Some((1, 0)));
+    }
+
+    #[test]
+    fn on_voit_a_travers_le_rond() {
+        DESSIN.with(|d| d.set(Dessin { forme: Forme::Repos, defile: None, appuye: false, fermeture: 0.0, echelle: echelle(100) }));
+        let r = contour();
+        let m = TAILLE / 2;
+        assert!(r.contains_point(m, m), "le point visé");
+        assert!(r.contains_point(m + 16, m), "l'anneau");
+        assert!(!r.contains_point(m + 9, m), "entre les deux, on voit dessous");
+        assert!(!r.contains_point(m + 24, m) && !r.contains_point(2, 2), "ni carré autour");
+        let k = coins_ronds(100, 40, 8);
+        assert!(!k.contains_point(0, 0) && !k.contains_point(99, 39) && k.contains_point(50, 0) && k.contains_point(0, 20));
     }
 
     #[test]

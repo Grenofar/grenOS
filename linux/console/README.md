@@ -5,7 +5,7 @@ jeux en grandes tuiles, tout à la manette (et aussi au clavier et à la
 souris), un clavier virtuel AZERTY avec les accents français, tes amis Steam, la
 mise en veille, le réveil par la manette, et le bureau grenOS à un bouton.
 
-**État : version 0.7.** `app/` est l'application (Rust, Tauri,
+**État : version 0.8.** `app/` est l'application (Rust, Tauri,
 comme `linux/ui`) ; `web/` ses pages. Dans un simple navigateur
 (`apercu.py`), les mêmes pages tournent en **maquette** : lancements,
 installations, veille et désinstallation y sont simulés.
@@ -100,8 +100,28 @@ lancement).
 - **Les gestes de la manette** viennent tous de `app/src/manette.rs`, jamais de
   l'API Gamepad de WebKit, qui croit une direction encore tenue quand la manette
   est réservée. Elle ne sert que si aucune manette n'est lisible.
+- **La manette n'est qu'à la Console** tant qu'on la regarde (EVIOCGRAB) : Steam,
+  ouvert derrière, en faisait une souris et des flèches de clavier, et chaque appui
+  comptait deux fois. Elle est rendue dès que le jeu a l'écran.
+- **Un geste, un pas** : le stick a deux seuils, une direction tenue garde son axe,
+  et la croix roulée sur sa diagonale n'en envoie pas une deuxième. Une manette
+  branchée ou rallumée est lue tout de suite (inotify sur `/dev/input`).
+- **Win+D** (montrer le bureau) ne fait rien dans la Console : il n'y a pas de
+  bureau à montrer. Il marche toujours sur le bureau grenOS.
 - **Un jeu qui se réduit tout seul** en perdant le focus est remis à l'écran,
   sans lui rendre le focus (trois fois en dix secondes au plus).
+
+## Rien n'attend le réseau
+
+La page se dessine avec ce qui se lit sur le PC ; les amis, Discord et l'état des
+applications arrivent ensuite. La bibliothèque est relue toutes les dix secondes,
+mais redessinée seulement si elle a changé, chaque rangée restant où elle était.
+Les questions posées sans arrêt à `flatpak` se lisent dans ses dossiers
+(`systeme.rs`).
+
+**Steam prêt d'avance** (Réglages → Démarrage et bureau, activé) : trois secondes
+après l'ouverture, `steam -silent`, si un compte y est connecté. Le lancement d'un
+jeu n'attend plus son démarrage.
 
 ## Jeu en cours, bouton Xbox, bureau
 
@@ -132,7 +152,8 @@ interface de télé, dans la fenêtre de la Console.
 - **La souris** (`app/src/pointeur.rs`) : stick gauche, A clique (tenu : on
   glisse), X clic droit, stick droit défile, B page précédente, LB / RB
   onglets, croix les flèches, ☰ Entrée. Le rond est une fenêtre GTK que la
-  souris traverse ; XFixes dit la forme de la flèche (main, barre de texte),
+  souris traverse, et qui a la forme exacte du dessin : on voit à travers même
+  sans compositeur (il s'arrête devant un plein écran) ; XFixes dit la forme de la flèche (main, barre de texte),
   avec les images du thème pour les applications qui ne la nomment pas. Une
   vraie souris bouge : la flèche habituelle revient.
 - **Le petit clavier** (`web/petit-clavier.*`) : il s'ouvre sur un clic dans
@@ -183,12 +204,24 @@ d'au moins 6:1.
 
 ## Les amis
 
-Steam : le compte connecté sur ce PC, et la clé Web API de la personne
-(Réglages → Amis, une fois ; gardée en 0600 dans
-`~/.config/grenos-console/steam-cle`). La Console demande à Steam, et à lui
-seul, la liste d'amis et leur présence (en jeu, en ligne, absent). Epic : la
-présence passe par un autre protocole, à venir ; la Console dit seulement si
-un compte Epic est connecté.
+Rien à régler, aucune clé (`app/src/amis.rs`) :
+
+- **Qui** : les amis du compte connecté dans Steam sur ce PC, lus dans
+  `userdata/<compte>/config/localconfig.vdf`.
+- **Leur présence** : la mini-fiche publique de Steam
+  (`steamcommunity.com/miniprofile/<compte>`), une par ami, toutes en même temps,
+  toutes les 45 s et seulement si la Console est à l'écran ; soixante au plus à la
+  fois, les présents d'abord, et une pause de cinq minutes si Steam dit « trop de
+  demandes ». Un profil privé y paraît hors ligne ; un ami qui cache ses jeux y est
+  « en ligne », sans le jeu. C'est la limite de cette voie sans compte.
+- **Écrire** (X sur un ami, sa fiche, ou le volet en jeu) :
+  `steam://friends/message/…`. La discussion se place en haut, le petit clavier est
+  ouvert dessous.
+- **Ajouter** : son code ami au clavier virtuel ; la Console montre à qui il est,
+  puis `steam://friends/add/…`. Le sien est en haut du panneau Amis.
+- Une clé Web API donnée à une version d'avant la 0.8
+  (`~/.config/grenos-console/steam-cle`) sert encore ; on n'en demande plus.
+- Epic : la présence passe par un autre protocole, à venir.
 
 ## Les mises à jour : seulement pour la Console
 
@@ -258,8 +291,9 @@ Menu valide, B ferme. Au vrai clavier, on tape directement.
   Dans un navigateur, elles sont simulées et disent le vrai geste
   (`steam://rungameid/…`, `heroic://launch?…`, `com.epicgames.launcher://…`,
   `flatpak run …`), calculé comme `linux/ui/src/lance.rs`.
-- `web/manette.js` — l'API Gamepad (disposition standard, Xbox), le clavier,
-  la souris, et la navigation « spatiale » au focus.
+- `web/manette.js` — la manette (lue par Rust ; l'API Gamepad dans la maquette), le
+  clavier, la souris, et la navigation au focus : gauche et droite restent sur la
+  ligne, haut et bas vont à ce qui est en face, et le geste inverse ramène.
 - `web/clavier.js` — le clavier virtuel.
 - `web/parametres.js` — les réglages du PC (Internet, Bluetooth, son, écran,
   applications).
@@ -292,8 +326,8 @@ GrenLaunch.
 ## Essayer l'application sur un PC grenOS
 
 ```bash
-sh linux/console/paquet/construire.sh 0.7.0 /tmp/console
-sudo apt install /tmp/console/grenos-console_0.7.0_amd64.deb
+sh linux/console/paquet/construire.sh 0.8.0 /tmp/console
+sudo apt install /tmp/console/grenos-console_0.8.0_amd64.deb
 ```
 
 Puis « grenOS Console » dans le menu des applications. Pour tout retirer :

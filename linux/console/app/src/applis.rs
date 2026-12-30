@@ -287,16 +287,26 @@ fn lien_steam(lien: &str) -> Option<String> {
 #[tauri::command]
 pub fn console_steam(app: tauri::AppHandle, lien: String) -> Result<(), String> {
     let url = lien_steam(&lien).ok_or("lien Steam refusé")?;
+    if !steam_installe() { return Err("Steam n'est pas installé.".into()); }
     // Big Picture lit la manette lui-même : pas de souris par-dessus (suivi.rs).
     crate::suivi::attendre_appli(&app, "steam", "Steam");
-    if flatpaks().iter().any(|f| f == "com.valvesoftware.Steam") {
-        detacher("flatpak", &["run".into(), "com.valvesoftware.Steam".into(), url])?;
+    ouvrir_steam(&[&url])
+}
+
+fn steam_en_flatpak() -> bool { flatpaks().iter().any(|f| f == "com.valvesoftware.Steam") }
+
+pub fn steam_installe() -> bool { steam_en_flatpak() || dans_le_path("steam").is_some() }
+
+/// Lancer Steam, ou lui passer un lien s'il tourne déjà.
+pub fn ouvrir_steam(arguments: &[&str]) -> Result<(), String> {
+    let arguments = arguments.iter().map(|a| a.to_string());
+    if steam_en_flatpak() {
+        detacher("flatpak", &["run".to_string(), "com.valvesoftware.Steam".into()].into_iter().chain(arguments).collect::<Vec<_>>())
     } else if let Some(s) = dans_le_path("steam") {
-        detacher(&s, &[url])?;
+        detacher(&s, &arguments.collect::<Vec<_>>())
     } else {
-        return Err("Steam n'est pas installé.".into());
+        Err("Steam n'est pas installé.".into())
     }
-    Ok(())
 }
 
 // ------------------------------------------------------------- Discord

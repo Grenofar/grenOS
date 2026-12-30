@@ -58,9 +58,11 @@ struct Suivi {
     voulu: Option<&'static str>,
     /// La petite fenêtre montrée en attendant le jeu (EA, connexion…).
     guichet: Option<c_ulong>,
+    /// La fenêtre de Steam qu'on attend est une discussion : on va y écrire.
+    discussion: bool,
 }
 
-static SUIVI: LazyLock<Mutex<Suivi>> = LazyLock::new(|| Mutex::new(Suivi { attente: None, jeu: None, fenetre: None, deja: HashSet::new(), voulu: None, guichet: None }));
+static SUIVI: LazyLock<Mutex<Suivi>> = LazyLock::new(|| Mutex::new(Suivi { attente: None, jeu: None, fenetre: None, deja: HashSet::new(), voulu: None, guichet: None, discussion: false }));
 
 #[derive(Serialize, Clone)]
 struct Nouvelle { etat: &'static str, nom: Option<String> }
@@ -130,6 +132,24 @@ pub fn attendre_jeu(app: &tauri::AppHandle, origine: &str, id: &str) {
     s.attente = Some(Attente { quoi, debut: Instant::now(), candidate: None, lent: false });
 }
 
+/// Une discussion Steam va s'ouvrir : sa fenêtre en haut de l'écran, et le petit
+/// clavier dessous, prêt.
+pub fn attendre_discussion(app: &tauri::AppHandle, pseudo: &str) {
+    attendre_appli(app, "steam", pseudo);
+    SUIVI.lock().unwrap().discussion = true;
+}
+
+fn montrer_discussion(app: &tauri::AppHandle, e: &Ecran, id: c_ulong) {
+    if let Some(f) = e.lire(id) {
+        let (x, y, l, h) = app.available_monitors().ok().into_iter().flatten().map(|m| (m.position().x, m.position().y, m.size().width as i32, m.size().height as i32))
+            .find(|&(x, y, l, h)| f.x >= x && f.x < x + l && f.y >= y && f.y < y + h).unwrap_or((0, 0, e.taille().0, e.taille().1));
+        // Le petit clavier prend au plus 1100 × 462 points, en bas.
+        let haut = h - ((l as f64 * 0.5).clamp(640.0, 1100.0).min(l as f64) * 0.42) as i32 - 60;
+        e.poser(id, x + l / 10, y + 20, l * 8 / 10, haut - 40);
+    }
+    crate::pointeur::ouvrir_clavier_en_bas(app);
+}
+
 /// Une application ou un lanceur va s'ouvrir : le chargement, puis lui.
 pub fn attendre_appli(app: &tauri::AppHandle, classe: &str, nom: &str) {
     let deja = ids_presents();
@@ -138,6 +158,7 @@ pub fn attendre_appli(app: &tauri::AppHandle, classe: &str, nom: &str) {
         // Le jeu en cours reste suivi ; ses fenêtres d'avant restent « d'avant ».
         if s.jeu.is_none() { s.deja = deja; } else { s.deja.extend(deja); }
         s.voulu = lanceur(classe);
+        s.discussion = false;
         s.attente = Some(Attente { quoi: Quoi::Appli { classe: classe.into() }, debut: Instant::now(), candidate: None, lent: false });
     }
     devant(app);
@@ -233,7 +254,37 @@ fn souris_pour(active: Option<&Fenetre>, jeu: Option<c_ulong>, memes: Option<&st
     }
 }
 
+/// Win+D cache toutes les fenêtres pour montrer le bureau. Dans la Console, il
+/// n'y a pas de bureau à montrer : on ne voyait plus que du vide. Il ne fait donc
+/// plus rien, sauf sur le bureau grenOS lui-même.
+fn sans_montrer_le_bureau() {
+    std::thread::spawn(|| loop {
+        if let Some(e) = Ecran::ouvrir() {
+            e.garder_du_bureau(|| !BUREAU.load(Ordering::SeqCst) && (en_session() || crate::forme() != crate::CACHEE));
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    });
+}
+
+/// Steam ouvert d'avance, sans fenêtre : le lancement d'un jeu ne l'attend plus
+/// (son démarrage et ses mises à jour prennent dix à trente secondes). Seulement
+/// si un compte y est déjà connecté. `true` s'il vient d'être ouvert.
+#[tauri::command]
+pub async fn console_steam_pret() -> bool {
+    if en_marche().contains("steam") || crate::amis::steamid().is_none() { return false; }
+    *PRECHAUFFE.lock().unwrap() = Some(Instant::now());
+    let ouvert = crate::applis::ouvrir_steam(&["-silent"]).is_ok();
+    dire(&format!("Steam ouvert d'avance : {ouvert}"));
+    ouvert
+}
+
+static PRECHAUFFE: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Il montre parfois une petite fenêtre en démarrant : on la range.
+fn steam_se_prepare() -> bool { PRECHAUFFE.lock().unwrap().is_some_and(|d| d.elapsed() < Duration::from_secs(90)) }
+
 pub fn surveiller(app: tauri::AppHandle) {
+    sans_montrer_le_bureau();
     std::thread::spawn(move || {
         let mut ecran = None;
         let mut vide = 0u32;
@@ -309,7 +360,7 @@ fn tour(app: &tauri::AppHandle, e: &Ecran, vide: &mut u32, partie: &mut u32, rem
     }
 
     // 1. Les lanceurs restent en arrière-plan.
-    if !bureau && (session || s.jeu.is_some()) {
+    if !bureau && (session || s.jeu.is_some() || (forme == crate::PLEINE && steam_se_prepare())) {
         for f in toutes.iter().filter(|f| !f.reduite && matches!(f.genre(), Genre::Lanceur | Genre::GrandEcran)) {
             if s.voulu.is_none() || lanceur(&f.classe) != s.voulu { e.reduire(f.id); }
         }
@@ -331,20 +382,24 @@ fn tour(app: &tauri::AppHandle, e: &Ecran, vide: &mut u32, partie: &mut u32, rem
             Trouvee::Oui(id) if depuis >= Duration::from_millis(350) => {
                 if est_jeu { s.fenetre = Some(id); s.voulu = None; }
                 s.guichet = None;
+                let discussion = !est_jeu && std::mem::take(&mut s.discussion);
                 drop(s);
                 let f = toutes.iter().find(|f| f.id == id);
                 let souris = !est_jeu && f.is_none_or(|f| f.genre() != Genre::GrandEcran);
                 dire(&format!("à l'écran après {:.1} s : {}", a.debut.elapsed().as_secs_f32(), f.map(|f| f.titre.as_str()).unwrap_or("")));
                 annoncer(app, "pret", None);
                 voir(app, e, id, souris);
+                if discussion { montrer_discussion(app, e, id); }
                 return;
             }
             Trouvee::PeutEtre(id) if s.guichet != Some(id)
                 && depuis >= Duration::from_millis(if !est_jeu { 1500 } else if guichet(&id) { 3000 } else { 12000 }) => {
                 if est_jeu { s.guichet = Some(id); s.attente = Some(a); }
+                let discussion = !est_jeu && std::mem::take(&mut s.discussion);
                 drop(s);
                 annoncer(app, if est_jeu { "reponse" } else { "pret" }, None);
                 voir(app, e, id, true);
+                if discussion { montrer_discussion(app, e, id); }
                 return;
             }
             _ => {}
@@ -429,7 +484,10 @@ fn tour(app: &tauri::AppHandle, e: &Ecran, vide: &mut u32, partie: &mut u32, rem
             }
         }
     }
-    crate::manette::tenir(MODE_SOURIS.load(Ordering::SeqCst) || forme == crate::VOLET || (forme == crate::PLEINE && jeu_suivi));
+    // Tant qu'on regarde la Console, la manette est à elle seule. Steam, ouvert
+    // derrière, en faisait une souris et des flèches de clavier : chaque appui
+    // comptait deux fois, et son bouton Xbox ouvrait Steam.
+    crate::manette::tenir(MODE_SOURIS.load(Ordering::SeqCst) || crate::manette::console_au_premier_plan() || (forme == crate::PLEINE && jeu_suivi));
 
     // La Console en grand a perdu le focus (une fenêtre de passage l'a pris) :
     // elle le reprend, sinon le clavier et les pages ne répondraient plus. Pas

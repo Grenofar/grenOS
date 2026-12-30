@@ -35,7 +35,8 @@
   let onglet = "accueil";
   let rayon = "tout"; // la catégorie de la bibliothèque
   let section = "manette"; // la partie des réglages
-  let amis = null; // { comptes, amis }
+  let amis = null; // { comptes, amis, moi }
+  let perimee = false; // l'accueil a changé pendant qu'une fenêtre le couvrait
   let ouvert = null; // le jeu ouvert en arrière-plan : { origine, id, nom, appid }
   let demarrage = "grenos";
   let discord = null; // le widget du serveur Discord choisi
@@ -68,7 +69,7 @@
   // ------------------------------------------- affichage et confort
   // Retenus sur ce PC, appliqués avant le premier dessin ; le petit clavier
   // (petit-clavier.js) lit les mêmes.
-  const CONFORT = { taille: "normale", contraste: false, animations: true, cadre: "bleu", souris: 100, rond: 100, vibrations: true, ...lire("console.confort", {}) };
+  const CONFORT = { taille: "normale", contraste: false, animations: true, cadre: "bleu", souris: 100, rond: 100, vibrations: true, steamPret: true, ...lire("console.confort", {}) };
   function appliquerConfort() {
     const r = document.documentElement.dataset;
     r.taille = CONFORT.taille;
@@ -127,10 +128,18 @@
   }
   entree.surConnexion((g, branchee) => {
     setTimeout(etatManette, 50);
-    toast(branchee ? `${reveil.decrire(g).nom} : prête.` : "Manette débranchée.");
+    // `null` : la première liste, à l'ouverture. Rien à annoncer.
+    if (branchee !== null) toast(branchee ? `${reveil.decrire(g).nom} : prête.` : "Manette débranchée.");
     if (onglet === "reglages" && !couches.length) dessinerReglages();
   });
   entree.surSource(() => majAide());
+
+  // Une page à redessiner parce que le cadre a changé de catégorie : un court
+  // instant après, pour descendre vite dans la liste sans tout dessiner à chaque
+  // pas. Un autre geste (droite, A…) n'attend pas.
+  let enSuspens = null, minuteurSuspens = null;
+  function bientot(faire) { clearTimeout(minuteurSuspens); enSuspens = faire; minuteurSuspens = setTimeout(toutDeSuite, 90); }
+  function toutDeSuite() { clearTimeout(minuteurSuspens); const f = enSuspens; enSuspens = null; if (f) f(); }
 
   function majBarre() {
     D.enCours.hidden = !ouvert;
@@ -138,6 +147,34 @@
     const enLigne = amis ? amis.amis.filter((a) => a.etat !== "hors-ligne").length : 0;
     D.amis.replaceChildren(...[icone("amis"), enLigne ? el("span", String(enLigne)) : null].filter(Boolean));
     D.amis.title = enLigne ? `${enLigne} amis en ligne` : "Amis";
+  }
+
+  // Les amis arrivent après la page : rien n'attend jamais le réseau.
+  async function chargerAmis() {
+    const recus = await pont.appeler("console_amis", {}).catch(() => null);
+    if (!recus) return;
+    const change = JSON.stringify(recus) !== JSON.stringify(amis);
+    amis = recus;
+    if (!change) return;
+    localStorage.setItem("console.amis", JSON.stringify(amis));
+    majBarre();
+    if (couches.length || clavier.ouvert) perimee = true;
+    else if (onglet === "accueil") dessinerRangeeAmis();
+    const haut = couches[couches.length - 1];
+    if (haut && haut.surAmis) haut.surAmis();
+    dessinerSection("amis");
+  }
+
+  /** Seulement la rangée des amis : le reste de l'accueil ne bouge pas. */
+  function dessinerRangeeAmis() {
+    const ancienne = D.page.querySelector('[data-groupe="amis"]');
+    const neuve = rangeeAmis();
+    if (!ancienne || !neuve) { dessiner(); return; }
+    const cle = focus2.actuel && ancienne.contains(focus2.actuel) ? focus2.actuel.dataset.cle : null;
+    const x = ancienne.querySelector(".piste")._x;
+    ancienne.closest(".rangee").replaceWith(neuve);
+    if (x) poserPiste(neuve.querySelector(".piste"), x);
+    if (cle) focus2.poser(neuve.querySelector(`[data-cle="${CSS.escape(cle)}"]`) || neuve.querySelector("[data-f]"), { defiler: false });
   }
 
   // -------------------------------------------------------------- l'aide
@@ -174,9 +211,9 @@
     fondDe(n);
     majAide();
     // Les réglages : la partie choisie à gauche s'affiche à droite, sans A.
-    if (n.dataset.section && n.dataset.section !== section) { section = n.dataset.section; dessinerReglages(); }
+    if (n.dataset.section && n.dataset.section !== section) { section = n.dataset.section; bientot(() => dessinerReglages()); }
     // La bibliothèque aussi : la catégorie choisie s'affiche, sans A.
-    if (n.dataset.categorie && n.dataset.categorie !== rayon) { rayon = n.dataset.categorie; dessinerGrille(); }
+    if (n.dataset.categorie && n.dataset.categorie !== rayon) { rayon = n.dataset.categorie; bientot(dessinerGrille); }
   });
 
   // ---------------------------------------------------- défiler au focus
@@ -194,6 +231,15 @@
     x = Math.min(0, x);
     piste._x = x;
     piste.style.transform = `translateX(${x}px)`;
+  }
+
+  /** Remettre une rangée où elle était, sans la faire glisser. */
+  function poserPiste(piste, x) {
+    piste._x = x;
+    piste.style.transition = "none";
+    piste.style.transform = `translateX(${x}px)`;
+    void piste.offsetWidth;
+    piste.style.transition = "";
   }
 
   focus2.defileur = (n) => {
@@ -308,7 +354,7 @@
   const lanceurDe = (origine) => LANCEURS[String(origine || "").split("-")[0]] || null;
   const ASTUCES = [
     [["guide"], "Pendant un jeu, le bouton Xbox ouvre le volet : tes amis, Discord, ta musique."],
-    [["vue"], "Le bouton Vue montre tes amis et ce à quoi ils jouent."],
+    [["vue"], "Le bouton Vue montre tes amis. X sur l'un d'eux pour lui écrire."],
     [["y"], "Y cherche un jeu, depuis n'importe quel onglet."],
     [["guide"], "Pour éteindre ou mettre en veille : bouton Xbox, tout en bas du menu."],
     [["x"], "X sur un jeu ouvre ses détails : favoris, page Steam…"],
@@ -483,9 +529,9 @@
       if (droite === "amis") {
         const enLigne = (amis ? amis.amis : []).filter((a) => a.etat !== "hors-ligne").sort((a, b) => ORDRE_AMI[a.etat] - ORDRE_AMI[b.etat]);
         droiteNoeud.replaceChildren(onglets,
-          ...(enLigne.length ? enLigne.map((a) => el("button.ligne-ami.compacte", { type: "button", "data-f": "", "data-cle": `va-${a.id}`, "data-aide": "Voir", onclick: () => { fermerVolet(false); ficheAmi(a); } },
+          ...(enLigne.length ? enLigne.map((a) => el("button.ligne-ami.compacte", { type: "button", "data-f": "", "data-cle": `va-${a.id}`, "data-aide": "Écrire", onclick: () => ecrireAmi(a) },
             avatar(a), el("div", el("b", a.pseudo), el("small", statutAmi(a)))))
-            : [el("p.indice", amis && amis.comptes.some((c) => c.connecte) ? "Personne en ligne pour l'instant." : "Connecte Steam ou Epic : tes amis apparaîtront ici.")]));
+            : [el("p.indice", amis && amis.comptes.some((c) => c.connecte) ? "Personne en ligne pour l'instant." : "Connecte-toi dans Steam : tes amis apparaîtront ici.")]));
       } else {
         const d = discord;
         const s = serveurDiscord();
@@ -629,7 +675,7 @@
       cb.bureau = true;
       cb.sansAide = true;
       majAide();
-    }, 1400);
+    }, pont.SIMULE ? 900 : 60);
   }
 
   async function installerFlatpak(identifiant, nom) {
@@ -823,8 +869,8 @@
     return [
       carteReprendre(),
       rangee("Mes jeux", [...recents, tuileLien("tout-biblio", "Toute la bibliothèque", `${vue.bibliotheque.length} jeux`, "grille", () => allerA("bibliotheque")), tuileBureau()], "mes-jeux"),
-      rangeeApplications(),
       rangeeAmis(),
+      rangeeApplications(),
       rangee("Pour toi", [...suggestions.map((j) => tuileCatalogue(j)), tuileLien("vers-boutique", "Ouvrir la Boutique", `${vue.jeux.filter((j) => j.etat !== "indisponible").length} jeux`, "sac", () => allerA("boutique"), "paysage")], "pour-toi", "dans la Boutique"),
     ];
   }
@@ -850,6 +896,8 @@
     const [c1, c2] = couleursDe(a.pseudo);
     return el("span.avatar", { style: `--c1:${c1};--c2:${c2}`, "data-etat": a.etat },
       el("span", a.pseudo.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).toUpperCase() || "?"),
+      // L'image par-dessus les lettres : si elle ne vient pas, elles restent.
+      a.avatar ? el("img", { src: a.avatar, alt: "", draggable: "false", onerror: (e) => e.target.remove() }) : null,
       el("i.plateforme", { "data-plateforme": a.plateforme }, a.plateforme === "steam" ? "S" : "E"));
   }
 
@@ -860,43 +908,109 @@
     return b;
   }
 
-  function rangeeAmis() {
-    if (!amis || !amis.amis.length) return null;
-    const visibles = amis.amis.filter((a) => a.etat !== "hors-ligne").sort((a, b) => ORDRE_AMI[a.etat] - ORDRE_AMI[b.etat]);
-    const bulles = visibles.map((a) => bulleAmi(a, `ami-${a.id}`));
-    bulles.push(el("button.bulle-ami.tous", { type: "button", "data-f": "", "data-cle": "ami-tous", "data-aide": "Tous mes amis", onclick: () => panneauAmis() },
-      el("span.avatar.tous", icone("amis")), el("b", "Tous mes amis"), el("small", `${amis.amis.length} sur Steam et Epic`)));
-    const enJeu = visibles.filter((a) => a.etat === "jeu").length;
-    return rangee("Amis", bulles, "amis", enJeu ? `${enJeu} en jeu, ${visibles.length - enJeu} en ligne` : `${visibles.length} en ligne`);
+  const steamConnecte = () => !!amis && amis.comptes.some((c) => c.plateforme === "steam" && c.connecte);
+  const presents = () => (amis ? amis.amis : []).filter((a) => a.etat !== "hors-ligne").sort((a, b) => ORDRE_AMI[a.etat] - ORDRE_AMI[b.etat] || a.pseudo.localeCompare(b.pseudo, "fr"));
+
+  function bulleGeste(cle, ic, titre, sous, faire) {
+    return el("button.bulle-ami.tous", { type: "button", "data-f": "", "data-cle": cle, "data-aide": titre, onclick: faire },
+      el("span.avatar.tous", icone(ic)), el("b", titre), el("small", sous));
   }
+
+  function rangeeAmis() {
+    if (!amis) return null;
+    if (!steamConnecte()) return rangee("Amis", [bulleGeste("ami-connecter", "amis", "Retrouver mes amis", "Avec ton compte Steam", connecterSteam)], "amis");
+    const visibles = presents();
+    const bulles = visibles.map((a) => bulleAmi(a, `ami-${a.id}`));
+    if (amis.amis.length) bulles.push(bulleGeste("ami-tous", "amis", "Tous mes amis", `${amis.amis.length} sur Steam`, () => panneauAmis()));
+    bulles.push(bulleGeste("ami-ajouter", "plus", "Ajouter un ami", "Avec son code ami", ajouterAmi));
+    const enJeu = visibles.filter((a) => a.etat === "jeu").length;
+    return rangee("Amis", bulles, "amis", !visibles.length ? "personne en ligne pour l'instant" : enJeu ? `${enJeu} en jeu, ${visibles.length - enJeu} en ligne` : `${visibles.length} en ligne`);
+  }
+
+  /** Steam a tout : une fois connecté, ses amis arrivent ici sans rien taper. */
+  async function connecterSteam() {
+    if (vue && !vue.steam) {
+      const choix = await dialogue({ titre: "Installer Steam ?", texte: "Tes amis viennent de ton compte Steam. Une fois Steam installé, connecte-toi, et c'est tout.", boutons: [["installer", "Installer Steam", "principal"], ["annuler", "Plus tard"]] });
+      if (choix === "installer") installerFlatpak("com.valvesoftware.Steam", "Steam");
+      return;
+    }
+    ouvrirPlateforme("steam", "Connecte-toi dans Steam : le plus rapide est le QR code, avec l'appli Steam de ton téléphone. Puis bouton Xbox : tes amis arrivent tout seuls.");
+  }
+
+  /** Lui écrire : sa discussion Steam s'ouvre, le petit clavier est prêt. */
+  async function ecrireAmi(a) {
+    const volet = couches.find((x) => x.superpose);
+    if (!pont.SIMULE && volet) { fermerCouche(volet.noeud); document.body.classList.remove("superpose"); }
+    try {
+      await pont.appeler("console_ami_ecrire", { id: a.id, pseudo: a.pseudo });
+      if (pont.SIMULE) navigateurSimule(`Discussion Steam avec ${a.pseudo}`);
+    } catch (e) { toast(String(e.message || e)); }
+  }
+
+  /** Ajouter : son code, on montre à qui il est, Steam envoie l'invitation. */
+  function ajouterAmi() {
+    clavier.ouvrir({
+      titre: "Le code ami", indice: "Dans son Steam : Amis → Ajouter un ami", max: 80, depart: "0-0",
+      surValider: async (v) => {
+        if (!v.trim()) return;
+        try {
+          const a = await pont.appeler("console_ami_chercher", { code: v });
+          if (amis && amis.amis.some((x) => x.id === a.id)) { ficheAmi(amis.amis.find((x) => x.id === a.id)); toast(`${a.pseudo} est déjà ton ami.`); return; }
+          const choix = await dialogue({ titre: `Ajouter ${a.pseudo} ?`, image: avatar(a), texte: "Steam lui envoie une invitation. Dès qu'il l'accepte, il apparaît ici.", boutons: [["ajouter", "Envoyer l'invitation", "principal"], ["annuler", "Annuler"]] });
+          if (choix !== "ajouter") return;
+          await pont.appeler("console_ami_ajouter", { id: a.id });
+          toast(`Demande passée à Steam : ${a.pseudo} doit maintenant l'accepter.`);
+        } catch (e) { toast(String(e.message || e)); }
+      },
+    });
+  }
+
+  const codeLisible = (code) => String(code).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 
   function panneauAmis() {
     if (couches.some((c) => c.noeud.classList.contains("panneau-amis"))) return;
-    const liste = (amis ? amis.amis : []).slice().sort((a, b) => ORDRE_AMI[a.etat] - ORDRE_AMI[b.etat] || a.pseudo.localeCompare(b.pseudo, "fr"));
-    const groupes = ["jeu", "en-ligne", "absent", "hors-ligne"].map((etat) => {
-      const ceux = liste.filter((a) => a.etat === etat);
-      if (!ceux.length) return null;
-      return el("section.groupe-amis", el("h3", `${ETATS_AMI[etat]} · ${ceux.length}`),
-        ...ceux.map((a) => el("button.ligne-ami", { type: "button", "data-f": "", "data-cle": `pa-${a.id}`, "data-aide": "Voir", onclick: () => ficheAmi(a) },
-          avatar(a), el("div", el("b", a.pseudo), el("small", statutAmi(a))), el("span.marque-plateforme", a.plateforme === "steam" ? "Steam" : "Epic"))));
-    }).filter(Boolean);
-    const n = el("div.couche.panneau-amis", { role: "dialog", "aria-label": "Amis" },
-      el("div.panneau-lateral.defile",
-        el("div.panneau-tete", el("h2", "Amis"), el("small", amis ? amis.comptes.map((c) => (c.plateforme === "steam" ? "Steam" : "Epic") + (c.connecte ? " ✓" : " — à connecter")).join(" · ") : "")),
-        ...(groupes.length ? groupes : [el("p.indice-grand", "Aucun ami trouvé. Connecte Steam ou Epic sur ce PC : ils apparaîtront ici.")]),
-        pont.SIMULE ? el("p.note-maquette", "Maquette : des amis inventés. Dans grenOS, ce sont tes amis Steam et Epic, lus avec les comptes déjà connectés sur ce PC.") : null));
+    const panneau = el("div.panneau-lateral.defile");
+    const n = el("div.couche.panneau-amis", { role: "dialog", "aria-label": "Amis" }, panneau);
+    const ligne = (a) => {
+      const b = el("button.ligne-ami", { type: "button", "data-f": "", "data-cle": `pa-${a.id}`, "data-aide": "Voir", "data-x": "Écrire", onclick: () => ficheAmi(a) },
+        avatar(a), el("div", el("b", a.pseudo), el("small", statutAmi(a))), a.plateforme === "steam" ? null : el("span.marque-plateforme", "Epic"));
+      if (a.plateforme === "steam") b._fiche = () => ecrireAmi(a);
+      return b;
+    };
+    const remplir = () => {
+      const garde = focus2.actuel && n.contains(focus2.actuel) ? focus2.actuel.dataset.cle : null;
+      const liste = (amis ? amis.amis : []).slice().sort((a, b) => ORDRE_AMI[a.etat] - ORDRE_AMI[b.etat] || a.pseudo.localeCompare(b.pseudo, "fr"));
+      const groupes = ["jeu", "en-ligne", "absent", "hors-ligne"].map((etat) => {
+        const ceux = liste.filter((a) => a.etat === etat);
+        return ceux.length ? el("section.groupe-amis", el("h3", `${ETATS_AMI[etat]} · ${ceux.length}`), ...ceux.map(ligne)) : null;
+      }).filter(Boolean);
+      const bouton = (cle, ic, texte, faire) => el("button.ligne-ami.geste-amis", { type: "button", "data-f": "", "data-cle": cle, "data-aide": "Ouvrir", onclick: faire }, el("span.avatar.tous", icone(ic)), el("div", el("b", texte)));
+      const souci = amis && (amis.comptes.find((c) => c.plateforme === "steam") || {}).message;
+      panneau.replaceChildren(...[
+        el("div.panneau-tete", el("h2", "Amis"), amis && amis.moi ? el("small", "Ton code ami : ", el("b.code-ami", codeLisible(amis.moi.code)), " — donne-le pour qu'on t'ajoute.") : null),
+        !amis ? el("p.indice-grand", "Un instant…") : null,
+        amis && souci ? el("p.indice", souci) : null,
+        ...groupes,
+        amis && steamConnecte() && !liste.length ? el("p.indice", "Ta liste d'amis Steam est vide pour l'instant.") : null,
+        amis ? el("section.groupe-amis", steamConnecte() ? bouton("pa-ajouter", "plus", "Ajouter un ami", ajouterAmi) : bouton("pa-connecter", "amis", vue.steam ? "Me connecter dans Steam" : "Installer Steam", connecterSteam)) : null,
+        groupes.length ? el("div.arriere-aide", el("span", picto("a"), "Voir"), el("span", picto("x"), "Écrire"), el("span", picto("b"), "Retour")) : null,
+      ].filter(Boolean));
+      if (couches.length && couches[couches.length - 1].noeud === n) focus2.retrouver(garde);
+    };
     n.addEventListener("click", (e) => { if (e.target === n) fermerCouche(n); });
-    ouvrirCouche(n);
+    ouvrirCouche(n, { focus: false }).surAmis = remplir;
+    remplir();
+    chargerAmis();
   }
 
   function ficheAmi(a) {
     const jeuLocal = a.appid && vue.bibliotheque.find((b) => b.origine === "steam" && b.id === String(a.appid));
     const jeuCat = !jeuLocal && a.jeu && vue.jeux.find((j) => j.nom === a.jeu);
     const actions = [];
-    if (jeuLocal) actions.push(boutonAction({ texte: `Jouer à ${jeuLocal.nom}`, icone: "jouer", faire: () => jouer("steam", jeuLocal.id, jeuLocal.nom) }));
+    if (a.plateforme === "steam") actions.push(boutonAction({ texte: `Écrire à ${a.pseudo}`, icone: "bulle", faire: () => ecrireAmi(a) }));
+    else actions.push(boutonAction({ texte: "Ouvrir dans Epic", icone: "amis", faire: () => ouvrirPlateforme("epic", "Le lanceur Epic s'ouvre sur tes amis.") }));
+    if (jeuLocal) actions.push(boutonAction({ texte: `Jouer à ${jeuLocal.nom}`, icone: "jouer", faire: () => jouer("steam", jeuLocal.id, jeuLocal.nom) }, "meme-jeu"));
     else if (jeuCat) actions.push(boutonAction({ texte: `Voir ${jeuCat.nom}`, icone: "sac", faire: () => ficheCatalogue(jeuCat) }, "voir-jeu"));
-    actions.push(boutonAction({ texte: a.plateforme === "steam" ? "Profil dans Steam" : "Ouvrir dans Epic", icone: "amis",
-      faire: () => ouvrirPlateforme(a.plateforme === "steam" ? "steam" : "epic", `${a.plateforme === "steam" ? "Steam" : "Le lanceur Epic"} s'ouvre sur tes amis.`) }, "profil"));
     const [c1, c2] = couleursDe(a.pseudo);
     ouvrirFiche(() => fiche({
       nom: a.pseudo, couleurs: [c1, c2], appid: a.appid, image: el("div.fiche-icone.ami", avatar(a)),
@@ -935,7 +1049,7 @@
   function pageBibliotheque() {
     const cats = categories();
     const courante = cats.find((c) => c.cle === rayon) || cats[0];
-    const nav = el("nav.categories", { "data-groupe": "categories" },
+    const nav = el("nav.categories", { "data-groupe": "categories", "data-entree": "actif" },
       ...cats.map((c) => el("button.categorie", { type: "button", "data-f": "", "data-cle": `cat-${c.cle}`, "data-aide": "Voir les jeux", "data-categorie": c.cle,
         "aria-pressed": String(c.cle === courante.cle), onclick: () => { rayon = c.cle; dessinerGrille(); const t = D.page.querySelector(".biblio-droite [data-f]"); if (t) focus2.poser(t); } },
       icone(c.ic), el("span", c.titre), el("small", String(c.jeux.length)))));
@@ -1258,6 +1372,8 @@
         ligneReglage({ cle: "dem-grenos", titre: "Le bureau grenOS", texte: "Comme d'habitude : tes applications, la barre des tâches. La Console s'ouvre quand tu veux.", coche: demarrage !== "console", aide: "Choisir", faire: () => choisirDemarrage("grenos") }),
         ligneReglage({ cle: "dem-console", titre: "grenOS Console", texte: "Directement tes jeux, comme une console : le mot de passe se tape à la manette, et le bureau ne s'ouvre que si tu choisis « Revenir sur grenOS ».", coche: demarrage === "console", aide: "Choisir", faire: () => choisirDemarrage("console") }),
         el("div.separateur"),
+        ligneReglage({ cle: "steam-pret", titre: "Préparer Steam d'avance", texte: "Steam s'ouvre sans fenêtre en même temps que la Console : tes jeux démarrent plus vite, et tu es en ligne pour tes amis.", droite: interrupteur(CONFORT.steamPret), aide: CONFORT.steamPret ? "Désactiver" : "Activer",
+          faire: () => { reglerConfort("steamPret", !CONFORT.steamPret, "steam-pret"); if (CONFORT.steamPret) pont.appeler("console_steam_pret", {}).catch(() => {}); } }),
         ligneReglage({ cle: "bureau-maintenant", titre: "Revenir sur grenOS maintenant", texte: "La Console reste ouverte : le bouton Xbox te ramène ici.", droite: icone("bureau"), aide: "Aller au bureau", faire: bureau }),
         parametres.fenetre("tous-reglages", "Tous les réglages de grenOS", "Heure, compte, partitions, matériel… La fenêtre Paramètres du bureau, avec le petit rond.", "tout"),
         ligneReglage({ cle: "veille", titre: "Mettre en veille", texte: reveil.actif ? "Une touche de la manette réveillera le PC." : "Le bouton du boîtier réveillera le PC.", droite: icone("lune"), aide: "Mettre en veille", faire: veille }),
@@ -1266,18 +1382,18 @@
     if (section === "amis") {
       return [
         el("h2", "Amis et comptes"),
-        el("p.chapeau", "Tes amis Steam et Epic, avec les comptes déjà connectés sur ce PC : rien à retaper."),
+        el("p.chapeau", "Tes amis viennent du compte connecté dans Steam sur ce PC. Rien à taper, aucune clé."),
         ...(amis ? amis.comptes : []).map((c) => ligneReglage({ cle: `compte-${c.plateforme}`, titre: c.plateforme === "steam" ? "Steam" : "Epic Games",
-          texte: c.connecte ? "Connecté : tes amis et ce à quoi ils jouent." : (c.message || "Pas connecté : ouvre Steam ou le lanceur Epic une fois et connecte-toi."),
-          droite: el(`span.badge${c.connecte ? ".ok" : ""}`, c.connecte ? "Connecté" : "À connecter"), aide: "Ouvrir",
-          faire: () => ouvrirPlateforme(c.plateforme === "steam" ? "steam" : "epic", `${c.plateforme === "steam" ? "Steam" : "Le lanceur Epic"} s'ouvre.`) })),
-        ligneReglage({ cle: "cle-steam", titre: "Ma clé Steam (Web API)", texte: "Pour voir tes amis Steam et leurs jeux. Elle se crée sur steamcommunity.com/dev/apikey, et reste sur ce PC.", droite: icone("cadenas"), aide: "Écrire", faire: saisirCleSteam }),
+          texte: c.message || (c.connecte ? `Connecté${amis.moi && c.plateforme === "steam" ? ` : ${amis.moi.pseudo}` : ""}. ${pluriel(amis.amis.length, "ami", "amis")}, ${presents().length} en ligne.` : "Pas connecté."),
+          droite: el(`span.badge${c.connecte ? ".ok" : ""}`, c.connecte ? "Connecté" : "À connecter"), aide: c.connecte ? "Ouvrir" : "Se connecter",
+          faire: c.plateforme === "steam" && !c.connecte ? connecterSteam : () => ouvrirPlateforme(c.plateforme, `${c.plateforme === "steam" ? "Steam" : "Le lanceur Epic"} s'ouvre.`) })),
+        steamConnecte() ? ligneReglage({ cle: "ajouter-ami", titre: "Ajouter un ami", texte: amis.moi ? `Avec son code ami. Le tien, à donner : ${codeLisible(amis.moi.code)}` : "Avec son code ami.", droite: icone("plus"), aide: "Écrire le code", faire: ajouterAmi }) : null,
         ligneReglage({ cle: "compte-discord", titre: "Discord", texte: compteDiscord.connecte ? `Connecté${compteDiscord.pseudo ? ` : ${compteDiscord.pseudo}` : ""}.` : "Relie ton compte pour choisir ton serveur dans une liste. Discord s'ouvre dans ton navigateur : la Console ne voit pas ton mot de passe.",
           gauche: compteDiscord.avatar ? el("img.avatar-discord", { src: compteDiscord.avatar, alt: "" }) : null,
           droite: el(`span.badge${compteDiscord.connecte ? ".ok" : ""}`, compteDiscord.connecte ? "Connecté" : "À connecter"), aide: compteDiscord.connecte ? "Déconnecter" : "Se connecter", faire: compteDiscord.connecte ? delierDiscord : relierDiscord }),
         ligneReglage({ cle: "discord", titre: "Mon serveur Discord", texte: discord && discord.nom ? `${discord.nom} : ${discord.en_ligne} en ligne. Affiché dans le volet du bouton Xbox.` : serveurDiscord() ? `${serveurDiscord().nom}. Affiché dans le volet du bouton Xbox.` : compteDiscord.serveurs.length ? "Choisis celui à montrer dans le volet du bouton Xbox." : "Son identifiant (clic droit sur le serveur → Copier l'identifiant), ou relie ton compte juste au-dessus.", droite: icone("amis"), aide: "Choisir", faire: choisirServeur }),
-        ligneReglage({ cle: "voir-amis", titre: "Voir mes amis", texte: "Aussi avec le bouton Vue (deux carrés) de la manette, partout.", droite: icone("amis"), aide: "Voir", faire: () => panneauAmis() }),
-      ];
+        ligneReglage({ cle: "voir-amis", titre: "Voir mes amis", texte: "Aussi avec le bouton Vue (deux carrés) de la manette, partout. X sur un ami pour lui écrire.", droite: icone("amis"), aide: "Voir", faire: () => panneauAmis() }),
+      ].filter(Boolean);
     }
     if (section === "console") {
       return [
@@ -1339,27 +1455,11 @@
     });
   }
 
-  function saisirCleSteam() {
-    clavier.ouvrir({
-      titre: "Clé Steam", indice: "32 caractères", max: 32,
-      surValider: async (v) => {
-        try {
-          await pont.appeler("console_cle_steam", { cle: v });
-          amis = await pont.appeler("console_amis", {});
-          majBarre();
-          toast("Clé gardée : tes amis Steam arrivent.");
-        } catch (e) { toast(String(e.message || e)); }
-        dessinerReglages("cle-steam");
-      },
-      surFermer: () => dessinerReglages("cle-steam"),
-    });
-  }
-
   function pageReglages() {
     D.reglagesDroite = el("div.reglages-droite", { "data-groupe": "reglages-droite", "data-colonne": "" }, ...contenuSection());
     return [el("div.reglages",
       el("aside.reglages-gauche", el("h1", "Réglages"),
-        el("nav", { "data-groupe": "sections", "data-colonne": "" }, ...SECTIONS.map(([cle, titre, ic]) => el("button.section-reglage", {
+        el("nav", { "data-groupe": "sections", "data-colonne": "", "data-entree": "actif" }, ...SECTIONS.map(([cle, titre, ic]) => el("button.section-reglage", {
           type: "button", "data-f": "", "data-cle": `sec-${cle}`, "data-section": cle, "data-aide": "Ouvrir", "aria-pressed": String(section === cle),
           onclick: () => { section = cle; parametres.entrer(cle); dessinerReglages(); focus2.premier(D.reglagesDroite); } }, icone(ic), el("span", titre))))),
       D.reglagesDroite)];
@@ -1382,7 +1482,10 @@
     document.body.dataset.onglet = onglet;
     const cle = cleFocus || (focus2.actuel && D.page.contains(focus2.actuel) ? focus2.actuel.dataset.cle : null);
     const contenu = { accueil: pageAccueil, bibliotheque: pageBibliotheque, boutique: pageBoutique, reglages: pageReglages }[onglet]();
+    // Une rangée redessinée reste où on l'avait fait glisser.
+    const glissees = [...D.page.querySelectorAll("[data-groupe] > .piste")].filter((x) => x._x).map((x) => [x.parentElement.dataset.groupe, x._x]);
     D.page.replaceChildren(...contenu.filter(Boolean));
+    for (const [groupe, x] of glissees) { const piste = D.page.querySelector(`[data-groupe="${groupe}"] > .piste`); if (piste) poserPiste(piste, x); }
     if (!couches.length) {
       const n = cle && D.page.querySelector(`[data-cle="${CSS.escape(cle)}"]`);
       if (n) focus2.poser(n);
@@ -1439,11 +1542,12 @@
       if (retour) focus2.poser(retour, { defiler: false });
       else focus2.premier(dessous);
     }
+    if (perimee && !couches.length) { perimee = false; dessiner(); }
     majAide();
   }
 
   /** Une question, des boutons ; rend la clé du bouton choisi (B : « annuler »). */
-  function dialogue({ titre, texte, boutons, delai }) {
+  function dialogue({ titre, texte, boutons, delai, image }) {
     return new Promise((ok) => {
       let n = null, minuteur = null;
       const finir = (cle) => { clearInterval(minuteur); fermerCouche(n); ok(cle); };
@@ -1457,7 +1561,7 @@
         }, 250);
       }
       n = el("div.couche.dialogue", { role: "alertdialog", "aria-label": titre },
-        el("div.dialogue-boite", el("h2", titre), texte ? el("p", texte) : null, compte,
+        el("div.dialogue-boite", image || null, el("h2", titre), texte ? el("p", texte) : null, compte,
           el("div.dialogue-boutons", { "data-groupe": "dialogue" }, ...boutons.map(([cle, t, genre]) =>
             el(`button.bouton${genre ? "." + genre : ""}`, { type: "button", "data-f": "", "data-cle": `d-${cle}`, "data-aide": "Choisir", onclick: () => finir(cle) }, t)))));
       const c = ouvrirCouche(n);
@@ -1858,6 +1962,7 @@
           entreeMenu("m-veille", "lune", "Mettre en veille", () => { fermerCouche(n); veille(); }),
           entreeMenu("m-eteindre", "eteindre", "Éteindre", () => { fermerCouche(n); eteindre(); }))));
     n.addEventListener("click", (e) => { if (e.target === n) fermerCouche(n); });
+    if (couches.some((c) => c.tuto)) n.classList.add("devant");
     ouvrirCouche(n).boucle = true;
   }
 
@@ -1927,7 +2032,7 @@
     { titre: "Le bouton Xbox", texte: "Ici, il ouvre le menu. Pendant un jeu, il ouvre un volet par-dessus, sans le fermer. Pendant un chargement, il permet d'annuler. Et depuis le bureau, il te ramène ici.", pictos: [["guide", "Le menu, partout"]] },
     { titre: "Éteindre le PC", texte: "Appuie sur le bouton Xbox, puis une fois vers le haut : tu es sur « Éteindre ». Valide avec A, et confirme. À côté, « Mettre en veille » : le PC se rallume avec le bouton Xbox, si la manette est en USB ou sur l'adaptateur Xbox.", pictos: [["guide", "1. Le menu"], ["eteindre-menu", ""], ["a", "3. Valider"]] },
     { titre: "Tes applications", texte: "Spotify, YouTube, Discord ou ton navigateur s'ouvrent par-dessus le jeu, sans le fermer. Le stick déplace un petit rond, A clique, et un clavier s'ouvre quand tu cliques dans un champ de texte.", pictos: [["stick", "Viser"], ["a", "Cliquer"], ["y", "Écrire"]] },
-    { titre: "Tes amis, et le bureau", texte: "Le bouton Vue (deux carrés) montre tes amis Steam et Epic et ce à quoi ils jouent. Le bureau grenOS est dans le menu du bouton Xbox : « Revenir sur grenOS ».", pictos: [["vue", "Amis"], ["guide", "Menu"]] },
+    { titre: "Tes amis, et le bureau", texte: "Le bouton Vue (deux carrés) montre tes amis Steam ; X sur l'un d'eux pour lui écrire. Rien à régler : ils viennent du compte connecté dans Steam. Le bureau grenOS est dans le menu du bouton Xbox.", pictos: [["vue", "Amis"], ["x", "Écrire"], ["guide", "Menu"]] },
     { titre: "C'est parti !", texte: "Texte trop petit ? Réglages → Lisibilité et confort. Tu peux revoir ce guide dans Réglages → Aide.", pictos: [] },
   ];
 
@@ -1981,6 +2086,7 @@
 
   function geste(nom) {
     const haut = couches[couches.length - 1];
+    if (nom !== "haut" && nom !== "bas") toutDeSuite();
     switch (nom) {
       case "haut": case "bas": case "gauche": case "droite": {
         const n = focus2.actuel;
@@ -2003,7 +2109,7 @@
         appuyer(n);
         entree.vibrer(25, 0.2);
         // Le temps de voir l'appui avant que l'écran change.
-        setTimeout(() => n.click(), 110);
+        setTimeout(() => n.click(), 60);
         return true;
       }
       case "b":
@@ -2053,8 +2159,13 @@
           onglet = "accueil";
           dessiner(ouvert ? "heros-reprendre" : null);
         } else if (haut && haut.noeud.classList.contains("menu-rapide")) fermerCouche(haut.noeud);
-        else if (haut && (haut.tuto || haut.sansAide || haut.annuler)) entree.vibrer(30, 0.15); // le guide ou la question d'abord
-        else menuRapide();
+        else if (haut && haut.noeud.classList.contains("chargement-bureau")) { /* il part déjà */ }
+        else {
+          // Il marche partout : une question ouverte vaut « Annuler », et le menu
+          // s'ouvre aussi par-dessus le guide de départ.
+          if (haut && haut.annuler) haut.annuler();
+          menuRapide();
+        }
         return true;
       default:
         return false;
@@ -2068,9 +2179,21 @@
   }
 
   // ------------------------------------------------------- rafraîchir
-  async function rafraichir() {
+  /** Ce qui se voit de la bibliothèque : si rien n'a changé, on ne redessine pas
+   *  (la page sautait toutes les dix secondes sous le cadre). */
+  const empreinte = (v) => JSON.stringify([v.bibliotheque, v.compte, v.steam, v.heroic, v.epic, v.jeux.filter((j) => j.installe).map((j) => j.cle), v.plateformes.filter((x) => x.installe).map((x) => x.cle)]);
+  let enRafraichir = false;
+
+  async function rafraichir({ force = true } = {}) {
+    if (enRafraichir && !force) return;
+    enRafraichir = true;
+    const neuve = await pont.appeler("lance_vue", { images: false }).catch(() => null);
+    enRafraichir = false;
+    if (!neuve) return;
+    const pareille = vue && empreinte(vue) === empreinte(neuve);
     const avant = vue ? new Set(vue.bibliotheque.map((b) => `${b.origine}|${b.id}`)) : null;
-    vue = await pont.appeler("lance_vue", { images: false });
+    vue = neuve;
+    if (pareille && !force) return;
     if (avant) {
       const arrives = vue.bibliotheque.filter((b) => !avant.has(`${b.origine}|${b.id}`));
       if (arrives.length) toast(`${arrives.map((b) => b.nom).join(", ")} : prêt à jouer.`);
@@ -2113,8 +2236,10 @@
         if (c) { fermerCouche(c.noeud); superposer(); }
       }
     }
+    chargerAmis();
     journal(`revenue : ${ouvert ? "volet sur " + ouvert.nom : "accueil (aucun jeu ouvert)"}`);
-    chargerApplications().then(() => { if (!ouvert && !couches.length && onglet === "accueil") dessiner(); });
+    const etatApplis = JSON.stringify(applications);
+    chargerApplications().then(() => { if (!ouvert && !couches.length && onglet === "accueil" && JSON.stringify(applications) !== etatApplis) dessiner(); });
     // Sans jeu : on retrouve la Console là où on l'avait laissée.
     if (!volet) document.body.classList.remove("superpose");
   });
@@ -2134,32 +2259,37 @@
 
   (async function () {
     cadre();
+    // La page d'abord, avec ce qui se lit sur ce PC. Les amis, Discord, l'état des
+    // applications arrivent ensuite, chacun à son rythme : un réseau lent faisait
+    // attendre jusqu'à vingt secondes devant le chargement.
+    // Les amis de la dernière fois, le temps que Steam réponde : la page ne bouge
+    // pas quand ils arrivent.
+    amis = lire("console.amis", null);
     vue = await pont.appeler("lance_vue", { images: false });
-    const [etat, dem, lesAmis, jeu] = await Promise.all([
-      pont.appeler("console_etat", {}).catch(() => null),
-      pont.appeler("console_demarrage", {}).catch(() => null),
-      pont.appeler("console_amis", {}).catch(() => null),
-      pont.appeler("console_jeu_ouvert", {}).catch(() => null),
-    ]);
-    if (etat) {
-      maj.version = etat.version;
-      // Dans grenOS, l'état réel du réveil (la règle du paquet) fait foi.
-      if (etat.reveil === true || etat.reveil === false) localStorage.setItem("console.reveil-manette", etat.reveil ? "1" : "0");
-    }
-    if (dem) demarrage = dem.choix;
-    amis = lesAmis;
-    chargerApplications().then(() => { if (!couches.length && onglet === "accueil") dessiner(); });
-    chargerDiscord();
-    chargerCompteDiscord().then(() => { if (onglet === "reglages" && section === "amis" && !couches.length) dessinerReglages(); });
-    // Un jeu déjà ouvert : seulement s'il est dans la bibliothèque (une
-    // application Flatpak comme Discord n'est pas un jeu).
-    const b = jeu && jeu.jeu && vue.bibliotheque.find((x) => x.origine === jeu.jeu.origine && x.id === jeu.jeu.id);
-    if (b) ouvert = { origine: b.origine, id: b.id, nom: b.nom, appid: appidDe(b) };
     dessiner();
     focus2.premier(D.page);
     tutoriel();
     // Deux images plus tard, la page est vraiment à l'écran.
     requestAnimationFrame(() => requestAnimationFrame(() => pont.appeler("console_prete", {}).catch(() => {})));
+    const accueil = () => { if (couches.length || clavier.ouvert) perimee = true; else if (onglet === "accueil") dessiner(); };
+    pont.appeler("console_etat", {}).then((etat) => {
+      maj.version = etat.version;
+      // Dans grenOS, l'état réel du réveil (la règle du paquet) fait foi.
+      if (etat.reveil === true || etat.reveil === false) localStorage.setItem("console.reveil-manette", etat.reveil ? "1" : "0");
+    }).catch(() => {});
+    pont.appeler("console_demarrage", {}).then((d) => { demarrage = d.choix; }).catch(() => {});
+    pont.appeler("console_jeu_ouvert", {}).then((jeu) => {
+      // Un jeu déjà ouvert : seulement s'il est dans la bibliothèque (une
+      // application Flatpak comme Discord n'est pas un jeu).
+      const b = !ouvert && jeu && jeu.jeu && vue.bibliotheque.find((x) => x.origine === jeu.jeu.origine && x.id === jeu.jeu.id);
+      if (b) { ouvert = { origine: b.origine, id: b.id, nom: b.nom, appid: appidDe(b) }; accueil(); majBarre(); }
+    }).catch(() => {});
+    chargerApplications().then(accueil);
+    chargerAmis();
+    chargerDiscord();
+    chargerCompteDiscord().then(() => dessinerSection("amis"));
+    // Steam se prépare pendant qu'on choisit son jeu.
+    if (CONFORT.steamPret && vue.steam) setTimeout(() => pont.appeler("console_steam_pret", {}).catch(() => {}), 3000);
     // Dans grenOS, comme GrenLaunch : relire la bibliothèque toutes les dix
     // secondes, pour voir arriver ce que Steam ou Heroic installent ; les
     // amis toutes les minutes, seulement tant que la Console est à l'écran.
@@ -2167,12 +2297,8 @@
     if (!pont.SIMULE) {
       // grenOS cherche une minute après l'allumage : on relit son résultat.
       setInterval(guetterMaj, 120000);
-      setInterval(() => { if (!document.hidden && !clavier.ouvert) rafraichir(); }, 10000);
-      setInterval(async () => {
-        if (document.hidden) return;
-        amis = await pont.appeler("console_amis", {}).catch(() => amis);
-        majBarre();
-      }, 60000);
+      setInterval(() => { if (!document.hidden && !clavier.ouvert) rafraichir({ force: false }); }, 10000);
+      setInterval(() => { if (!document.hidden) chargerAmis(); }, 45000);
     }
   })();
 })();

@@ -140,6 +140,9 @@
       case "lb": eclair("maj"); break;
       case "rb": eclair("page"); break;
       case "menu": case "rt": valider(); break;
+      // Le bouton Xbox marche partout : il ferme le clavier, puis ouvre le menu.
+      // Pas à la connexion : on y rallume sa manette avec, au milieu du mot de passe.
+      case "guide": if (etat.options.sansGuide) break; fermer(); return false;
       default: break;
     }
     return true; // le clavier ouvert prend tout
@@ -165,19 +168,22 @@
   let desabonner = null;
   function fermer(valide) {
     if (!etat) return;
-    const { couche, options } = etat;
+    const { couche, options, retour } = etat;
     couche.classList.add("sortie");
     setTimeout(() => couche.remove(), 180);
     couche.hidden = true;
     etat = null;
     tapePhysique = false;
     if (desabonner) { desabonner(); desabonner = null; }
+    // Le cadre revient où il était : resté sur une touche partie, il repartait
+    // du début de la page, et les Réglages changeaient de partie.
+    if (retour && document.body.contains(retour)) window.focus2.poser(retour, { defiler: false });
     if (!valide && options.surFermer) options.surFermer();
   }
 
   window.clavier = {
     get ouvert() { return !!etat; },
-    /** options : { titre, valeur, indice, max, surChange, surValider, surFermer } */
+    /** options : { titre, valeur, indice, max, depart, surChange, surValider, surFermer } */
     ouvrir(options = {}) {
       if (etat) fermer();
       const champ = el("div.clavier-champ", { "aria-live": "polite" });
@@ -195,9 +201,9 @@
             el("span", el("i.picto", { "data-bouton": "menu" }), "Valider"),
             el("span", el("i.picto", { "data-bouton": "b" }), "Fermer"))));
       document.body.append(couche);
-      etat = { valeur: options.valeur || "", page: "lettres", maj: 0, options, couche, champ, grille };
+      etat = { valeur: options.valeur || "", page: "lettres", maj: 0, options, couche, champ, grille, retour: window.focus2.actuel };
       desabonner = window.entree.ecouter(geste);
-      dessiner("1-0");
+      dessiner(options.depart || "1-0");
     },
     fermer,
   };

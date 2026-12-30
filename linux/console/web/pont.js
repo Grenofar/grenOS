@@ -96,7 +96,7 @@
     catalogue: null,
     flatpaks: new Set(["com.valvesoftware.Steam", "com.heroicgameslauncher.hgl", "org.vinegarhq.Sober", "net.supertuxkart.SuperTuxKart"]),
     epic: false,
-    console: { version: "0.7.0", publiee: "0.7.1" },
+    console: { version: "0.8.0", publiee: "0.8.1" },
     grenos: { disponibles: 12, flatpak: 2, arme: false, nouveautes_a_venir: [{ titre: "Mode jeu : le PC démarre sur la Console, sans passer par le bureau" }] },
     navigateur: "grenos",
     arriere: [
@@ -225,12 +225,14 @@
         return { choix: localStorage.getItem("console.demarrage") || "grenos",
           geste: a.choix === "console" ? "~/.config/grenos/demarrage = console" : a.choix ? "~/.config/grenos/demarrage retiré" : undefined };
       case "console_amis":
-        // En vrai, les comptes que la personne a déjà sur ce PC : Steam (son
-        // identifiant SteamID64 lu dans loginusers.vdf, la liste d'amis et
-        // leur présence par l'API Web de Steam) et Epic (le jeton que Heroic
-        // ou le lanceur Epic garde, l'API d'amis d'Epic). Rien n'est envoyé
-        // ailleurs qu'à Steam et Epic, et seulement quand la Console est ouverte.
-        return { comptes: [{ plateforme: "steam", connecte: true }, { plateforme: "epic", connecte: true }], amis: DEMO_AMIS };
+        // En vrai (amis.rs) : la liste que Steam garde sur ce PC, et la
+        // mini-fiche publique de chacun. Aucune clé, rien à taper.
+        if (sim.steamAbsent) return { comptes: [{ plateforme: "steam", connecte: false, message: "Connecte-toi une fois dans Steam : tes amis arrivent ici tout seuls." }], amis: [], moi: null };
+        return { comptes: [{ plateforme: "steam", connecte: true }, { plateforme: "epic", connecte: true, message: "Les amis Epic ne sont pas encore dans la Console." }], amis: DEMO_AMIS, moi: { code: "123456789", pseudo: "lea" } };
+      case "console_ami_chercher":
+        if (!/^\d[\d ]*$/.test(String(a.code).trim())) throw new Error("Un code ami, ce sont des chiffres : il est dans Steam, Amis → Ajouter un ami.");
+        return { id: "s9", pseudo: "Comète", plateforme: "steam", etat: "en-ligne" };
+      case "console_ami_ecrire": case "console_ami_ajouter": case "console_steam_pret": case "console_vibrer": case "console_manettes": return null;
       case "lance_installer":
         if (!flatpakPermis(a.identifiant)) throw new Error("identifiant refusé");
         installationFlatpakSimulee(a.identifiant);
@@ -348,9 +350,6 @@
       case "connexion_etat": return { comptes: [{ nom: "lea", affiche: "Léa", ouvert: false }], choisi: "lea", veille: true, eteindre: true };
       case "connexion_essayer": setTimeout(() => emettre(a.mot === "jeu" ? "connexion-ouverte" : "connexion-refusee", null), 600); return null;
       case "connexion_repondre": case "connexion_alimentation": return null;
-      case "console_cle_steam":
-        if (!/^[0-9a-fA-F]{32}$/.test(String(a.cle || "").trim())) throw new Error("Une clé Steam fait 32 caractères (chiffres et lettres A à F).");
-        return null;
       case "console_discord":
         // En vrai : le widget public du serveur choisi (widget.json de Discord).
         return { serveur: "1", nom: "Les copains (démo)", en_ligne: 5, message: null, membres: [

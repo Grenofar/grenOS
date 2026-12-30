@@ -2,6 +2,12 @@
   "lisez-moi": "Les nouveautés de grenOS Console, la plus récente en premier. À part de celles de grenOS : une mise à jour de la Console est un paquet à elle (grenos-console), publié seul. Ajouter une entrée EN TÊTE avec la nouvelle version de VERSION. Écrit pour la personne.",
   "nouveautes": [
     {
+      "version": "0.8.0",
+      "date": "2026-12-22",
+      "titre": "Tes amis Steam sans rien régler, et une manette qui va où tu veux",
+      "texte": "Tes amis Steam arrivent tout seuls, avec le compte connecté dans Steam : plus de clé à taper. X sur un ami ouvre sa discussion, le clavier déjà prêt, et « Ajouter un ami » ne demande que son code. La manette fait un pas par geste : le cadre reste sur sa ligne, va à ce qui est en face, et la page ne bouge plus sous lui. Le bouton Xbox répond dès que la manette s'allume, et marche aussi devant une question ou le clavier. On voit à travers le petit rond : plus de carré noir. La Console s'ouvre sans attendre Internet, et Steam se prépare pendant que tu choisis ton jeu (à couper dans Réglages → Démarrage et bureau). Win+D ne vide plus l'écran."
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-22",
       "titre": "Se connecter avec Discord",
