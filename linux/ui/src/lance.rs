@@ -28,6 +28,9 @@ static CATALOGUE: &str = include_str!("../../config/includes.chroot/usr/share/gr
 
 const STEAM_FLATPAK: &str = "com.valvesoftware.Steam";
 const HEROIC_FLATPAK: &str = "com.heroicgameslauncher.hgl";
+/// La fiche « s&box editor » (outils::steam::sbox::EDITEUR ; écrite ici aussi
+/// parce que grenOS Console compile ce fichier sans linux/outils).
+const SBOX_EDITEUR: &str = "2129370";
 
 #[derive(Deserialize, Serialize, Clone)]
 pub struct Plateforme {
@@ -386,7 +389,7 @@ pub fn lance_jouer(origine: String, id: String) -> Result<(), String> {
     match origine.as_str() {
         // « s&box editor » : la version Linux, avec ses messages (mémoire, Steam
         // à redémarrer une fois). La fiche de Steam, elle, vise Windows.
-        "steam" if id == outils::steam::sbox::EDITEUR => detacher("grenos-sbox-editeur", &[]),
+        "steam" if id == SBOX_EDITEUR && dans_le_path("grenos-sbox-editeur") => detacher("grenos-sbox-editeur", &[]),
         "steam" => steam(&format!("steam://rungameid/{}", id.parse::<u32>().map_err(|_| "appid refusé")?)),
         "heroic-legendary" => heroic(&format!("heroic://launch?appName={id}&runner=legendary")),
         "heroic-gog" => heroic(&format!("heroic://launch?appName={id}&runner=gog")),
