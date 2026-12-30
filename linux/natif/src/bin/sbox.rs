@@ -186,7 +186,7 @@ fn ouvrir(argument: Option<String>) -> i32 {
         if projet.is_some() {
             montrer("L'éditeur est déjà ouvert.", "Ouvre ce projet depuis l'éditeur, ou ferme l'éditeur puis réessaie.");
         } else {
-            let _ = Command::new("xdotool").args(["search", "--onlyvisible", "--class", "^sbox-(dev|launcher)$", "windowactivate"])
+            let _ = Command::new("xdotool").args(["search", "--onlyvisible", "--name", &format!("{}$", sbox::TITRE), "windowactivate"])
                 .stdout(Stdio::null()).stderr(Stdio::null()).status();
         }
         return 0;

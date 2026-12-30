@@ -509,8 +509,8 @@ pub fn lanceur_grenos(classe: &str, titre: &str) -> Option<&'static str> {
 /// Ce qui range une fenêtre avec d'autres dans la barre : sa classe — ou,
 /// pour une fenêtre de grenos-ui, son lanceur. Sans classe, son titre.
 pub fn groupe_de(classe: &str, titre: &str) -> String {
-    // L'éditeur de s&box a deux programmes : l'accueil et l'éditeur.
-    if outils::steam::sbox::PROGRAMMES.iter().any(|p| classe.eq_ignore_ascii_case(p)) {
+    // L'éditeur de s&box : son accueil et ses projets sous une tuile.
+    if outils::steam::sbox::fenetre_de_l_editeur(classe, titre) {
         return "grenos-sbox-editeur".into();
     }
     match lanceur_grenos(classe, titre) {
@@ -708,8 +708,8 @@ mod tests {
             classe: programme_de(commande), fichier: PathBuf::new(), cache: false, terminal: false,
         };
         let apps = vec![app("s&box Éditeur", "grenos-sbox-editeur")];
-        for classe in ["sbox-launcher", "sbox-dev", "Sbox-dev"] {
-            let g = groupe_de(classe, "Welcome to the s&box editor");
+        for (classe, titre) in [("sbox-launcher", "Welcome to the s&box editor"), ("sbox", "sandbox - s&box editor"), ("sbox", "")] {
+            let g = groupe_de(classe, titre);
             assert_eq!(application_de_fenetre(&g, "", &apps).map(|a| a.nom.as_str()), Some("s&box Éditeur"), "{classe}");
             assert!(meme_application(&g, "", "grenos-sbox-editeur", &apps));
         }

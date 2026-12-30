@@ -117,6 +117,19 @@ pub fn ouvert(proc: &Path) -> bool {
     }).unwrap_or(false)
 }
 
+/// Le titre des deux fenêtres principales finit ainsi : « Welcome to the s&box
+/// editor » et « sandbox - s&box editor ».
+pub const TITRE: &str = "s&box editor";
+
+/// Une fenêtre de l'éditeur ? L'accueil a sa classe (« sbox-launcher »), mais
+/// un projet ouvert a celle du jeu, « sbox » : seul le titre les distingue
+/// (vu le 30 décembre). Une fenêtre sans titre est un panneau de l'éditeur.
+pub fn fenetre_de_l_editeur(classe: &str, titre: &str) -> bool {
+    let titre = titre.trim();
+    PROGRAMMES.iter().any(|p| classe.eq_ignore_ascii_case(p))
+        || (classe.eq_ignore_ascii_case("sbox") && (titre.is_empty() || titre.ends_with(TITRE)))
+}
+
 /// MemAvailable de /proc/meminfo, en Ko.
 pub fn memoire_libre(meminfo: &str) -> Option<u64> {
     meminfo.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?.split_whitespace().next()?.parse().ok()
