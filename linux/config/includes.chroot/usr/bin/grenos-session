@@ -425,6 +425,8 @@ fi
 # volant, écrans gris. Une option de lancement le fait partir hors du
 # conteneur, sans LD_AUDIT ni overlay ; posée dès que Steam est fermé, une
 # fois par compte ; puis il s'arrête.
+# Il pose aussi celle de « s&box editor » (30 décembre) : « Jouer » y ouvre
+# l'éditeur Linux au lieu d'un lanceur Windows qui ne trouve rien.
 if [ -x /usr/lib/grenos/grenos-steam-sans-conteneur ]; then
     nice -n 10 /usr/lib/grenos/grenos-steam-sans-conteneur &
 fi

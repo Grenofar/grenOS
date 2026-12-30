@@ -102,6 +102,7 @@ linux/config/includes.chroot/usr/lib/grenos/grenos-sober-manettes
 linux/config/includes.chroot/usr/lib/grenos/grenos-alt-codes
 linux/config/includes.chroot/usr/bin/grenos-navigateur
 linux/config/includes.chroot/usr/bin/grenos-epic-connexion
+linux/config/includes.chroot/usr/bin/grenos-sbox-editeur
 linux/config/includes.chroot/usr/bin/grenos-parametres
 linux/config/includes.chroot/usr/bin/grenos-fichiers
 linux/config/includes.chroot/usr/bin/grenos-premier

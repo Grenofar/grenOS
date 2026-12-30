@@ -71,15 +71,20 @@ pub fn lire_valeur(brut: &str) -> String {
     sortie
 }
 
+/// localconfig.vdf avec l'option de lancement de BeamNG.drive.
+pub fn regler(texte: &str) -> Result<(String, bool), String> {
+    regler_jeu(texte, JEU, LANCEMENT)
+}
+
 /// localconfig.vdf avec l'option de lancement du jeu : (texte, changé ?).
 /// Une option déjà là, même vide, est gardée.
-pub fn regler(texte: &str) -> Result<(String, bool), String> {
+pub fn regler_jeu(texte: &str, appid: &str, lancement: &str) -> Result<(String, bool), String> {
     let vdf = lire_vdf(texte)?;
     if !vdf.blocs.contains_key(&steam_bloc()) {
         return Err("pas de UserLocalConfigStore › Software › Valve › Steam".into());
     }
     let mut jeu = apps();
-    jeu.push(JEU.into());
+    jeu.push(appid.into());
     let mut option = jeu.clone();
     option.push("launchoptions".into());
     if vdf.valeurs.contains_key(&option) {
@@ -89,22 +94,27 @@ pub fn regler(texte: &str) -> Result<(String, bool), String> {
     let t = "\t".repeat(a.len() + 1);
     let t1 = "\t".repeat(a.len());
     let t2 = "\t".repeat(steam_bloc().len());
-    let ligne = format!("\"LaunchOptions\"\t\t\"{}\"", echapper(LANCEMENT));
+    let ligne = format!("\"LaunchOptions\"\t\t\"{}\"", echapper(lancement));
     let (debut, ajout) = if let Some(&(d, _)) = vdf.blocs.get(&jeu) {
         (d, format!("\n{t}{ligne}"))
     } else if let Some(&(d, _)) = vdf.blocs.get(&a) {
-        (d, format!("\n{t1}\"{JEU}\"\n{t1}{{\n{t}{ligne}\n{t1}}}"))
+        (d, format!("\n{t1}\"{appid}\"\n{t1}{{\n{t}{ligne}\n{t1}}}"))
     } else {
         let d = vdf.blocs[&steam_bloc()].0;
-        (d, format!("\n{t2}\"apps\"\n{t2}{{\n{t1}\"{JEU}\"\n{t1}{{\n{t}{ligne}\n{t1}}}\n{t2}}}"))
+        (d, format!("\n{t2}\"apps\"\n{t2}{{\n{t1}\"{appid}\"\n{t1}{{\n{t}{ligne}\n{t1}}}\n{t2}}}"))
     };
     Ok((format!("{}{ajout}{}", &texte[..debut], &texte[debut..]), true))
+}
+
+/// BeamNG.drive hors du conteneur, pour chaque compte (voir passe_jeu).
+pub fn passe(steam: &Path, etat: &Path, tourne: &mut dyn FnMut() -> bool) -> Result<Option<&'static str>, String> {
+    passe_jeu(steam, etat, JEU, LANCEMENT, "BeamNG.drive se lance hors du conteneur de Steam", tourne)
 }
 
 /// Pose l'option pour chaque compte qui ne l'a pas encore eue. Rend « fait »
 /// (tous notés avant), « écrit », « déjà » (rien à changer), ou None : rien
 /// de fait ou pas tout, à réessayer (Steam jamais ouvert, ou ouvert).
-pub fn passe(steam: &Path, etat: &Path, tourne: &mut dyn FnMut() -> bool) -> Result<Option<&'static str>, String> {
+pub fn passe_jeu(steam: &Path, etat: &Path, appid: &str, lancement: &str, fait: &str, tourne: &mut dyn FnMut() -> bool) -> Result<Option<&'static str>, String> {
     let mut faits: BTreeSet<String> = lire(etat).map(|t| t.split_whitespace().map(String::from).collect()).unwrap_or_default();
     let mut a_voir = Vec::new();
     for config in sous_dossiers(&steam.join("userdata"), "config/localconfig.vdf") {
@@ -127,7 +137,7 @@ pub fn passe(steam: &Path, etat: &Path, tourne: &mut dyn FnMut() -> bool) -> Res
     let mut a_ecrire = Vec::new();
     for (compte, config) in a_voir {
         let texte = lire(&config).map_err(|e| format!("{} : {e}", config.display()))?;
-        let (nouveau, change) = regler(&texte).map_err(|e| format!("localconfig.vdf : {e}"))?;
+        let (nouveau, change) = regler_jeu(&texte, appid, lancement).map_err(|e| format!("localconfig.vdf : {e}"))?;
         if change {
             a_ecrire.push((compte, config, texte, nouveau));
         } else {
@@ -150,7 +160,7 @@ pub fn passe(steam: &Path, etat: &Path, tourne: &mut dyn FnMut() -> bool) -> Res
         faits.insert(compte);
     }
     noter(&faits)?;
-    super::dire("steam sans conteneur", "BeamNG.drive se lance hors du conteneur de Steam");
+    super::dire("steam sans conteneur", fait);
     Ok(Some("écrit"))
 }
 

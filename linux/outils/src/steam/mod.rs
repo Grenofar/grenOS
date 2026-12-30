@@ -7,6 +7,7 @@ pub mod bibliotheques;
 pub mod manettes;
 pub mod menus;
 pub mod sans_conteneur;
+pub mod sbox;
 pub mod shaders;
 
 use std::collections::HashMap;

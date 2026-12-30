@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=s&box Éditeur
+GenericName=Éditeur de jeux
+Comment=Créer un jeu avec s&box, en version Linux
+Exec=grenos-sbox-editeur %f
+Icon=grenos-sbox-editeur
+Terminal=false
+Categories=Development;Game;
+Keywords=sbox;s&box;sandbox;editor;éditeur;jeu;créer;sbproj;
+MimeType=application/x-sbproj;
+# Le menu ne montre cette entrée que si s&box est installé
+# (linux/natif/src/applications.rs).
+X-grenOS-Si=sbox

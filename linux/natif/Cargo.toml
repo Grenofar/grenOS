@@ -38,6 +38,12 @@ path = "src/bin/presse.rs"
 name = "grenos-epic-connexion"
 path = "src/bin/epic.rs"
 
+# L'éditeur de s&box en version Linux (30 décembre) : ses messages. La
+# logique est dans linux/outils (src/steam/sbox.rs).
+[[bin]]
+name = "grenos-sbox-editeur"
+path = "src/bin/sbox.rs"
+
 # Le secours du premier démarrage (9 décembre ; avant, l'assistant Python) :
 # si grenos-ui ne s'affiche pas, un nom et un clavier en GTK natif.
 [[bin]]
