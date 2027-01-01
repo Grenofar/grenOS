@@ -336,7 +336,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cas: [neuf, mise-a-jour]
+        # chiffre : la phrase du disque, tapee en AZERTY au demarrage.
+        cas: [neuf, mise-a-jour, chiffre]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -353,7 +354,7 @@ jobs:
       - name: Outils
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq squashfs-tools xorriso dosfstools fdisk e2fsprogs qemu-system-x86 ovmf os-prober python3 python3-numpy dpkg-dev
+          sudo apt-get install -y -qq squashfs-tools xorriso dosfstools fdisk e2fsprogs qemu-system-x86 ovmf os-prober python3 python3-numpy dpkg-dev cryptsetup-bin
           sudo chmod 0666 /dev/kvm 2>/dev/null || true
 
       - name: grenos-ui de ce depot
@@ -381,7 +382,7 @@ jobs:
           gh release download "$V" -R "$GITHUB_REPOSITORY" -p '*.iso' -D "$RUNNER_TEMP/iso"
 
       - name: La couche (ce que la prochaine image installera)
-        if: matrix.cas == 'neuf'
+        if: matrix.cas != 'mise-a-jour'
         run: |
           A="$RUNNER_TEMP/arbre"
           bash linux/correctif/fabriquer.sh "$A" "$RUNNER_TEMP/correctif.squashfs"
@@ -428,6 +429,8 @@ jobs:
           S=linux/correctif/essai-demarrage-installe.sh
           if [ "$CAS" = neuf ]; then
             sudo bash "$S" "$ISO" "$RUNNER_TEMP/couche.squashfs" "$RUNNER_TEMP/demarrage"
+          elif [ "$CAS" = chiffre ]; then
+            sudo bash linux/correctif/essai-disque-chiffre.sh "$ISO" "$RUNNER_TEMP/couche.squashfs" "$RUNNER_TEMP/demarrage"
           else
             sudo env PAQUETS="$RUNNER_TEMP/paquets" MOT_DE_PASSE=grenos \
               bash "$S" "$ISO" - "$RUNNER_TEMP/demarrage"

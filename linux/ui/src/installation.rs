@@ -72,6 +72,12 @@ pub struct Reduire {
     taille_mio: u64,
 }
 
+/// La phrase du disque chiffré (1er janvier 2027).
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Chiffrement {
+    phrase: String,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Plan {
     disque: String,
@@ -82,6 +88,8 @@ pub struct Plan {
     taille_mio: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reduire: Option<Reduire>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    chiffrement: Option<Chiffrement>,
     compte: Compte,
     clavier: Disposition,
     fuseau: String,
@@ -350,6 +358,10 @@ mod essais {
         reduit["reduire"] = serde_json::json!({ "dev": "/dev/nvme0n1p3", "taille_mio": 409600 });
         let plan: Plan = serde_json::from_value(reduit.clone()).unwrap();
         assert!(serde_json::to_value(&plan).unwrap() == reduit, "la réduction s'est perdue");
+        let mut chiffre = envoye.clone();
+        chiffre["chiffrement"] = serde_json::json!({ "phrase": "une phrase d'essai" });
+        let plan: Plan = serde_json::from_value(chiffre.clone()).unwrap();
+        assert!(serde_json::to_value(&plan).unwrap() == chiffre, "la phrase s'est perdue : le disque ne serait pas chiffré");
         let mut sans = envoye.clone();
         sans["reduire"] = serde_json::Value::Null;
         let plan: Plan = serde_json::from_value(sans).unwrap();

@@ -450,7 +450,7 @@
       ["maj", "Mises à jour automatiques", R.majs === "automatiques" ? "activées" : "au choix", R.majs === "automatiques" ? "ok" : ""],
       ["oeil", "Antivirus", "ClamAV, installé", "ok"],
       ...(R.parcours === "dev" || infos.sur_cle ? [] : [["bouclier", "Pare-feu", "allumé", "ok"]]),
-      ["cadenas", "Chiffrement du disque", infos.chiffre ? "activé" : "se décide à l'installation sur disque", infos.chiffre ? "ok" : ""],
+      ["cadenas", "Chiffrement du disque", infos.chiffre ? "activé" : infos.sur_cle ? "au choix, à l'installation" : "non : se choisit à l'installation", infos.chiffre ? "ok" : ""],
     ];
     return [entete("Sécurité", "Protégeons votre ordinateur", infos.secure_boot_phrase),
       el("div.carte.verre.lignes", ...lignes.map(([i, n, v, genre]) =>

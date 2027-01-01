@@ -30,8 +30,8 @@ ECRAN = os.path.join(LINUX, "ui", "web", "installation.js")
 TOURS = 20000
 
 # Les mêmes que src/installation/mod.rs.
-MINIMUM_RACINE_MIO, EFI_MIO, TROU_MINIMUM_MIO, EFI_MINIMUM_MIO = 14 * 1024, 512, 1024, 90
-REGLES = {"minimum_mio": MINIMUM_RACINE_MIO, "efi_mio": EFI_MIO, "trou_minimum_mio": TROU_MINIMUM_MIO}
+MINIMUM_RACINE_MIO, EFI_MIO, TROU_MINIMUM_MIO, EFI_MINIMUM_MIO, BOOT_MIO = 14 * 1024, 512, 1024, 90, 1024
+REGLES = {"minimum_mio": MINIMUM_RACINE_MIO, "efi_mio": EFI_MIO, "boot_mio": BOOT_MIO, "trou_minimum_mio": TROU_MINIMUM_MIO}
 
 NODE = """
 const fs = require("fs");
@@ -79,7 +79,8 @@ def tirer(h):
              "point": 1 if effacer else h.choice([None] + [1] + [p["debut_mio"] for p in partitions]
                                                 + [p["fin_mio"] for p in partitions]),
              "taille": h.choice([0, 0, 20480, 40960, 61440, 102400, 4000000, 5]),
-             "reduire": None}
+             "reduire": None,
+             "chiffre": h.random() < .3}
     reductibles = [p for p in partitions if "reductible_mio" in p]
     if reductibles and h.random() < .6:
         p = h.choice(reductibles)
@@ -113,7 +114,7 @@ def main():
     if r.returncode != 0:
         print(f"installation-ecran : node a echoue : {r.stderr[:800]}")
         return 1
-    fautes, plans, reductions = [], 0, 0
+    fautes, plans, reductions, chiffres = [], 0, 0, 0
     vus = json.loads(r.stdout)
     avec_plan = [(c, vu) for c, vu in zip(cas, vus) if vu["plan"]]
     ops = moteur([(c["disque"], vu["plan"]) for c, vu in avec_plan])
@@ -127,14 +128,23 @@ def main():
         montre = (k["debut_mio"], k["taille"], k["efi"]["dev"] if k["efi"] else None,
                   sorted(p["dev"] for p in vu["partent"]),
                   (r_vu["partition"]["dev"], r_vu["garde"]) if r_vu else None)
-        fera = (op["racine_debut_mio"], op["racine_mio"], op["efi"], sorted(op["partent"]),
+        # Ce que prend grenOS en tout : /boot et la racine, collés, si c'est chiffré.
+        boot = op["boot_debut_mio"]
+        if (boot is not None) != c["choix"]["chiffre"] or (boot is not None and boot + BOOT_MIO != op["racine_debut_mio"]):
+            fautes.append(f"chiffrement mal compris ({boot}) : {c}")
+            continue
+        chiffres += boot is not None
+        if op["racine_mio"] < MINIMUM_RACINE_MIO:
+            fautes.append(f"racine trop petite : {c}")
+        debut = op["racine_debut_mio"] if boot is None else boot
+        fera = (debut, op["racine_debut_mio"] + op["racine_mio"] - debut, op["efi"], sorted(op["partent"]),
                 (op["reduire"]["dev"], op["reduire"]["taille_mio"]) if op["reduire"] else None)
         reductions += bool(op["reduire"])
         if montre != fera:
             fautes.append(f"montré {montre}, ferait {fera} : {c}")
             continue
         # Rien de ce qui reste n'est recouvert par ce qui se crée.
-        a = op["efi_debut_mio"] if op["efi"] is None else op["racine_debut_mio"]
+        a = op["efi_debut_mio"] if op["efi"] is None else debut
         b = op["racine_debut_mio"] + op["racine_mio"]
         for p in c["disque"]["partitions"]:
             fin = p["fin_mio"]
@@ -148,10 +158,10 @@ def main():
             fautes.append(f"dépasse le disque : {c}")
     for f in fautes[:8]:
         print("FAUX", f)
-    if plans < TOURS // 10 or reductions < TOURS // 100:
+    if plans < TOURS // 10 or reductions < TOURS // 100 or chiffres < TOURS // 100:
         print(f"FAUX trop peu de plans tirés ({plans}, {reductions} réductions) : l'essai ne prouve rien")
         return 1
-    print(f"installation-ecran : {TOURS} tirages, {plans} plans dont {reductions} réductions, {len(fautes)} faute(s)")
+    print(f"installation-ecran : {TOURS} tirages, {plans} plans dont {reductions} réductions et {chiffres} chiffrés, {len(fautes)} faute(s)")
     return 1 if fautes else 0
 
 

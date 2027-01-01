@@ -50,6 +50,8 @@ de sécurité arrive par là, pas par une image refaite pour une version ancienn
   neuf. Une machine installée avant le 1er janvier 2027 garde son réglage :
   l'interrupteur est dans Réglages › Sécurité ;
 - GrenLink n'ouvre aucun port avant qu'on l'allume ;
+- le disque chiffré (LUKS2), au choix dans l'installateur. `/boot` reste en
+  clair : qui a le PC en main peut y poser un faux écran de phrase ;
 - AppArmor chargé, avec les profils des paquets Debian. Ni les jeux ni Firefox
   ne sont enfermés par lui ;
 - `/etc/sysctl.d/50-grenos-durcissement.conf` : SYN cookies, filtre de chemin

@@ -42,18 +42,21 @@
       .map((p) => (p === aReduire ? { ...p, fin_mio: p.debut_mio + reduction.garde, taille_mio: reduction.garde } : p));
     const efi = effacer ? null : restent.find((p) => p.efi_utilisable) || null;
     const efiNeuve = efi ? 0 : regles.efi_mio;
+    // Chiffré, le démarrage vit à part : 1 Gio de plus au minimum, pris dans la
+    // taille de grenOS (le même calcul que le moteur).
+    const minimum = regles.minimum_mio + (choix.chiffre ? regles.boot_mio : 0);
     let bruts = [];
     if (effacer) bruts = [{ debut_mio: 1, taille_mio: disque.taille_mio - 2 }];
     else if (modifiable) bruts = trous(disque.premier_mio, disque.fin_mio, restent, regles.trou_minimum_mio);
     const zones = bruts.map((z) => {
       const maximum = z.taille_mio - efiNeuve;
-      return { ...z, maximum, possible: maximum >= regles.minimum_mio };
+      return { ...z, maximum, possible: maximum >= minimum };
     });
     let creation = null;
     if (choix.point != null) {
       const zone = zones.find((z) => z.possible && choix.point >= z.debut_mio && choix.point < z.debut_mio + z.taille_mio);
       if (zone) {
-        const taille = choix.taille ? Math.max(regles.minimum_mio, Math.min(choix.taille, zone.maximum)) : zone.maximum;
+        const taille = choix.taille ? Math.max(minimum, Math.min(choix.taille, zone.maximum)) : zone.maximum;
         creation = { zone, efi, efi_neuve: efiNeuve, debut_mio: zone.debut_mio + efiNeuve, taille, reste: zone.maximum - taille };
       }
     }
@@ -65,6 +68,8 @@
       zone_mio: effacer ? null : creation.zone.debut_mio,
       taille_mio: creation.taille === creation.zone.maximum ? 0 : creation.taille,
       reduire: reduction ? { dev: reduction.partition.dev, taille_mio: reduction.garde } : null,
+      // La phrase s'ajoute au moment de lancer : le calcul n'en a pas besoin.
+      chiffrement: choix.chiffre ? {} : null,
     };
     return { effacer, partent, restent, zones, creation, plan, reduction };
   }
@@ -128,7 +133,7 @@
     // clavier et région
     clavier: 0, fuseau: "", fuseauVoulu: false, cherche: "",
     // le compte
-    nom: "", login: "", auto: false, mot: "", confirme: "",
+    nom: "", login: "", auto: false, mot: "", confirme: "", chiffre: false, phrase: "", phrase2: "",
     // la fin
     compris: false, resumeDepuis: 0, montre: "", avance: { part: 0, texte: "" }, echec: "",
   };
@@ -149,7 +154,8 @@
     return D.choix.get(disque.dev);
   }
 
-  const calculDe = (disque) => calculer(disque, choixDe(disque), D.regles);
+  const calculDe = (disque) => calculer(disque, { ...choixDe(disque), chiffre: D.chiffre }, D.regles);
+  const minimumMio = () => D.regles.minimum_mio + (D.chiffre ? D.regles.boot_mio : 0);
 
   function changer(disque, geste) {
     geste(choixDe(disque));
@@ -330,7 +336,7 @@
 
   function ligneLibre(disque, z) {
     const bouton = el("button.bouton.petit.principal", { disabled: !z.possible, onclick: () => changer(disque, (x) => { x.point = z.debut_mio; x.taille = 0; }) }, "Créer pour grenOS");
-    const note = z.possible ? "rien dessus" : `trop petit : grenOS demande ${gio(D.regles.minimum_mio + z.taille_mio - z.maximum)}`;
+    const note = z.possible ? "rien dessus" : `trop petit : grenOS demande ${gio(minimumMio() + z.taille_mio - z.maximum)}`;
     return el("div.in-ligne.in-libre", { "data-ligne": `libre${z.debut_mio}` },
       el("i.in-point", { "data-genre": "libre" }),
       el("div.in-nom", el("b", "Espace libre"), el("small", note)),
@@ -340,7 +346,7 @@
 
   function ligneCreation(disque, c) {
     const k = c.creation;
-    const bas = Math.ceil(D.regles.minimum_mio / 1024);
+    const bas = Math.ceil(minimumMio() / 1024);
     const haut = Math.max(bas, Math.floor(k.zone.maximum / 1024));
     const valeur = k.reste === 0 ? haut : Math.min(haut, Math.round(k.taille / 1024));
     const glissiere = el("input.in-glissiere", { type: "range", min: bas, max: haut, step: 1, value: valeur, "aria-label": "Taille de grenOS en Gio", disabled: haut === bas });
@@ -417,7 +423,7 @@
       if (c.effacer) {
         tout = el("button.bouton.petit", { onclick: () => changer(disque, (x) => { x.effacer = false; x.point = null; x.taille = 0; }) }, "Ne plus tout effacer");
       } else {
-        const assez = disque.taille_mio - 2 - D.regles.efi_mio >= D.regles.minimum_mio;
+        const assez = disque.taille_mio - 2 - D.regles.efi_mio >= minimumMio();
         const mot = disque.etat === "vide" ? "Utiliser tout le disque" : "Effacer tout le disque";
         tout = el("button.bouton.petit", { disabled: !assez, onclick: () => changer(disque, (x) => { x.effacer = true; x.point = 1; x.taille = 0; x.reduire = null; }) }, mot);
         if (disque.etat !== "vide") tout.classList.add("danger");
@@ -518,6 +524,22 @@
       },
     });
 
+    // LE CHIFFREMENT (1er janvier 2027) : un choix, jamais d'office. La phrase
+    // oubliée, les fichiers sont perdus : personne ne doit l'apprendre après.
+    const phrases = el("div.in-chiffre", { hidden: !D.chiffre },
+      el("div.in-secrets", secret("Phrase du disque (8 signes au moins)", "phrase"), secret("Confirme-la", "phrase2")),
+      el("p.note.in-gare", "Elle sera demandée à chaque démarrage, avant grenOS. Si tu l'oublies, tes fichiers sont perdus : personne ne peut la retrouver. Note-la ailleurs que sur ce PC."));
+    const basculeChiffre = el("button.interrupteur", {
+      role: "switch", type: "button", "aria-checked": String(D.chiffre), "aria-label": "Chiffrer le disque",
+      onclick: () => {
+        D.chiffre = !D.chiffre;
+        basculeChiffre.setAttribute("aria-checked", String(D.chiffre));
+        phrases.hidden = !D.chiffre;
+        souci("");
+        if (D.chiffre) phrases.querySelector("input").focus();
+      },
+    });
+
     return {
       corps: el("div.in-defile",
         el("div.carte.in-compte",
@@ -527,7 +549,11 @@
           el("p.note", "Il protège ce PC : grenOS le demande pour installer un logiciel ou changer un réglage important. Retiens-le bien."),
           el("div.in-option",
             el("div", el("b", "Ouvrir ma session sans le demander"), el("p.note", "Au démarrage seulement, pas au réveil. Toute personne qui allume ce PC verra alors tes fichiers.")),
-            bascule))),
+            bascule),
+          el("div.in-option",
+            el("div", el("b", "Chiffrer le disque"), el("p.note", "Facultatif. PC volé ou disque retiré : sans la phrase, tes fichiers sont illisibles.")),
+            basculeChiffre),
+          phrases)),
       suite: { texte: "Continuer", possible: true },
       apres: () => nom.focus(),
     };
@@ -540,6 +566,12 @@
     D.login = r.login;
     if (!D.mot) return "Il faut un mot de passe pour protéger ton compte.";
     if (D.mot !== D.confirme) return "Les deux mots de passe ne sont pas identiques.";
+    if (D.chiffre) {
+      if ([...D.phrase].length < 8) return "La phrase du disque doit faire au moins huit signes.";
+      if (D.phrase !== D.phrase2) return "Les deux phrases du disque ne sont pas identiques.";
+      const d = disqueChoisi();
+      if (d && D.regles && !calculDe(d).plan) return `Il faut au moins ${gio(minimumMio())} pour un grenOS chiffré : agrandis-le à la page Disque, ou coupe le chiffrement.`;
+    }
     return "";
   }
 
@@ -557,6 +589,7 @@
     let part = c.partent.map((p) => `${p.nom} — ${gio(p.taille_mio)}`);
     if (c.effacer && !part.length && disque.etat !== "vide") part = ["Tout ce que contient ce disque"];
     const cree = [`grenOS — ${gio(c.creation.taille)}`];
+    if (D.chiffre) cree[0] += ", chiffré";
     if (c.creation.efi_neuve) cree.push(`Démarrage (EFI) — ${gio(c.creation.efi_neuve)}`);
     const reduite = c.reduction && c.reduction.partition;
     const reste = [
@@ -567,6 +600,7 @@
     const toi = [
       `${D.nom.trim()} (${D.login}@grenos)`,
       D.auto ? "Mot de passe pour administrer, session ouverte sans le demander" : "Mot de passe demandé à l'ouverture",
+      ...(D.chiffre ? ["Disque chiffré : sa phrase est demandée à chaque démarrage"] : []),
       clavierChoisi().nom,
       D.fuseau.replace(/_/g, " "),
     ];
@@ -767,6 +801,7 @@
       compte: { login: D.login, nom: D.nom.trim(), mot_de_passe: D.mot, ouverture_auto: D.auto },
       clavier: { disposition: c.disposition, variante: c.variante },
       fuseau: D.fuseau,
+      chiffrement: D.chiffre ? { phrase: D.phrase } : null,
     };
     D.avance = { part: 0, texte: "Vérification du plan" };
     D.echec = "";

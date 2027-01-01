@@ -317,6 +317,8 @@ pub struct Infos {
     installe: Option<Preinstalle>,
     /// Sur la clé d'essai, le mot de passe reste un choix.
     sur_cle: bool,
+    /// Le disque de grenOS est-il chiffré ? L'assistant le dit, tel que c'est.
+    chiffre: bool,
 }
 
 #[tauri::command]
@@ -343,6 +345,7 @@ pub async fn premier_infos() -> Infos {
         machine: MACHINE.into(),
         installe: preinstalle(),
         sur_cle: crate::systeme::sur_cle(),
+        chiffre: std::path::Path::new("/dev/mapper/grenos-racine").exists(),
     }
 }
 

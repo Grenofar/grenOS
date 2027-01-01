@@ -104,7 +104,7 @@ impl Monde {
 
     fn ecritures(&self) -> Vec<&Vec<String>> {
         self.commandes.iter().map(|(c, _)| c)
-            .filter(|c| c[0] == "wipefs" || c[0].starts_with("mkfs") || (c[0] == "sfdisk" && !c.contains(&"-J".to_string()))
+            .filter(|c| c[0] == "wipefs" || c[0] == "cryptsetup" || c[0].starts_with("mkfs") || (c[0] == "sfdisk" && !c.contains(&"-J".to_string()))
                 || (c[0] == "ntfsresize" && !c.contains(&"--no-action".to_string()) && !c.contains(&"--info".to_string())))
             .collect()
     }
@@ -122,7 +122,9 @@ impl Monde {
     fn ecrit(&mut self, plan: Value) -> Operation {
         let d = self.disque(plan["disque"].as_str().unwrap());
         let op = calculer(&d, &plan).unwrap();
-        partitionner(self, &op).unwrap();
+        let phrase = plan.pointer("/chiffrement/phrase").and_then(Value::as_str);
+        let creees = partitionner(self, &op, phrase).unwrap();
+        assert_eq!(creees.coffre.is_some(), phrase.is_some());
         op
     }
 
@@ -570,7 +572,7 @@ fn les_choix_vont_sur_le_disque_le_mot_de_passe_seulement_par_l_entree() {
     let choisi = choisi_de(&plan(&d, json!({"clavier": {"disposition": "ca", "variante": "eng"}, "fuseau": "America/Montreal",
         "compte": {"login": "camille", "nom": "Camille D", "mot_de_passe": secret}})));
     let cible = dossier("choix");
-    configurer(&mut m, &cible, "/dev/sda2", "/dev/sda1", &choisi).unwrap();
+    configurer(&mut m, &cible, &en_clair(), &choisi).unwrap();
     let mut ecrits = String::new();
     fn tout(d: &Path, t: &mut String) {
         for e in std::fs::read_dir(d).unwrap().flatten() {
@@ -587,6 +589,105 @@ fn les_choix_vont_sur_le_disque_le_mot_de_passe_seulement_par_l_entree() {
         assert!(ecrits.contains(attendu), "{attendu}");
     }
     let _ = std::fs::remove_dir_all(cible);
+}
+
+fn en_clair() -> Creees {
+    Creees { efi: "/dev/sda1".into(), boot: None, racine: "/dev/sda2".into(), coffre: None }
+}
+
+// ------------------------------------------------- le disque chiffré (1er janvier)
+
+const PHRASE: &str = "une phrase d'essai";
+
+#[test]
+fn chiffre_le_demarrage_reste_a_part_et_la_phrase_ne_fuit_pas() {
+    let mut m = Monde::machine();
+    let d = m.disque("/dev/sda");
+    let op = m.ecrit(plan(&d, json!({"effacer": true, "chiffrement": {"phrase": PHRASE}})));
+    // La même place qu'en clair : /boot se prend DANS la taille de grenOS.
+    let clair = calculer(&d, &plan(&d, json!({"effacer": true}))).unwrap();
+    assert_eq!(op.boot_debut_mio, Some(clair.racine_debut_mio));
+    assert_eq!((op.racine_debut_mio, op.racine_mio), (clair.racine_debut_mio + BOOT_MIO, clair.racine_mio - BOOT_MIO));
+    assert!(clair.boot_debut_mio.is_none());
+    let texte = entree_sfdisk(&m);
+    assert!(texte.contains("name=\"grenOS-demarrage\"") && texte.lines().filter(|l| l.starts_with("start=")).count() == 3, "{texte}");
+    // La phrase : par l'entrée seulement, deux fois, sans fin de ligne.
+    let crypt: Vec<&(Vec<String>, Option<String>)> = m.commandes.iter().filter(|(c, _)| c[0] == "cryptsetup").collect();
+    assert_eq!(crypt.iter().map(|(c, _)| c[1].as_str()).collect::<Vec<_>>(), ["luksFormat", "open"]);
+    assert!(crypt.iter().all(|(_, e)| e.as_deref() == Some(PHRASE)));
+    assert!(!m.commandes.iter().any(|(c, _)| c.join(" ").contains(PHRASE)), "la phrase est dans une commande, donc dans le journal");
+    assert!(!serde_json::to_string(&op).unwrap().contains(PHRASE), "l'opération va au journal");
+    // Le système se pose DANS le coffre, pas sur la partition.
+    let formats: Vec<&String> = m.commandes.iter().filter(|(c, _)| c[0] == "mkfs.ext4").map(|(c, _)| c.last().unwrap()).collect();
+    assert_eq!(formats, [&format!("/dev/sda@{}", clair.racine_debut_mio), "/dev/mapper/grenos-racine"]);
+}
+
+#[test]
+fn une_phrase_trop_courte_ou_illisible_ne_touche_a_rien() {
+    for c in [json!({}), json!({"phrase": "court"}), json!({"phrase": "une\nphrase longue"}), json!({"phrase": 12345678}), json!({"phrase": null}),
+              json!(true), json!("une phrase d'essai")] {
+        let mut m = Monde::machine();
+        let d = m.disque("/dev/sda");
+        m.refuse(plan(&d, json!({"effacer": true, "chiffrement": c})));
+    }
+    // Rien de demandé : rien n'est chiffré.
+    for c in [Value::Null, json!(null)] {
+        let mut m = Monde::machine();
+        let d = m.disque("/dev/sda");
+        assert!(m.ecrit(plan(&d, json!({"effacer": true, "chiffrement": c}))).boot_debut_mio.is_none());
+    }
+}
+
+#[test]
+fn chiffre_il_faut_un_gio_de_plus() {
+    for (gio, tient) in [(15, false), (16, true)] {
+        let mut m = Monde::machine();
+        m.blocs[0]["size"] = json!(gio * 1024 * MIO);
+        let d = m.disque("/dev/sda");
+        let p = plan(&d, json!({"effacer": true, "chiffrement": {"phrase": PHRASE}}));
+        if tient {
+            let op = m.ecrit(p);
+            assert!(op.racine_mio >= MINIMUM_RACINE_MIO && op.racine_debut_mio + op.racine_mio < gio * 1024);
+        } else {
+            assert!(m.refuse(p).contains("15 Gio pour grenOS chiffré"));
+        }
+    }
+}
+
+#[test]
+fn a_cote_de_windows_seule_la_place_de_grenos_est_chiffree() {
+    let mut m = Monde::machine().avec_partitions(true);
+    let d = m.disque("/dev/sda");
+    let op = m.ecrit(plan(&d, json!({"supprimer": ["/dev/sda3"], "zone_mio": 15054, "chiffrement": {"phrase": PHRASE}})));
+    assert_eq!((op.efi.as_deref(), op.boot_debut_mio, op.racine_debut_mio), (Some("/dev/sda1"), Some(15054), 15054 + BOOT_MIO));
+    for (c, _) in m.commandes.iter().filter(|(c, _)| c[0] == "cryptsetup") {
+        assert!(c.iter().filter(|a| a.starts_with("/dev/")).all(|a| *a == format!("/dev/sda@{}", 15054 + BOOT_MIO)), "{c:?}");
+    }
+}
+
+#[test]
+fn le_disque_chiffre_sait_redemarrer() {
+    let mut m = Monde::machine();
+    m.essai = true;
+    m.reponses = vec![(vec!["blkid".into()], "uuid-1".into()), (vec!["locale".into(), "-a".into()], "fr_FR.utf8".into())];
+    let d = m.disque("/dev/sda");
+    let choisi = choisi_de(&plan(&d, json!({"chiffrement": {"phrase": PHRASE}})));
+    let lire = |creees: &Creees, m: &mut Monde, nom: &str| {
+        let cible = dossier(nom);
+        configurer(m, &cible, creees, &choisi).unwrap();
+        let l = |f: &str| crate::commun::lire(cible.join(f));
+        let vu = (l("etc/fstab"), l("etc/crypttab"), l("etc/initramfs-tools/conf.d/grenos-chiffrement"));
+        let _ = std::fs::remove_dir_all(cible);
+        vu
+    };
+    let (fstab, crypttab, initramfs) = lire(&Creees { boot: Some("/dev/sda2".into()), racine: "/dev/mapper/grenos-racine".into(), coffre: Some("/dev/sda3".into()), ..en_clair() }, &mut m, "chiffre");
+    assert!(fstab.contains("/dev/mapper/grenos-racine / ext4") && fstab.contains("UUID=uuid-1 /boot ext4") && fstab.contains(" /boot/efi vfat"), "{fstab}");
+    assert!(crypttab.contains("grenos-racine UUID=uuid-1 none luks,discard,initramfs"), "{crypttab}");
+    assert!(initramfs.contains("KEYMAP=y"), "la phrase se taperait en QWERTY");
+    assert!(!format!("{fstab}{crypttab}{initramfs}").contains(PHRASE));
+    let (fstab, crypttab, initramfs) = lire(&en_clair(), &mut m, "clair");
+    assert!(fstab.contains("UUID=uuid-1 / ext4") && !fstab.contains(" /boot ext4"), "{fstab}");
+    assert!(crypttab.is_empty() && initramfs.is_empty(), "rien ne change pour un disque en clair");
 }
 
 #[test]

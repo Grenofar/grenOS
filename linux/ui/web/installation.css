@@ -222,3 +222,6 @@ button.in-segment:hover { background: color-mix(in srgb, var(--genre) 36%, trans
   .in-detail { overflow-y: auto; }
   .in-liste { flex: none; overflow: visible; }
 }
+.in-chiffre { display: flex; flex-direction: column; gap: 10px; }
+.in-chiffre[hidden] { display: none; }
+.in-gare { margin: 0; color: var(--alerte, var(--texte-2)); }
