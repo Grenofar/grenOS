@@ -130,11 +130,18 @@ recup verrouiller "$COFFRE" || faute "GrenRecovery ne referme pas le disque"
 echo "$SECOURS" | recup deverrouiller "$P3" || faute "la cle de secours, d un bloc, n ouvre pas"
 mount -o ro "$COFFRE" "$VU"
 [ -z "$(ls "$VU/boot")" ] || faute "GrenRecovery a ecrit le noyau sous /boot, pas sur sa partition"
+RACINE_UUID=$(blkid -p -s UUID -o value "$COFFRE")
 umount "$VU"
 recup verrouiller "$COFFRE" > /dev/null
 mount -o ro "${BOUCLE}p2" "$VU"
 [ "$(find "$VU/grub/grub.cfg" -mmin -10 | wc -l)" = 1 ] || faute "le menu n a pas ete refait"
-grep -q "root=/dev/mapper/grenos-racine" "$VU/grub/grub.cfg" || faute "le menu ne designe plus le bon disque"
+# GRUB nomme la racine par son coffre, ou par l'identifiant du systeme de
+# fichiers qu'il contient : les deux demarrent. Un nom de CETTE machine, non.
+MENU=$(grep -E '^[[:space:]]*linux[[:space:]]' "$VU/grub/grub.cfg")
+[ -n "$MENU" ] || faute "le menu refait n a aucun noyau"
+if echo "$MENU" | grep -vqE "root=(/dev/mapper/grenos-racine|UUID=$RACINE_UUID)( |$)"; then
+    echo "$MENU"; faute "le menu ne designe plus le bon disque (attendu : $RACINE_UUID)"
+fi
 umount "$VU"
 echo "GrenRecovery : ouvert avec la cle de secours, noyau et menu refaits, referme ($AVANT)"
 losetup -d "$BOUCLE"; BOUCLE=""
