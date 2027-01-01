@@ -59,6 +59,18 @@ de sécurité arrive par là, pas par une image refaite pour une version ancienn
   limité aux enfants, eBPF réservé à root ;
 - les mises à jour signées (dépôt grenOS signé, clé privée jamais dans l'image).
 
+## Ce que grenOS ne protège pas, pour ne pas le croire
+
+- **Un programme malveillant déjà lancé dans ta session peut lire le clavier**,
+  donc ton mot de passe quand tu le tapes. C'est X11, le système d'affichage de
+  grenOS, qui est fait ainsi : toute fenêtre peut écouter toutes les autres.
+  Aucun réglage ne le ferme. Seul Wayland le ferait, et c'est le bureau entier
+  qu'il faudrait refaire (la barre, le dock, openbox, le presse-papier, les
+  captures). Les applications de GrenPlace sont concernées aussi.
+- **Un PC pris en main allumé, ou dont on a modifié la partition `/boot`.** Le
+  disque chiffré protège un PC éteint.
+- **Un réseau hostile**, au-delà du pare-feu : voir `D4` dans `todo.md`.
+
 ## Ce qui est exclu
 
 Le noyau Rust situé sous `kernel/` est abandonné depuis le 17 septembre 2026 et ne reçoit plus de mises à jour de sécurité. Toute faille découverte dans cette partie ne sera pas traitée.

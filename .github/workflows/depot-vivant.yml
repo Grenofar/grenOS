@@ -1,0 +1,27 @@
+# Les PC peuvent-ils se mettre à jour ? Toutes les heures, comme le ferait apt
+# (1er janvier 2027 : le dépôt est resté sans index signé, et rien ne l'a dit).
+# Aucun secret, aucune écriture. Rouge, GitHub prévient le propriétaire.
+name: depot-vivant
+
+on:
+  schedule:
+    - cron: "11 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: depot-vivant
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Lire les depots comme un PC
+        run: python3 scripts/depot-vivant.py

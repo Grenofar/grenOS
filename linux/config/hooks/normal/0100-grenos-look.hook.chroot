@@ -228,6 +228,11 @@ echo "--- grenOS : les cles des depots d'editeurs ---"
 # par erreur — ou par malveillance — ferait accepter les paquets de
 # quelqu'un d'autre : on refuse l'image si l'empreinte n'est pas celle que
 # l'éditeur publie (notée à côté, dans <paquet>.empreinte).
+# gpg crée un trousseau dès qu'on lui demande quoi que ce soit, avec l'heure
+# dedans. Dans /root, il partait avec l'image, et deux constructions du même
+# commit n'étaient jamais pareilles (reproductible.yml, rouge depuis le
+# 23 novembre). Il va dans un dossier à part, effacé après.
+GNUPGHOME=$(mktemp -d); export GNUPGHOME
 for cle in /usr/share/grenos/depots/*.asc /usr/share/grenos/depots/*.gpg; do
     [ -f "$cle" ] || continue
     attendue=$(tr -d ' \n' < "${cle%.*}.empreinte" 2>/dev/null)
@@ -238,6 +243,7 @@ for cle in /usr/share/grenos/depots/*.asc /usr/share/grenos/depots/*.gpg; do
     fi
     echo "grenos: cle $(basename "$cle") verifiee ($attendue)"
 done
+rm -rf "$GNUPGHOME"; unset GNUPGHOME
 # Et ces firmwares restent HORS de l'initrd (crochet
 # zz-grenos-sans-pilotes-graphiques) : dedans, ils faisaient passer l'ISO
 # au-dela de 2 Go et la cle USB mettait deux minutes a le lire.

@@ -10,7 +10,10 @@
 #     touches. Si le clavier n'a pas suivi, la phrase est fausse, et rien ne
 #     s'ouvre — exactement ce que vivrait quelqu'un en France ;
 #   - une phrase fausse n'ouvre rien, et la bonne marche ensuite ;
-#   - sans elle, rien de ce que porte le disque ne se lit.
+#   - sans elle, rien de ce que porte le disque ne se lit ;
+#   - la CLÉ DE SECOURS l'ouvre aussi, d'un bloc ou par groupes ;
+#   - GrenRecovery l'ouvre avec elle, refait son noyau et son menu, et le disque
+#     réparé redémarre.
 #
 # Rien ne touche aux disques de la machine qui lance l'essai : un fichier monté
 # en boucle, et jamais sa NVRAM.
@@ -23,6 +26,9 @@ RACINE="$ICI/../.."
 ECRAN="$RACINE/scripts/ci-screen.py"
 MOTEUR="$RACINE/linux/config/includes.chroot/usr/lib/grenos/grenos-installation"
 PHRASE=azertyuiop
+SECOURS=bcdefghjknprstuvxbcdefgh
+GROUPES="bcde fghj knpr stuv xbcd efgh"
+RECUP="$RACINE/linux/config/includes.chroot/usr/lib/grenos/grenos-recuperation"
 TOUCHES="q w e r t y u i o p"
 mkdir -p "$OUT/cle-factice/grenos" "$OUT/vu"
 OUT=$(cd "$OUT" && pwd)
@@ -43,6 +49,7 @@ ranger() {
     if [ -n "$QEMU" ]; then kill "$QEMU" 2>/dev/null; wait "$QEMU" 2>/dev/null; fi
     cp /var/log/grenos-installation.log "$OUT/moteur-journal.log" 2>/dev/null
     umount -R "$VU" 2>/dev/null
+    cryptsetup close grenos-racine 2>/dev/null
     cryptsetup close essai-coffre 2>/dev/null
     if [ -n "$BOUCLE" ]; then losetup -d "$BOUCLE" 2>/dev/null; fi
     for f in "$OUT"/*.ppm; do
@@ -74,16 +81,17 @@ moteur() {
 EMPREINTE=$(moteur lister | python3 -c '
 import json, sys
 print(next(d["empreinte"] for d in json.load(sys.stdin)["disques"] if d["dev"] == sys.argv[1]))' "$BOUCLE")
-PHRASE="$PHRASE" python3 -c '
+PHRASE="$PHRASE" SECOURS="$SECOURS" python3 -c '
 import json, os, sys
 print(json.dumps({"disque": sys.argv[1], "empreinte": sys.argv[2], "effacer": True, "supprimer": [],
-  "zone_mio": None, "taille_mio": 0, "chiffrement": {"phrase": os.environ["PHRASE"]},
+  "zone_mio": None, "taille_mio": 0, "chiffrement": {"phrase": os.environ["PHRASE"], "secours": os.environ["SECOURS"]},
   "compte": {"login": "lea", "nom": "Léa", "mot_de_passe": "essai", "ouverture_auto": True},
   "clavier": {"disposition": "fr", "variante": ""}, "fuseau": "Europe/Paris"}))' "$BOUCLE" "$EMPREINTE" \
     | moteur installer > "$OUT/installation.log" 2>&1 \
     || { tail -n 20 "$OUT/installation.log"; tail -n 60 /var/log/grenos-installation.log || true; faute "le moteur s est arrete"; }
 grep -q '^FINI$' "$OUT/installation.log" || faute "le moteur n a pas dit FINI"
 if grep -qF "$PHRASE" "$OUT/installation.log" /var/log/grenos-installation.log; then faute "la phrase est dans un journal"; fi
+if grep -qF -e "$SECOURS" -e "$GROUPES" "$OUT/installation.log" /var/log/grenos-installation.log; then faute "la cle de secours est dans un journal"; fi
 [ ! -e /dev/mapper/grenos-racine ] || faute "le coffre est reste ouvert : on ne pourrait pas recommencer"
 
 etape "ce que porte le disque, sans la phrase"
@@ -103,6 +111,41 @@ grep -q '^lea:x:1000:1000' "$VU/etc/passwd" || faute "le systeme n est pas dans 
 cat "$VU/etc/fstab" "$VU/etc/crypttab"
 umount "$VU"
 cryptsetup close essai-coffre
+
+etape "GrenRecovery : la cle de secours ouvre, le noyau et le menu se refont"
+recup() { env GRENOS_ESSAI=1 sh "$RECUP" "$@"; }
+# Le coffre se referme quoi qu'il arrive : ouvert, le disque ne se rendrait plus.
+P3="${BOUCLE}p3"
+recup lister | tee "$OUT/recup-liste.txt"
+grep -F "\"dev\":\"$P3\"" "$OUT/recup-liste.txt" | grep -q '"chiffre":true' || faute "GrenRecovery ne montre pas le disque chiffre"
+if echo "une autre phrase" | recup deverrouiller "$P3"; then faute "GrenRecovery a ouvert avec une phrase fausse"; fi
+echo "$GROUPES" | recup deverrouiller "$P3" || faute "la cle de secours, par groupes, n ouvre pas"
+COFFRE=$(recup lister | sed -n 's/.*"dev":"\(\/dev\/mapper\/[a-z0-9-]*\)".*/\1/p' | head -n 1)
+[ "$COFFRE" = /dev/mapper/grenos-racine ] || faute "le disque ouvert porte le nom « $COFFRE » : son menu serait faux"
+recup lister | grep -F "$COFFRE" | grep -q '"comptes":\["lea"\]' || faute "GrenRecovery ne lit pas le disque ouvert"
+AVANT=$(blkid -s UUID -o value "${BOUCLE}p2")
+recup noyau "$COFFRE" > "$OUT/recup-noyau.txt" 2>&1 || { cat "$OUT/recup-noyau.txt"; faute "GrenRecovery n a pas refait le noyau"; }
+recup verrouiller "$COFFRE" || faute "GrenRecovery ne referme pas le disque"
+[ ! -e /dev/mapper/grenos-racine ] || faute "le disque est reste ouvert"
+echo "$SECOURS" | recup deverrouiller "$P3" || faute "la cle de secours, d un bloc, n ouvre pas"
+mount -o ro "$COFFRE" "$VU"
+[ -z "$(ls "$VU/boot")" ] || faute "GrenRecovery a ecrit le noyau sous /boot, pas sur sa partition"
+RACINE_UUID=$(blkid -p -s UUID -o value "$COFFRE")
+umount "$VU"
+recup verrouiller "$COFFRE" > /dev/null
+mount -o ro "${BOUCLE}p2" "$VU"
+[ "$(find "$VU/grub/grub.cfg" -mmin -10 | wc -l)" = 1 ] || faute "le menu n a pas ete refait"
+# GRUB nomme la racine par son coffre, ou par l'identifiant du systeme de
+# fichiers qu'il contient : les deux demarrent. Un nom de CETTE machine, non.
+# Seulement la partie de grenOS (10_linux) : plus bas, os-prober ajoute les
+# autres systemes de la machine, ici celui du serveur d'essai.
+MENU=$(sed -n '/BEGIN .*10_linux/,/END .*10_linux/p' "$VU/grub/grub.cfg" | grep -E '^[[:space:]]*linux[[:space:]]' || true)
+[ -n "$MENU" ] || faute "le menu refait n a aucun noyau"
+if echo "$MENU" | grep -vqE "root=(/dev/mapper/grenos-racine|UUID=$RACINE_UUID)( |$)"; then
+    echo "$MENU"; faute "le menu ne designe plus le bon disque (attendu : $RACINE_UUID)"
+fi
+umount "$VU"
+echo "GrenRecovery : ouvert avec la cle de secours, noyau et menu refaits, referme ($AVANT)"
 losetup -d "$BOUCLE"; BOUCLE=""
 rm -f "$OUT/fs.sq"
 
@@ -111,12 +154,16 @@ cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$OUT/vars.fd"
 : > "$SERIE"
 accel=()
 if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then accel=(-enable-kvm -cpu host); fi
+demarrer() {
+: > "$SERIE"
 qemu-system-x86_64 "${accel[@]}" -machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on -m 4096 -smp 4 \
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd \
     -drive if=pflash,format=raw,file="$OUT/vars.fd" -drive if=none,id=ssd,format=raw,file="$DISQUE" -device ide-hd,drive=ssd,bus=ide.0 \
     -nic none -vga std -display none -serial file:"$SERIE" -monitor unix:"$MON",server,nowait &
 QEMU=$!
 sleep 45
+}
+demarrer
 photo 1-demande
 [ "$(combien 'premier : ecran')" -eq 0 ] || faute "le disque s est ouvert sans la phrase"
 
@@ -145,4 +192,25 @@ sleep 15
 photo 5-bureau
 python3 "$ECRAN" send "$MON" "system_powerdown" > /dev/null 2>&1 || true
 for _ in $(seq 1 40); do kill -0 "$QEMU" 2>/dev/null || break; sleep 2; done
-echo "CHIFFREMENT : installe, phrase demandee en AZERTY, bureau ouvert, Secure Boot" | tee -a "$OUT/verdict.txt"
+kill "$QEMU" 2>/dev/null || true
+wait "$QEMU" 2>/dev/null || true
+
+etape "la phrase oubliee : la cle de secours demarre le PC"
+SERIE="$OUT/serie-2.log"
+demarrer
+# Trois phrases fausses d'abord : apres trois, Debian laissait devant une ligne
+# de commande en anglais.
+for _ in 1 2 3; do touche r; touche ret 12; done
+photo 6-trois-fausses
+ouvert=non
+for essai in 1 2 3; do
+    for t in $(echo "$SECOURS" | sed 's/./& /g'); do touche "$t" 0.3; done
+    touche ret 3
+    photo "7-secours-tapee-$essai"
+    if attendre 'session de bureau ouverte' 110; then ouvert=oui; break; fi
+done
+[ "$ouvert" = oui ] || { photo 7-bloque; faute "la cle de secours n ouvre pas le PC au demarrage"; }
+photo 7-secours
+python3 "$ECRAN" send "$MON" "system_powerdown" > /dev/null 2>&1 || true
+for _ in $(seq 1 40); do kill -0 "$QEMU" 2>/dev/null || break; sleep 2; done
+echo "CHIFFREMENT : installe, phrase demandee en AZERTY, bureau ouvert, Secure Boot ; repare par GrenRecovery ; rouvert par la cle de secours" | tee -a "$OUT/verdict.txt"

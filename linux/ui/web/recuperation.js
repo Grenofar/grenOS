@@ -26,12 +26,48 @@
       const choix = el("select.champ", comptes.map((c) => el("option", { value: c }, c)));
       fond.append(el("form.cx-dialogue.carte", { onsubmit: (e) => { e.preventDefault(); fin(choix.value); } },
         el("h2", "Retirer un mot de passe"),
-        el("p.note", "Le compte s'ouvrira sans mot de passe au prochain démarrage. Tu en remettras un dans Réglages › Compte."),
+        el("p.note", "Il est retiré tout de suite. grenOS t'en demandera un nouveau à l'ouverture de la session."),
         choix,
         el("div.cx-boutons", el("button.bouton.discret", { type: "button", onclick: () => fin(null) }, "Annuler"), el("button.bouton.principal", { type: "submit" }, "Retirer"))));
       document.body.append(fond);
       choix.focus();
     });
+  }
+
+  // La phrase du disque, ou sa clé de secours : la même case, le même geste.
+  function demanderPhrase(erreur) {
+    return new Promise((ok) => {
+      const fond = el("div.cx-fond");
+      const fin = (v) => { fond.remove(); ok(v); };
+      const champ = el("input.champ", { type: "password", placeholder: "Phrase, ou clé de secours", "aria-label": "Phrase du disque, ou clé de secours", autocomplete: "off", maxlength: 256 });
+      const voir = el("input", { type: "checkbox" });
+      voir.addEventListener("change", () => { champ.type = voir.checked ? "text" : "password"; champ.focus(); });
+      fond.append(el("form.cx-dialogue.carte", { onsubmit: (e) => { e.preventDefault(); if (champ.value) fin(champ.value); } },
+        el("h2", "Ouvrir le disque chiffré"),
+        el("p.note", "La phrase tapée au démarrage de ce PC. Oubliée ? Tape la clé de secours donnée à la fin de l'installation, avec ou sans les espaces."),
+        champ, el("label.voir-mot", voir, "Afficher"),
+        erreur ? el("p.rc-erreur", erreur) : null,
+        el("div.cx-boutons", el("button.bouton.discret", { type: "button", onclick: () => fin(null) }, "Annuler"), el("button.bouton.principal", { type: "submit" }, "Ouvrir"))));
+      fond.addEventListener("keydown", (e) => { if (e.key === "Escape") fin(null); });
+      document.body.append(fond);
+      champ.focus();
+    });
+  }
+
+  async function deverrouiller(p, bouton) {
+    let erreur = "";
+    for (;;) {
+      const phrase = await demanderPhrase(erreur);
+      if (!phrase) return;
+      bouton.disabled = true;
+      D.etat.textContent = "Ouverture du disque… quelques secondes.";
+      try {
+        D.etat.textContent = await api.appeler("recuperation_faire", { geste: "deverrouiller", partition: p.dev, compte: null, phrase });
+        await lister();
+        return;
+      } catch (e) { erreur = String(e); D.etat.textContent = ""; }
+      bouton.disabled = false;
+    }
   }
 
   async function geste(p, quoi, bouton) {
@@ -41,7 +77,7 @@
       if (!p.comptes.length) { toast("Aucun compte trouvé dans /home de cette installation."); return; }
       compte = await choisirCompte(p.comptes);
       if (!compte) return;
-    } else if (quoi !== "ouvrir") {
+    } else if (quoi !== "ouvrir" && quoi !== "verrouiller") {
       const textes = {
         verifier: ["Vérifier le disque", `On vérifie et on répare le système de fichiers de ${p.dev} (${nom}). La partition doit être fermée. Cela peut prendre quelques minutes.`, "Vérifier"],
         noyau: ["Reconstruire le démarrage du noyau", `On refait l'initrd de tous les noyaux de ${nom}, puis le menu de démarrage. C'est ce qui répare un démarrage cassé par une mise à jour interrompue.`, "Reconstruire"],
@@ -52,12 +88,13 @@
     bouton.disabled = true;
     D.etat.textContent = "En cours…";
     try {
-      const r = await api.appeler("recuperation_faire", { geste: quoi, partition: p.dev, compte });
+      const r = await api.appeler("recuperation_faire", { geste: quoi, partition: p.dev, compte, phrase: null });
       if (quoi === "ouvrir") {
         await api.appeler("fichiers_nouvelle_fenetre", { dossier: r });
         D.etat.textContent = `${p.dev} est ouverte en lecture seule dans l'explorateur : copie tes fichiers vers une clé USB. Rien ne peut y être abîmé.`;
       } else {
         D.etat.textContent = r || "Fait.";
+        if (quoi === "verrouiller") await lister();
       }
     } catch (e) { D.etat.textContent = String(e); }
     bouton.disabled = false;
@@ -69,6 +106,14 @@
       x.addEventListener("click", () => geste(p, quoi, x));
       return x;
     };
+    if (p.chiffre) {
+      const ouvrir = el("button.bouton.petit.principal", "Ouvrir avec la phrase");
+      ouvrir.addEventListener("click", () => deverrouiller(p, ouvrir));
+      return el("section.carte.verre.rc-carte",
+        el("div.rc-tete", el("strong", p.grenos ? "grenOS — disque chiffré" : "Disque chiffré"), el("span.note", `${p.dev} · ${p.taille}`)),
+        el("p.note", "Ouvre-le pour récupérer tes fichiers ou réparer son démarrage. La clé de secours marche aussi."),
+        el("div.rc-gestes", ouvrir));
+    }
     return el("section.carte.verre.rc-carte",
       el("div.rc-tete", el("strong", p.grenos ? `grenOS — ${p.machine || "sans nom"}` : (p.etiquette || "Partition")),
         el("span.note", `${p.dev} · ${p.fs} · ${p.taille}${p.montee ? " · ouverte" : ""}`)),
@@ -78,7 +123,8 @@
         b("Vérifier le disque", "verifier"),
         p.grenos ? b("Retirer un mot de passe", "mdp") : null,
         p.grenos ? b("Reconstruire le noyau", "noyau") : null,
-        p.grenos ? b("Réparer le démarrage", "demarrage") : null));
+        p.grenos ? b("Réparer le démarrage", "demarrage") : null,
+        p.dev.startsWith("/dev/mapper/") ? b("Refermer le disque", "verrouiller") : null));
   }
 
   async function lister() {

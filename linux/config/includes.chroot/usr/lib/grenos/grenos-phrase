@@ -1,0 +1,25 @@
+#!/bin/sh
+# La phrase du disque chiffré, demandée en français (1er janvier 2027).
+#
+# Debian demande « Please unlock disk grenos-racine » : une phrase en anglais et
+# un nom technique, sur le tout premier écran d'un PC français. cryptsetup lance
+# ce programme à la place (crypttab, « keyscript= »), depuis l'image de
+# démarrage : il n'a droit qu'à ce qu'elle contient (sh, plymouth, askpass).
+#
+# CE QU'IL ÉCRIT SUR SA SORTIE EST LA CLÉ, à l'octet près. Rien d'autre ne doit y
+# aller : ni message, ni fin de ligne.
+#
+# CRYPTTAB_TRIED : combien d'essais ratés. GRENOS_ASKPASS, GRENOS_PLYMOUTH : pour
+# l'essai (linux/tools/essai-phrase.sh).
+ASKPASS=${GRENOS_ASKPASS:-/lib/cryptsetup/askpass}
+PLYMOUTH=${GRENOS_PLYMOUTH:-/bin/plymouth}
+
+if [ "${CRYPTTAB_TRIED:-0}" -gt 0 ] 2>/dev/null; then
+    # L'erreur en anglais que cryptsetup vient d'afficher : la question qui suit
+    # dit la même chose, en clair.
+    [ -x "$PLYMOUTH" ] && "$PLYMOUTH" message --text=" " >/dev/null 2>&1
+    QUESTION="Ce n'est pas la bonne phrase. Réessaie, ou tape ta clé de secours :"
+else
+    QUESTION="Tape la phrase de ton disque pour démarrer grenOS :"
+fi
+exec "$ASKPASS" "$QUESTION"

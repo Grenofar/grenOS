@@ -72,10 +72,36 @@ pub struct Reduire {
     taille_mio: u64,
 }
 
-/// La phrase du disque chiffré (1er janvier 2027).
+/// La phrase du disque chiffré, et sa clé de secours (1er janvier 2027).
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Chiffrement {
     phrase: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    secours: Option<String>,
+}
+
+/// La clé de secours de CETTE installation : la même du début à la fin, même si
+/// la fenêtre se ferme et se rouvre. En mémoire seulement.
+static SECOURS: Mutex<Option<String>> = Mutex::new(None);
+
+/// Une clé neuve par installation lancée, seulement si le disque se chiffre.
+fn preparer_secours(plan: &mut Plan) -> Result<(), String> {
+    let mut garde = SECOURS.lock().unwrap_or_else(|e| e.into_inner());
+    *garde = None;
+    if let Some(c) = plan.chiffrement.as_mut() {
+        // Elle vient d'ici, jamais de la page.
+        let cle = outils::installation::cle_de_secours()?;
+        *garde = Some(cle.clone());
+        c.secours = Some(cle);
+    }
+    Ok(())
+}
+
+/// À montrer une fois l'installation finie : par groupes de quatre lettres.
+/// `null` : ce disque n'est pas chiffré.
+#[tauri::command]
+pub async fn installation_secours() -> Option<String> {
+    SECOURS.lock().unwrap_or_else(|e| e.into_inner()).as_deref().map(outils::installation::secours_en_groupes)
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -243,7 +269,10 @@ pub async fn installation_lire() -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn installation_lancer(fenetre: tauri::WebviewWindow, plan: Plan) -> Result<(), String> {
+pub async fn installation_lancer(fenetre: tauri::WebviewWindow, mut plan: Plan) -> Result<(), String> {
+    if en_cours().is_none() {
+        preparer_secours(&mut plan)?;
+    }
     let reduction_valide = plan.reduire.as_ref().is_none_or(|r| peripherique_valide(&r.dev));
     if !peripherique_valide(&plan.disque) || !plan.supprimer.iter().all(|p| peripherique_valide(p)) || !reduction_valide {
         return Err("plan refusé : rien n'a été touché".into());
@@ -362,6 +391,16 @@ mod essais {
         chiffre["chiffrement"] = serde_json::json!({ "phrase": "une phrase d'essai" });
         let plan: Plan = serde_json::from_value(chiffre.clone()).unwrap();
         assert!(serde_json::to_value(&plan).unwrap() == chiffre, "la phrase s'est perdue : le disque ne serait pas chiffré");
+        // La clé montrée à la fin est celle qui part au moteur, et seulement là.
+        let montree = || tauri::async_runtime::block_on(installation_secours());
+        let mut plan: Plan = serde_json::from_value(chiffre).unwrap();
+        preparer_secours(&mut plan).unwrap();
+        let posee = plan.chiffrement.as_ref().unwrap().secours.clone().unwrap();
+        assert!(outils::installation::secours_valide(&posee));
+        assert_eq!(montree().unwrap().replace(' ', ""), posee);
+        let mut clair: Plan = serde_json::from_value(envoye.clone()).unwrap();
+        preparer_secours(&mut clair).unwrap();
+        assert!(montree().is_none(), "un disque en clair n'a pas de clé, et l'ancienne ne reste pas");
         let mut sans = envoye.clone();
         sans["reduire"] = serde_json::Value::Null;
         let plan: Plan = serde_json::from_value(sans).unwrap();

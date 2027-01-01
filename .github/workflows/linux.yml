@@ -183,6 +183,11 @@ jobs:
         run: sh linux/tools/essai-mot-de-passe.sh
       # La vraie regle polkit, executee dans un faux polkit : ce qu elle donne,
       # et a qui. Un compte avec mot de passe n a rien sans le taper.
+      - name: La phrase du disque arrive intacte, 10 cas
+        run: sh linux/tools/essai-phrase.sh
+      # Les PC d avant le 2 decembre lisent encore Supabase, bloque.
+      - name: Un vieux PC passe sur GitHub, 12 cas
+        run: sh linux/tools/essai-passer-a-github.sh
       - name: La regle polkit ne donne que ce qu elle dit, 58 cas
         run: node linux/tools/essai-polkit.mjs
       # 1er janvier : la cle qui signe les mises a jour peut changer sans
@@ -513,7 +518,7 @@ jobs:
           gh release view depot-apt >/dev/null 2>&1 \
             || gh release create depot-apt --prerelease --title "Depot APT de grenOS" \
                  --notes "Le depot des mises a jour de grenOS et le catalogue du magasin. Ne pas supprimer : les machines le lisent."
-          gh release upload depot-apt magasin.json --clobber
+          python3 scripts/deposer-release.py depot-apt magasin.json
           # Une publication qu'on ne relit pas n'est pas une publication.
           curl -fsSL "https://github.com/${GH_REPO}/releases/download/depot-apt/magasin.json" \
             | python3 -c 'import json,sys; print("relu en ligne :", len(json.load(sys.stdin)["applications"]), "applications")'
@@ -598,9 +603,13 @@ jobs:
           fi
           # Les paquets d'abord, les index ensuite : une machine qui lit le
           # nouvel index trouve deja ses paquets.
-          gh release upload "$TAG" apt/*.deb --clobber
-          gh release upload "$TAG" apt/nouveautes.json apt/grenos-apt.gpg apt/grenos-apt.asc \
-            apt/Packages apt/Packages.gz apt/Release apt/Release.gpg apt/InRelease --clobber
+          #
+          # PLUS DE « --clobber » (1er janvier 2027) : il efface avant d'envoyer.
+          # GitHub est tombe entre les deux, InRelease a disparu, et plus aucun
+          # PC ne pouvait se mettre a jour. Voir scripts/deposer-release.py.
+          python3 scripts/deposer-release.py "$TAG" apt/*.deb apt/nouveautes.json \
+            apt/grenos-apt.gpg apt/grenos-apt.asc \
+            apt/Packages.gz apt/Packages apt/Release.gpg apt/Release apt/InRelease
           # LE MENAGE : on garde les trois dernieres versions (une machine qui
           # a lu l'index juste avant reste servie), le reste part. Un menage
           # rate ne defait pas la publication : un avertissement.

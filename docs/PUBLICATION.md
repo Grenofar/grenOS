@@ -38,6 +38,13 @@ Il faut lire « Good signature » **et** « OK » ou « Réussi » à côté du 
 fois, compare l'empreinte de la clé à celle d'un grenOS déjà installé
 (`gpg --show-keys /usr/share/keyrings/grenos-apt.gpg`).
 
+## Si les mises à jour tombent
+
+`depot-vivant.yml` lit les deux dépôts toutes les heures, comme le ferait un PC,
+et devient rouge si l'un est cassé. Le remède est presque toujours le même :
+*Actions › linux* (ou *serveur*) › la dernière exécution sur `main` › *Re-run
+failed jobs*. `scripts/deposer-release.py` répare une publication coupée.
+
 ## La mise en place, une seule fois
 
 1. `sh scripts/proteger-depot.sh` montre ce qui va changer ;
@@ -73,7 +80,8 @@ précédente la lui a apportée.
    au moins. Une machine restée éteinte tout ce temps devra être réinstallée ou
    remise à la main.
 4. **Basculer** : la clé privée neuve dans `APT_SIGNING_KEY` (environnement
-   « publication »), et publier.
+   « publication »), et publier. Changer aussi `EMPREINTE` dans
+   `scripts/passer-a-github.sh`, que lisent les PC d'avant décembre 2026.
 5. **Retirer** le fichier de `linux/cles-suivantes/`. À la publication
    suivante, l'ancienne clé ne vaut plus rien.
 

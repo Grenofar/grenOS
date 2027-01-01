@@ -140,6 +140,13 @@ Chaque image est **construite, démarrée et photographiée par une machine** av
 
 <br>
 
+> **Ton grenOS date d’avant le 2 décembre 2026 et ne trouve plus de mises à jour ?** Ouvre un terminal et lance ces deux lignes, une seule fois :
+> ```bash
+> curl -fsSLo passer.sh https://raw.githubusercontent.com/Grenofar/grenOS/main/scripts/passer-a-github.sh
+> sudo sh passer.sh
+> ```
+> Elles changent l’adresse des mises à jour, vérifient la clé, puis mettent ton PC à jour.
+
 ## 💬 Rejoindre la communauté
 
 <div align="center">

@@ -33,6 +33,8 @@ fichier usr/share/grenos/bootloader.conf
 # 22 novembre — le compte à mot de passe reste listé à l'écran de connexion
 # (le moteur de l'installation appelle ce script dans le disque installé).
 fichier usr/lib/grenos/grenos-compte
+# 1er janvier 2027 — la phrase du disque chiffré, demandée en français.
+fichier usr/lib/grenos/grenos-phrase
 
 # 22 novembre au soir — le disque installé de Grenofar : lobby recouvert,
 # bureau jamais ouvert au démarrage suivant, « debian » au BIOS, menu ; et
