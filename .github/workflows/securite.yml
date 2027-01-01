@@ -30,6 +30,10 @@ jobs:
           persist-credentials: false
       - name: Le controle voit les fautes qu il promet de voir
         run: python3 scripts/test-verif-actions.py
+      - name: Une publication ne laisse jamais le depot troue, 11 cas
+        run: python3 scripts/test-deposer-release.py
+      - name: Un depot casse se voit, 8 cas
+        run: python3 scripts/test-depot-vivant.py
       - name: Aucune action par etiquette, aucun secret hors de l environnement
         run: python3 scripts/verif-actions.py
 

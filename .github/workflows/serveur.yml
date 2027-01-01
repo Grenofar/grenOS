@@ -243,7 +243,7 @@ jobs:
           python3 -c 'import json; n = json.load(open("serveur/nouveautes.json"))["nouveautes"][0]; print("## " + n["titre"] + "\n\n" + n["texte"] + "\n\n- `grenos-serveur.iso` : le système, à mettre sur une clé USB\n- `grenos-serveur-docker.tar.gz` : le même, pour Docker (`docker load`)\n- `GrenServeurs.exe` : l’application pour Windows\n- `grenserveurs.deb` : la même pour grenOS, déjà dans GrenPlace\n\nCe n’est pas grenOS : grenOS et la Console ne changent pas.")' > notes.md
           # Des noms qui ne changent pas : les liens du site restent bons.
           gh release view serveur >/dev/null 2>&1 || gh release create serveur --prerelease --latest=false --title "grenOS Serveur" --notes "En cours de publication."
-          gh release upload serveur t/* --clobber
+          python3 scripts/deposer-release.py serveur t/*
           gh release edit serveur --title "grenOS Serveur $VERSION" --notes-file notes.md
       # En dernier : dès que l'index change, les serveurs voient la mise à jour.
       # La clé n'existe que dans cette étape, sur main.
@@ -257,5 +257,6 @@ jobs:
           APT_SECRET_KEY="$RUNNER_TEMP/cle.asc" CLE_VRAIE=1 sh serveur/paquet/depot.sh depot recu/paquets/*.deb
           rm -f "$RUNNER_TEMP/cle.asc"
           gh release view depot-serveur >/dev/null 2>&1 || gh release create depot-serveur --prerelease --latest=false --title "Dépôt APT de grenOS Serveur" --notes "Lu par apt sur les serveurs et par GrenPlace. Pour télécharger grenOS Serveur, voir la version « serveur »."
-          gh release upload depot-serveur depot/*.deb depot/nouveautes.json --clobber
-          gh release upload depot-serveur depot/Packages depot/Packages.gz depot/Release depot/Release.gpg depot/InRelease --clobber
+          # Sans jamais laisser l'index troué (1er janvier 2027).
+          python3 scripts/deposer-release.py depot-serveur depot/*.deb depot/nouveautes.json \
+            depot/Packages.gz depot/Packages depot/Release.gpg depot/Release depot/InRelease

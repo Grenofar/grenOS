@@ -38,6 +38,13 @@ Il faut lire « Good signature » **et** « OK » ou « Réussi » à côté du 
 fois, compare l'empreinte de la clé à celle d'un grenOS déjà installé
 (`gpg --show-keys /usr/share/keyrings/grenos-apt.gpg`).
 
+## Si les mises à jour tombent
+
+`depot-vivant.yml` lit les deux dépôts toutes les heures, comme le ferait un PC,
+et devient rouge si l'un est cassé. Le remède est presque toujours le même :
+*Actions › linux* (ou *serveur*) › la dernière exécution sur `main` › *Re-run
+failed jobs*. `scripts/deposer-release.py` répare une publication coupée.
+
 ## La mise en place, une seule fois
 
 1. `sh scripts/proteger-depot.sh` montre ce qui va changer ;
