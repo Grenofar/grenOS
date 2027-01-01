@@ -41,8 +41,12 @@ permissions:
 jobs:
   passerelle:
     runs-on: ubuntu-latest
+    # Les clés vivent dans l'environnement « publication », que GitHub n'ouvre
+    # qu'à `main` (voir docs/PUBLICATION.md) : une branche ne peut pas les lire,
+    # même en réécrivant ce fichier.
+    environment: publication
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Les outils du depot
         run: command -v dpkg-scanpackages >/dev/null || sudo apt-get install -y -qq dpkg-dev
       - name: La passerelle

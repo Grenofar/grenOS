@@ -26,10 +26,14 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # Les clés vivent dans l'environnement « publication », que GitHub n'ouvre
+    # qu'à `main` (voir docs/PUBLICATION.md) : une branche ne peut pas les lire,
+    # même en réécrivant ce fichier.
+    environment: publication
     timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Une seule date pour tout le job : le nom de la version publiee et celle
       # que le noyau porte en lui (GRENOS_STAMP, lue par build.rs). Une mise a

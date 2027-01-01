@@ -1,0 +1,34 @@
+# Ce qui protège les flux eux-mêmes (1er janvier 2027) : les actions nommées
+# par leur empreinte, et les secrets dans l'environnement « publication »
+# seulement. Voir docs/PUBLICATION.md.
+#
+# Sur TOUTES les branches et tous les chemins : c'est un flux modifié ailleurs
+# qui ouvrirait la porte. Aucun secret, quelques secondes.
+name: securite
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 2"
+  workflow_dispatch:
+
+concurrency:
+  group: securite-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  flux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Le controle voit les fautes qu il promet de voir
+        run: python3 scripts/test-verif-actions.py
+      - name: Aucune action par etiquette, aucun secret hors de l environnement
+        run: python3 scripts/verif-actions.py

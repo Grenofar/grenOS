@@ -68,7 +68,7 @@ jobs:
             plus: "modprobe.blacklist=bochs systemd.mask=grenos-premier.service"
             grub: linux/correctif/cle/boot/grub/config.cfg
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Outils
         run: |
@@ -168,14 +168,14 @@ jobs:
             echo "image du firmware : la session s'est ouverte"
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: cle-${{ matrix.nom }}
           path: ${{ runner.temp }}/sortie
           retention-days: 14
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: matrix.nom == 'firmware'
         with:
           name: grenos-correctif
@@ -190,7 +190,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Le moteur de l installation est en Rust (9 decembre) : compile ici,
       # pose a son chemin dans includes.chroot, comme la construction le fera.
@@ -228,7 +228,7 @@ jobs:
           ISO=$(ls "$RUNNER_TEMP"/iso/*.iso | head -1)
           sudo bash linux/correctif/essai-installation-grenos.sh "$ISO" "$RUNNER_TEMP/grenos-correctif.squashfs" "$RUNNER_TEMP/installation-grenos"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: installation-grenos
@@ -246,7 +246,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Le moteur de l installation est en Rust (9 decembre) : compile ici,
       # pose a son chemin dans includes.chroot, comme la construction le fera.
@@ -311,7 +311,7 @@ jobs:
           if [ "$NUE" = true ]; then COUCHE=-; fi
           bash linux/correctif/essai-installation-fenetre.sh "$ISO" "$COUCHE" "$RUNNER_TEMP/fenetre"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: installation-fenetre
@@ -338,7 +338,7 @@ jobs:
       matrix:
         cas: [neuf, mise-a-jour]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Le moteur de l installation est en Rust (9 decembre) : compile ici,
       # pose a son chemin dans includes.chroot, comme la construction le fera.
@@ -430,7 +430,7 @@ jobs:
               bash "$S" "$ISO" - "$RUNNER_TEMP/demarrage"
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: demarrage-installe-${{ matrix.cas }}
@@ -451,7 +451,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Faire de la place (le systeme installe pese plusieurs Go)
         run: |
@@ -484,7 +484,7 @@ jobs:
           ISO=$(ls "$RUNNER_TEMP"/iso/*.iso | head -1)
           sudo bash linux/correctif/essai-installation.sh "$ISO" "$RUNNER_TEMP/grenos-correctif.squashfs" "$RUNNER_TEMP/installation"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: installation

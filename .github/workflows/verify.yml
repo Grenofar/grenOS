@@ -1,9 +1,9 @@
 # Les « mains » de grenOS : la seule chose autorisée à dire « ça marche ».
 #
-# Les agents poussent sur agent/**. Ce workflow compile, boote dans QEMU, puis
-# écrit son verdict directement dans Supabase — il ne renvoie rien au worker.
-# Le worker apprend le résultat par Realtime, ce qui lui évite de sonder GitHub
-# en boucle avec 256 Mo de RAM (D-002, D-005).
+# Les agents poussent sur agent/**. Ce workflow compile, boote dans QEMU, et
+# garde son verdict en artefact. Il ne l'écrit plus dans Supabase (1er janvier
+# 2027) : cela donnait à chaque branche la clé de service, qui ouvre la base
+# entière. Le noyau, lui, est abandonné depuis le 17 septembre 2026.
 
 name: verify
 
@@ -37,7 +37,7 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Y a-t-il un kernel a verifier
         id: probe
@@ -68,7 +68,7 @@ jobs:
 
       - name: Cache cargo
         if: steps.probe.outputs.present == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry
@@ -314,7 +314,7 @@ jobs:
       - name: Garder l'image qui boote
         if: steps.qemu.outcome == 'success'
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: grenos-${{ github.sha }}
           path: |
@@ -327,7 +327,7 @@ jobs:
       # bloquee en awaiting_verification jusqu'a intervention humaine.
       # SANS SECRET (audit de sécurité du 3 décembre 2026) : ce job exécute le
       # code de la branche d'agent ; la clé de service Supabase y était à sa
-      # portée. Il prépare le verdict, le job `verdict` l'envoie.
+      # portée. Le verdict reste en artefact.
       - name: Rapporter le verdict
         id: verdict
         if: always()
@@ -447,7 +447,7 @@ jobs:
 
           echo "Verdict prepare : $STATUS"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && hashFiles('verdict/payload.json') != ''
         with:
           name: verdict
@@ -463,33 +463,3 @@ jobs:
           [ "${{ steps.screen.outcome }}" = "success" ] || exit 1
           [ "${{ steps.input.outcome }}" = "success" ] || exit 1
           [ "${{ steps.net.outcome }}" = "success" ] || exit 1
-
-  # Seul à voir la clé de service (3 décembre 2026) : machine neuve, aucun
-  # checkout, il pose le JSON préparé par `verify`.
-  verdict:
-    needs: verify
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: verdict
-          path: verdict
-      - name: Envoyer le verdict
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: |
-          [ -s verdict/payload.json ] || { echo "pas de verdict prepare"; exit 0; }
-          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "::error::Verdict non transmis : le secret SUPABASE_SERVICE_ROLE_KEY est absent."
-            exit 1
-          fi
-          if ! curl -sS --fail-with-body -X POST "${SUPABASE_URL}/rest/v1/runs" -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" -H "Content-Type: application/json" -H "Prefer: return=minimal" --data-binary @verdict/payload.json; then
-            echo "::error::Supabase a refuse le verdict (voir la reponse ci-dessus)."
-            exit 1
-          fi
-          echo "Verdict transmis"

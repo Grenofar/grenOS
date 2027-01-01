@@ -1,0 +1,50 @@
+#!/bin/sh
+# La clé du dépôt de grenOS, et l'adresse du dépôt.
+#
+# LA CLÉ SUIT LES MISES À JOUR (1er janvier 2027). Jusqu'ici, une machine
+# gardait pour toujours la clé publique reçue à l'installation. Si celle qui
+# signe devait changer — perdue, ou volée — plus aucune machine n'aurait
+# accepté de mise à jour. Le paquet grenos-desktop livre la liste des clés
+# valables (/usr/share/grenos/grenos-apt.gpg) ; il vient d'être vérifié par apt
+# avec la clé d'avant, donc on peut le croire. Pour changer de clé, voir
+# docs/PUBLICATION.md : la nouvelle arrive d'abord À CÔTÉ de l'ancienne.
+#
+# SUPABASE → GITHUB (2 décembre 2026). Une machine installée avant lit encore
+# Supabase et ne connaît que l'ancienne clé : la version « passerelle » pose la
+# clé et la source ensemble.
+#
+# On ne touche à rien d'autre : une source choisie par la personne (un autre
+# dépôt, une autre clé) ne bouge pas.
+#
+# Lancé en root par appliquer-systeme. GRENOS_RACINE : pour l'essai
+# (linux/tools/essai-cle-depot.sh).
+set -eu
+
+R=${GRENOS_RACINE:-}
+SOURCE=$R/etc/apt/sources.list.d/grenos.list
+LIVREE=$R/usr/share/grenos/grenos-apt.gpg
+POSEE=$R/usr/share/keyrings/grenos-apt.gpg
+LIGNE="deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] https://github.com/Grenofar/grenOS/releases/download/depot-apt ./"
+
+[ -s "$LIVREE" ] && [ -f "$SOURCE" ] || exit 0
+
+# Écrite à côté puis renommée : une coupure au milieu laisserait une clé à
+# moitié écrite, et apt refuserait tout.
+poser_cle() {
+    mkdir -p "$(dirname "$POSEE")"
+    install -m 0644 "$LIVREE" "$POSEE.neuf"
+    mv -f "$POSEE.neuf" "$POSEE"
+}
+
+if grep -qs "supabase.co/storage/v1/object/public/apt" "$SOURCE"; then
+    poser_cle
+    printf '%s\n' "$LIGNE" > "$SOURCE.neuf"
+    mv -f "$SOURCE.neuf" "$SOURCE"
+    echo "grenos: les mises a jour viennent desormais de GitHub"
+elif grep -qsF "signed-by=/usr/share/keyrings/grenos-apt.gpg" "$SOURCE" \
+    && grep -qsF "github.com/Grenofar/grenOS/releases/download/depot-apt" "$SOURCE" \
+    && ! cmp -s "$LIVREE" "$POSEE"; then
+    poser_cle
+    echo "grenos: la cle des mises a jour est renouvelee"
+fi
+exit 0
