@@ -1,11 +1,20 @@
 // Mettre à jour et installer sans mot de passe, pour les comptes
 // administrateurs de cette machine.
 //
-// Pourquoi : grenOS s'ouvre sans mot de passe tant que la personne n'en a pas
-// choisi un. Sans cette règle, le premier clic sur « Mise à jour » ou sur le
-// magasin demanderait un mot de passe qui n'existe pas, et rien ne se
-// passerait. La règle ne couvre que les paquets, les Flatpak et
-// l'installation du système — pas l'exécution de n'importe quoi en root.
+// QUI, ET QUOI (1er janvier 2027). Un grenOS installé a toujours un mot de
+// passe, et cette règle ne lui donne RIEN : polkit le demande, comme sudo. Elle
+// ne sert plus qu'à deux sortes de comptes, rangés par grenos-sans-mdp :
+//
+//   grenos-cle       le compte de la clé d'essai, qui n'a pas de mot de passe à
+//                    taper : de quoi installer grenOS et réparer un PC ;
+//   grenos-sans-mdp  un grenOS installé AVANT, pas encore passé par « Crée ton
+//                    mot de passe » : de quoi créer ce mot de passe, garder un
+//                    écran lisible et ouvrir ses disques. Rien d'autre.
+//
+// CE QUE CE FICHIER DISAIT ET NE FAISAIT PAS. Il promettait « pas l'exécution
+// de n'importe quoi en root », et ouvrait « org.freedesktop.systemd1. » en
+// entier : `systemd-run` en root, donc n'importe quoi. Les unités sont
+// désormais nommées une à une, avec ce qu'on peut leur demander.
 //
 // ---------------------------------------------------------------------------
 // Un nom d'action écrit de mémoire ne permet rien du tout.
@@ -70,109 +79,69 @@ polkit.addRule(function (action, subject) {
     return polkit.Result.NOT_HANDLED;
 });
 
+// Seules unités qu'un compte sans mot de passe peut démarrer : revenir à un
+// écran lisible, ou garder celui qu'on voit. Aucune ne prend d'argument.
+var UNITES_ECRAN = ["grenos-affichage-reessayer.service", "grenos-affichage-confirmer.service"];
+
+// Un nom ENTIER à chaque fois, jamais un préfixe : ce qu'un paquet ajoutera
+// demain sous le même nom n'est pas ouvert d'avance. Chacun est déclaré sur
+// l'image, la construction le vérifie (hook 0100).
+//
+// Flatpak n'y est presque plus : son paquet ouvre déjà l'installation et le
+// retrait à un administrateur assis devant l'écran (sa propre règle).
+var CLE = [
+    "org.freedesktop.Flatpak.configure-remote",
+    "org.freedesktop.Flatpak.install-bundle",
+    "com.github.calamares.calamares.pkexec.run",
+    "org.freedesktop.timedate1.set-time",
+    "org.freedesktop.timedate1.set-timezone",
+    "org.freedesktop.timedate1.set-ntp",
+    // Ouvrir, éjecter, éteindre un disque interne : les clics de l'explorateur.
+    "org.freedesktop.udisks2.filesystem-mount-system",
+    "org.freedesktop.udisks2.encrypted-unlock-system",
+    "org.freedesktop.udisks2.eject-media-system",
+    "org.freedesktop.udisks2.power-off-drive-system",
+    // Réparer un PC depuis la clé. Les deux noms de timeshift, entiers : l'un
+    // est le début de l'autre.
+    "in.teejeetech.pkexec.timeshift-gtk",
+    "in.teejeetech.pkexec.timeshift",
+    "com.ubuntu.pkexec.gufw",
+    "org.gnome.gparted",
+    // Disques (gnome-disk-utility) : formater, partitionner, lire l'état SMART.
+    // Destructeur : seulement pour la personne assise devant l'écran, et l'outil
+    // demande lui-même confirmation.
+    "org.freedesktop.udisks2.modify-device",
+    "org.freedesktop.udisks2.modify-device-system",
+    "org.freedesktop.udisks2.open-device",
+    "org.freedesktop.udisks2.open-device-system",
+    "org.freedesktop.udisks2.rescan",
+    "org.freedesktop.udisks2.ata-smart-update",
+    "org.freedesktop.udisks2.ata-smart-selftest",
+    "org.freedesktop.udisks2.modify-drive-settings",
+    "org.freedesktop.udisks2.loop-setup",
+    "org.freedesktop.udisks2.manage-swapspace"
+];
+var PASSAGE = [
+    // Créer le mot de passe : sans elle, personne ne pourrait sortir d'ici.
+    "fr.grenos.compte",
+    "org.freedesktop.udisks2.filesystem-mount-system",
+    "org.freedesktop.udisks2.encrypted-unlock-system",
+    "org.freedesktop.udisks2.eject-media-system",
+    "org.freedesktop.udisks2.power-off-drive-system"
+];
+
 polkit.addRule(function (action, subject) {
-    // Chacun de ces prefixes correspond a une action REELLEMENT declaree sur
-    // cette image, verifiee dans les paquets :
-    //   flatpak   -> org.freedesktop.Flatpak.policy
-    //   calamares -> com.github.calamares.calamares.policy
-    //   systemd   -> org.freedesktop.systemd1.policy, org.freedesktop.timedate1.policy
-    //   udisks2   -> org.freedesktop.UDisks2.policy
-    //
-    // Les quatre actions udisks2 sont nommees ENTIERES, pas en prefixe : ce
-    // sont les seules dont un explorateur de fichiers a besoin sur un disque
-    // interne. Ouvrir « org.freedesktop.udisks2. » en entier donnerait aussi
-    // `modify-device-system`, c'est-a-dire le partitionnement.
-    //
-    // « org.freedesktop.packagekit. » et « org.debian.apt. » ont ete retires :
-    // nous n'installons ni packagekit ni aptdaemon, et le magasin comme les
-    // mises a jour passent par `sudo -n`, jamais par polkit. Reclamer des
-    // droits pour un logiciel absent ne protege de rien et fait croire que
-    // quelque chose est couvert.
-    // ---------------------------------------------------------------------
-    // ET LA TROISIEME FOIS, SUR LES INSTANTANES — 15 octobre
-    //
-    // C1 de sa liste : « a chaque installation de pilote, de mise a jour de
-    // noyau ou d'OS, l'OS fait un snapshot ». L'outil est timeshift, et ses
-    // DEUX actions sont en `auth_admin`. Lu dans le .deb de timeshift
-    // 24.06.6-2, dans un seul fichier
-    // /usr/share/polkit-1/actions/in.teejeetech.pkexec.timeshift.policy :
-    //
-    //     <action id="in.teejeetech.pkexec.timeshift-gtk">  auth_admin
-    //     <action id="in.teejeetech.pkexec.timeshift">      auth_admin
-    //
-    // Sans ces deux lignes, « Instantanes » s'ouvrirait, demanderait un mot
-    // de passe que la machine n'a pas, et ne ferait rien. Troisieme fois
-    // exactement, apres l'installateur et les disques.
-    // ---------------------------------------------------------------------
-    // UN DEFAUT TROUVE EN RELISANT CE FICHIER, ET IL ETAIT LA DEPUIS LE DEBUT.
-    //
-    // Le commentaire ci-dessus dit que les actions udisks2 sont « nommees
-    // ENTIERES, pas en prefixe ». Le code, lui, faisait `indexOf(...) === 0`
-    // sur TOUTES les entrees : elles etaient donc toutes des prefixes, et
-    // `org.freedesktop.udisks2.filesystem-mount-system` aurait ouvert une
-    // hypothetique `...-system-quelque-chose`. L'intention etait ecrite dans
-    // les donnees — les prefixes voulus finissent par un point, les actions
-    // entieres non — et le code ne l'honorait pas.
-    //
-    // Cela compte deux fois plus ici : `in.teejeetech.pkexec.timeshift` est
-    // un prefixe de `in.teejeetech.pkexec.timeshift-gtk`. En prefixe, le
-    // premier ouvrirait tout ce que timeshift declarera un jour sous ce nom,
-    // sans que personne ne relise cette liste.
-    var permis = [
-        "org.freedesktop.Flatpak.",
-        "com.github.calamares.calamares.",
-        "org.freedesktop.systemd1.",
-        "org.freedesktop.timedate1.",
-        "org.freedesktop.udisks2.filesystem-mount-system",
-        "org.freedesktop.udisks2.encrypted-unlock-system",
-        "org.freedesktop.udisks2.eject-media-system",
-        "org.freedesktop.udisks2.power-off-drive-system",
-        "in.teejeetech.pkexec.timeshift-gtk",
-        "in.teejeetech.pkexec.timeshift",
-        "com.ubuntu.pkexec.gufw",
-        // GParted (19 novembre) : sans mot de passe sur la machine, son
-        // bouton serait mort comme l'étaient ceux de Disques.
-        "org.gnome.gparted",
-        // « Préparer Fortnite » (23 décembre) : même raison. Action à nous,
-        // fr.grenos.anti-triche.policy, qui ne lance que grenos-anti-triche.
-        "fr.grenos.anti-triche"
-    ];
-    // Les disques (gnome-disk-utility, 18 novembre) : formater, partitionner,
-    // lire l'état SMART. Destructeur, donc SEULEMENT pour la session locale
-    // active — la personne assise devant l'écran, jamais une session distante
-    // — et l'outil demande lui-même confirmation avant d'effacer.
-    var disques = [
-        "org.freedesktop.udisks2.modify-device",
-        "org.freedesktop.udisks2.modify-device-system",
-        "org.freedesktop.udisks2.open-device",
-        "org.freedesktop.udisks2.open-device-system",
-        "org.freedesktop.udisks2.rescan",
-        "org.freedesktop.udisks2.ata-smart-update",
-        "org.freedesktop.udisks2.ata-smart-selftest",
-        "org.freedesktop.udisks2.modify-drive-settings",
-        "org.freedesktop.udisks2.loop-setup",
-        "org.freedesktop.udisks2.manage-swapspace"
-    ];
-    // SEULEMENT SANS MOT DE PASSE (audit du 3 décembre 2026). Cette règle
-    // existe parce qu'une demande de mot de passe serait insatisfiable sur
-    // une machine qui n'en a pas. Une fois un mot de passe choisi, elle
-    // donnait encore tout ceci sans rien demander — dont systemd-run en
-    // root : n'importe quel programme de la session devenait root. Le groupe
-    // `grenos-sans-mdp` (/usr/lib/grenos/grenos-sans-mdp) ne contient que les
-    // comptes au mot de passe vide ; les autres retombent sur la demande
-    // normale de polkit, comme sudo.
-    if (!subject.isInGroup("sudo") || !subject.isInGroup("grenos-sans-mdp")) {
+    // Jamais une session distante, ni une session en arrière-plan.
+    if (!subject.local || !subject.active || !subject.isInGroup("sudo")) {
         return polkit.Result.NOT_HANDLED;
     }
-    if (subject.local && subject.active && disques.indexOf(action.id) >= 0) {
-        return polkit.Result.YES;
+    var cle = subject.isInGroup("grenos-cle");
+    if (!cle && !subject.isInGroup("grenos-sans-mdp")) {
+        return polkit.Result.NOT_HANDLED;
     }
-    for (var i = 0; i < permis.length; i++) {
-        var motif = permis[i];
-        var est_prefixe = motif.charAt(motif.length - 1) === ".";
-        if (est_prefixe ? action.id.indexOf(motif) === 0 : action.id === motif) {
-            return polkit.Result.YES;
-        }
+    if (action.id === "org.freedesktop.systemd1.manage-units") {
+        return UNITES_ECRAN.indexOf(action.lookup("unit")) >= 0 && action.lookup("verb") === "start"
+            ? polkit.Result.YES : polkit.Result.NOT_HANDLED;
     }
-    return polkit.Result.NOT_HANDLED;
+    return (cle ? CLE : PASSAGE).indexOf(action.id) >= 0 ? polkit.Result.YES : polkit.Result.NOT_HANDLED;
 });

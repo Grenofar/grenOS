@@ -36,6 +36,15 @@ LIGNE=${GRENOS_LIGNE:-/proc/cmdline}
 
 getent group "$GROUPE" >/dev/null 2>&1 || groupadd -r "$GROUPE" 2>/dev/null || exit 0
 
+# LA CLÉ D'ESSAI À PART (1er janvier 2027) : son compte n'aura jamais de mot de
+# passe à taper, et doit pouvoir installer et réparer. Une machine installée sans
+# mot de passe, elle, n'a droit qu'à de quoi en créer un : pas le même groupe.
+if grep -qw 'boot=live' "$LIGNE" 2>/dev/null; then GROUPE=grenos-cle AUTRE=grenos-sans-mdp; else AUTRE=grenos-cle; fi
+getent group "$GROUPE" >/dev/null 2>&1 || groupadd -r "$GROUPE" 2>/dev/null || exit 0
+for compte in $(getent group "$AUTRE" 2>/dev/null | cut -d: -f4 | tr ',' ' '); do
+    gpasswd -d "$compte" "$AUTRE" >/dev/null 2>&1 || true
+done
+
 ADMINS=$(getent group sudo | cut -d: -f4 | tr ',' ' ')
 MEMBRES=$(getent group "$GROUPE" | cut -d: -f4 | tr ',' ' ')
 

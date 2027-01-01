@@ -140,7 +140,9 @@ fn commande(cle: &str) -> Option<(&'static str, &'static [&'static str])> {
         "veille" => ("sh", &["-c", "command -v dm-tool >/dev/null && ! grep -qw boot=live /proc/cmdline && dm-tool lock; sleep 1; exec systemctl suspend"]),
         "redemarrer" => ("systemctl", &["reboot"]),
         "eteindre" => ("systemctl", &["poweroff"]),
-        "maj" => ("sh", &["-c", "systemctl enable grenos-maj-demarrage.service && systemctl reboot"]),
+        // Déjà armée par la préparation, le plus souvent : rien à demander.
+        // Sinon, sans rien demander si c'est permis, et par polkit en dernier.
+        "maj" => ("sh", &["-c", "U=grenos-maj-demarrage.service; { systemctl is-enabled -q $U || sudo -n systemctl enable $U 2>/dev/null || systemctl enable $U; } && systemctl reboot"]),
         _ => return None,
     })
 }

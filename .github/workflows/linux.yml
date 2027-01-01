@@ -177,8 +177,12 @@ jobs:
         run: sh linux/tools/essai-securite-admin.sh
       # 1er janvier : un grenOS installe a toujours un mot de passe, et une
       # machine d avant en cree un sans jamais se retrouver enfermee dehors.
-      - name: Le mot de passe de la machine, 40 cas
+      - name: Le mot de passe de la machine, 42 cas
         run: sh linux/tools/essai-mot-de-passe.sh
+      # La vraie regle polkit, executee dans un faux polkit : ce qu elle donne,
+      # et a qui. Un compte avec mot de passe n a rien sans le taper.
+      - name: La regle polkit ne donne que ce qu elle dit, 58 cas
+        run: node linux/tools/essai-polkit.mjs
       # 1er janvier : la cle qui signe les mises a jour peut changer sans
       # laisser une seule machine dehors. De vraies cles, un faux disque.
       - name: Changer la cle des mises a jour, 12 cas

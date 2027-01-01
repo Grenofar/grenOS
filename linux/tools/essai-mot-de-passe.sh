@@ -28,6 +28,7 @@ case "$1 $2" in
     "passwd tom") echo "tom:x:1001:1001::/home/tom:/bin/bash" ;;
     "shadow "*) grep "^$2:" "$T/shadow" ;;
     "group sudo") echo "sudo:x:27:lea" ;;
+    "group grenos-cle") echo "grenos-cle:x:991:" ;;
     "group grenos-sans-mdp") echo "grenos-sans-mdp:x:990:$(paste -sd, "$T/groupe")" ;;
     *) exit 2 ;;
 esac
@@ -47,7 +48,7 @@ cat > "$T/bin/passwd" <<'FAUX'
 [ "$1" = -d ] || exit 1
 grep -v "^$2:" "$T/shadow" > "$T/s"; echo "$2::1::::::" >> "$T/s"; mv "$T/s" "$T/shadow"
 FAUX
-printf '#!/bin/sh\necho "$3" >> "$T/groupe"; sort -u "$T/groupe" -o "$T/groupe"\n' > "$T/bin/usermod"
+printf '#!/bin/sh\necho "$2 $3" >> "$T/ajouts"; echo "$3" >> "$T/groupe"; sort -u "$T/groupe" -o "$T/groupe"\n' > "$T/bin/usermod"
 printf '#!/bin/sh\ngrep -vx "$2" "$T/groupe" > "$T/g"; mv "$T/g" "$T/groupe"\n' > "$T/bin/gpasswd"
 printf '#!/bin/sh\n[ -z "${VISUDO_REFUSE:-}" ]\n' > "$T/bin/visudo"
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/grenos-dire"
@@ -115,6 +116,10 @@ for verrou in '!' '*' '!$y$autre' '!*'; do
 done
 neuf; cle; printf 'lea:$y$autre:1::::::\n' > "$T/shadow"; sh "$L/grenos-sans-mdp" >/dev/null
 juste "sur la cle, rien ne change" "lea ALL=(ALL) NOPASSWD: ALL" "$(cat "$SUDO")"
+neuf; cle; : > "$T/ajouts"; sh "$L/grenos-sans-mdp"
+juste "la cle d essai a son groupe a elle" "grenos-cle lea" "$(cat "$T/ajouts")"
+neuf; : > "$T/ajouts"; : > "$T/groupe"; sh "$L/grenos-sans-mdp"
+juste "un disque installe a le sien, bien plus etroit" "grenos-sans-mdp lea" "$(cat "$T/ajouts")"
 neuf; printf 'lea ALL=(ALL) NOPASSWD: /usr/bin/truc\n' > "$SUDO"; printf 'lea:$y$autre:1::::::\n' > "$T/shadow"; sh "$L/grenos-sans-mdp" >/dev/null
 juste "une regle ecrite a la main n est pas a nous" "lea ALL=(ALL) NOPASSWD: /usr/bin/truc" "$(cat "$SUDO")"
 

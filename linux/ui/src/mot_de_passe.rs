@@ -41,10 +41,11 @@ fn est_membre(ligne: &str, compte: &str) -> bool {
     !compte.is_empty() && ligne.trim().split(':').nth(3).is_some_and(|m| m.split(',').any(|c| c == compte))
 }
 
-/// Un mot de passe est-il posé ? Le groupe `grenos-sans-mdp` ne contient que
-/// les comptes qui n'en ont pas, et se lit sans droits.
+/// Un mot de passe est-il posé ? Ces deux groupes (un disque installé, la clé
+/// d'essai) ne contiennent que les comptes qui n'en ont pas, et se lisent sans
+/// droits.
 pub fn protege(compte: &str) -> bool {
-    !est_membre(&sortie("getent", &["group", "grenos-sans-mdp"]), compte)
+    !["grenos-sans-mdp", "grenos-cle"].iter().any(|g| est_membre(&sortie("getent", &["group", g]), compte))
 }
 
 /// La session s'ouvre-t-elle sans le demander ? LightDM lit ce fichier en dernier.
