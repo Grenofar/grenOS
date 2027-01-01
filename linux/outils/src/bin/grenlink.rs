@@ -3,7 +3,7 @@
 //!     grenos-grenlink                  le service (lancé par grenos-session)
 //!     grenos-grenlink etat             l'état, en JSON, pour la fenêtre
 //!     grenos-grenlink code             un nouveau code d'appairage
-//!     grenos-grenlink regler CLE VAL   tous|claude|claude_mode|reveil|oublier
+//!     grenos-grenlink regler CLE VAL   actif|tous|claude|claude_mode|reveil|oublier
 //!
 //! Le travail est dans outils::grenlink.
 
@@ -28,6 +28,11 @@ fn main() {
         }
         Some("etat") => println!("{}", grenlink::etat_fenetre()),
         Some("code") => {
+            // Vouloir un code, c'est vouloir appairer : GrenLink s'allume avec.
+            if let Err(e) = grenlink::regler("actif", "oui") {
+                println!("{}", json!({"ok": false, "erreur": e}));
+                std::process::exit(1);
+            }
             let c = grenlink::reglages::nouveau_code();
             println!("{}", json!({"code": c.code, "reste": grenlink::reglages::DUREE_CODE}));
         }

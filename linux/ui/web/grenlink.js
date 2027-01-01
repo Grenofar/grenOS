@@ -1,7 +1,8 @@
 // GrenLink : le compagnon iPhone (16 décembre).
 //
 // Appairer un téléphone par un code, voir les téléphones appairés, et les
-// interrupteurs — tous ÉTEINTS au départ : le réveil à distance (le PC reste
+// interrupteurs — tous ÉTEINTS au départ, GrenLink lui-même compris (1er
+// janvier 2027 : aucun port ouvert avant) : le réveil à distance (le PC reste
 // réveillable par le téléphone pendant la veille), Claude Code depuis le
 // téléphone, et recevoir des fichiers d'appareils non appairés.
 //
@@ -94,7 +95,9 @@
     try { e = await api.appeler("grenlink_etat"); } catch (err) { D.sous.textContent = String(err); return; }
     if (!e) return;
     etat = e;
-    D.sous.textContent = e.service ? `Ce PC : ${e.nom}${e.adresse ? " · " + e.adresse : ""}` : "Le service GrenLink ne tourne pas : ferme puis rouvre ta session.";
+    poser(D.interActif, e.actif);
+    D.corps.classList.toggle("cache", !e.actif);
+    D.sous.textContent = !e.actif ? "Éteint : ce PC n'écoute pas le réseau." : e.localsend ? "L'app LocalSend est ouverte : GrenLink reprend dès qu'elle se ferme." : e.service ? `Ce PC : ${e.nom}${e.adresse ? " · " + e.adresse : ""}` : "GrenLink démarre… Si ce message reste, ferme puis rouvre ta session.";
     if (e.code) {
       D.code.textContent = `${e.code.code.slice(0, 3)} ${e.code.code.slice(3)}`;
       D.code.classList.remove("vide");
@@ -115,6 +118,8 @@
     habiller(await api.appeler("apparence"));
     document.body.append(aurore());
     D.sous = el("small.note", "Lecture de l'état…");
+    D.interActif = interrupteur((v) => regler("actif", v ? "oui" : "non"));
+    D.corps = el("div.gl-corps.cache");
     D.code = el("div.gl-code.vide", "––– –––");
     D.reste = el("small.note");
     D.telephones = el("div.gl-liste");
@@ -137,11 +142,14 @@
       el("header.tete", el("div.logo", svg("telephone")), el("div", el("h1", "GrenLink"), D.sous)),
       el("p.gl-intro", "Ton iPhone et ce PC sur le même Wi-Fi : envoyer des fichiers et des messages, mettre le PC en veille, le réveiller, voir son écran, et parler à Claude Code."),
 
+      section("wifi", "GrenLink", "Allumé, tes téléphones trouvent ce PC sur ton réseau. Éteint, aucun port n'est ouvert.", D.interActif),
+      D.corps));
+    D.corps.append(
       section("cadenas", "Appairer un téléphone", "Dans l'app GrenLink de l'iPhone : onglet PC › Appairer, puis tape ce code.",
         el("button.bouton.petit", { onclick: async () => { await api.appeler("grenlink_code").catch((e) => toast(String(e))); rafraichir(); } }, "Nouveau code"),
         el("div.gl-bloc-code", D.code, D.reste)),
 
-      section("telephone", "Téléphones appairés", "Ils envoient sans qu'on leur demande, et pilotent ce PC.", null, D.telephones),
+      section("telephone", "Téléphones appairés", "Ils pilotent ce PC. Quand l'un d'eux envoie un fichier, ce PC te demande d'abord : clique sur la notification pour le recevoir.", null, D.telephones),
 
       section("eclair", "Réveil à distance", "Le PC reste visible pour tes téléphones pendant la veille, et ils peuvent le réveiller.",
         D.interReveil, D.noteReveil),
@@ -149,9 +157,9 @@
       section("code", "Claude Code sur le téléphone", "Reprendre tes discussions avec Claude et lui donner du travail sur ce PC, depuis l'iPhone.",
         D.interClaude, D.detailClaude),
 
-      section("wifi", "Recevoir de tous les appareils du Wi-Fi", "Accepter aussi les fichiers d'appareils non appairés (LocalSend…).",
+      section("wifi", "Recevoir de tous les appareils du Wi-Fi", "Accepter sans demander les fichiers de n'importe quel appareil (LocalSend…). À la maison seulement, jamais sur un Wi-Fi public.",
         D.interTous,
-        el("div.gl-ligne-etat", el("button.bouton.petit.discret", { onclick: () => api.appeler("grenlink_dossier").catch((e) => toast(String(e))) }, "Ouvrir le dossier des fichiers reçus")))));
+        el("div.gl-ligne-etat", el("button.bouton.petit.discret", { onclick: () => api.appeler("grenlink_dossier").catch((e) => toast(String(e))) }, "Ouvrir le dossier des fichiers reçus"))));
     pret();
     await rafraichir();
     setInterval(() => { if (!document.hidden) rafraichir(); }, 3000);

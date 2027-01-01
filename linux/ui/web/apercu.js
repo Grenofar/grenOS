@@ -140,7 +140,7 @@
       case "secours_vue": return { echecs: 2, cause: "iwlwifi 0000:00:14.3: probe with driver iwlwifi failed with error -110", propositions: [
         { cle: "analyser", intitule: "Analyser la machine", possible: true, pourquoi: "" }, { cle: "journal", intitule: "Voir ce que le dernier démarrage a dit", possible: true, pourquoi: "" },
         { cle: "instantane", intitule: "Restaurer un instantané", possible: false, pourquoi: "aucun disque d'instantanés n'est encore choisi" }, { cle: "pilote", intitule: "Désactiver « iwlwifi »", possible: true, pourquoi: "" }] };
-      case "grenlink_etat": await attendre(200); return { service: true, nom: "grenos", adresse: "192.168.1.20", interface: "enp4s0", mac: "aa:bb:cc:dd:ee:ff", wifi: false,
+      case "grenlink_etat": await attendre(200); return { actif: !location.search.includes("eteint"), service: !location.search.includes("eteint"), nom: "grenos", adresse: "192.168.1.20", interface: "enp4s0", mac: "aa:bb:cc:dd:ee:ff", wifi: false,
         reveil: location.search.includes("tout"), reveilPose: location.search.includes("tout"), tous: false, claude: location.search.includes("tout"), claudeMode: "acceptEdits",
         claudeInstalle: true, claudeConnecte: false, claudeProgramme: "/usr/bin/claude",
         telephones: [{ nom: "Loutre Calme", empreinte: "e1", depuis: 1797445417 }], code: { code: "482913", reste: 271 }, dossier: "/home/lea/Téléchargements/GrenLink" };

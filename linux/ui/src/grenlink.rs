@@ -40,7 +40,7 @@ pub async fn grenlink_code() -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn grenlink_regler(cle: String, valeur: String) -> Result<Value, String> {
-    const CLES: &[&str] = &["tous", "claude", "claude_mode", "reveil", "oublier"];
+    const CLES: &[&str] = &["actif", "tous", "claude", "claude_mode", "reveil", "oublier"];
     if !CLES.contains(&cle.as_str()) {
         return Err("réglage inconnu".into());
     }

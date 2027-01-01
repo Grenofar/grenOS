@@ -1,6 +1,7 @@
 /* GrenLink (16 décembre). */
 body[data-page="grenlink"] { overflow: auto; }
 .page-grenlink { position: relative; z-index: 1; max-width: 640px; margin: 0 auto; padding: 24px 22px 26px; display: flex; flex-direction: column; gap: 14px; }
+.gl-corps { display: flex; flex-direction: column; gap: 14px; }
 .page-grenlink .tete h1 { font-size: 24px; }
 .gl-intro { margin: 0 2px; color: var(--texte-2); font-size: 14px; line-height: 1.45; }
 .gl-carte { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; }

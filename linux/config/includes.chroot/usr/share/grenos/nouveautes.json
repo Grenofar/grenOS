@@ -2,6 +2,13 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2027-01-01-grenlink-eteint",
+      "date": "2027-01-01",
+      "genre": "correctif",
+      "titre": "GrenLink n'écoute que si tu l'allumes",
+      "texte": "GrenLink ouvrait un port sur ton réseau dès l'ouverture de la session, même sans téléphone. Il est maintenant éteint tant que tu ne l'allumes pas dans sa fenêtre ; si tu as déjà appairé un téléphone, il reste allumé. Et quand ton téléphone t'envoie un fichier, ce PC te demande d'abord : clique sur la notification pour le recevoir. Avant, un autre appareil du même Wi-Fi pouvait se faire passer pour lui."
+    },
+    {
       "id": "2027-01-01-mot-de-passe",
       "date": "2027-01-01",
       "genre": "nouveaute",
