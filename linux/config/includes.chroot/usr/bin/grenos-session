@@ -480,6 +480,14 @@ if [ -x /usr/lib/grenos/grenos-cles-acces ]; then
     grenos-veilleur nice -n 5 /usr/lib/grenos/grenos-cles-acces &
 fi
 
+# « CRÉE TON MOT DE PASSE » (1er janvier 2027) : une machine installée avant
+# n'en a pas forcément, et tout programme y devenait administrateur. La fenêtre
+# prend l'écran jusqu'à ce que ce soit fait ; rien si le compte en a un, et
+# rien sur la clé.
+if [ -x /usr/lib/grenos/grenos-exiger-mdp ]; then
+    (sleep 3; exec /usr/lib/grenos/grenos-exiger-mdp) >/dev/null 2>&1 &
+fi
+
 # GrenLink (16 décembre) : le compagnon de l'app iPhone, sur le port 53317.
 # Recevoir des fichiers des téléphones appairés ; pour eux seuls (https et
 # jeton), la veille, l'écran, et Claude Code si la fenêtre GrenLink l'a

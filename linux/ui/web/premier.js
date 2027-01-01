@@ -38,7 +38,9 @@
   let cle = null;
   let fini = false;
   let lent = false;
-  const mdp = { actif: false, mot: "", confirme: "" };
+  // Sur un grenOS installé, le mot de passe est obligatoire (1er janvier 2027) ;
+  // sur la clé d'essai (`infos.sur_cle`), il reste un choix.
+  const mdp = { actif: false, auto: false, mot: "", confirme: "" };
   const ecrans = {};
 
   // ------------------------------------------------------------ la mécanique
@@ -118,6 +120,7 @@
         return r.probleme === "Un nom, avec au moins une lettre." ? "Il faut un nom pour créer votre compte." : r.probleme;
       }
       R.compte = r.login;
+      if (!infos.sur_cle && !mdp.mot) return "Il faut un mot de passe pour protéger ton compte.";
       if (mdp.actif && mdp.mot) {
         // Plus de longueur minimale (20 novembre, Grenofar : « que le nombre
         // de caractères soit autant qu'on veut, et que le seul message qui
@@ -305,19 +308,25 @@
     });
     champ.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); avancer(); } });
 
+    const oblige = !infos.sur_cle;
+    if (oblige) mdp.actif = true;
     const champs = el("div.mdp", { hidden: !mdp.actif },
       el("input.champ", { type: "password", placeholder: "Mot de passe", value: mdp.mot, "data-entree": "1", oninput: (e) => { mdp.mot = e.target.value; } }),
       el("input.champ", { type: "password", placeholder: "Confirmer", value: mdp.confirme, "data-entree": "1", oninput: (e) => { mdp.confirme = e.target.value; } }));
-    const bascule = el("button.interrupteur", { role: "switch", "aria-checked": String(mdp.actif), type: "button",
-      onclick: () => { mdp.actif = !mdp.actif; bascule.setAttribute("aria-checked", String(mdp.actif)); champs.hidden = !mdp.actif; } });
+    // Entrée dans un champ du mot de passe avance, comme dans celui du nom.
+    champs.querySelectorAll("input").forEach((c) => c.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); avancer(); } }));
+    const cleChoix = oblige ? "auto" : "actif";
+    const bascule = el("button.interrupteur", { role: "switch", "aria-checked": String(mdp[cleChoix]), type: "button",
+      onclick: () => { mdp[cleChoix] = !mdp[cleChoix]; bascule.setAttribute("aria-checked", String(mdp[cleChoix])); if (!oblige) champs.hidden = !mdp.actif; } });
 
     setTimeout(() => champ.focus(), 60);
     return [entete("Étape de base", "Votre compte", "Ton nom devient ton compte, ta maison et ton adresse sur cette machine."),
       el("div.carte.verre.compte",
         el("div.identite", initiale, el("div", el("div.etiquette", "Ton adresse"), adresse)),
         champ,
-        el("div.ligne-option", el("div", el("b", "Protéger par un mot de passe"), el("small.note", " — facultatif. Sans lui, la session s'ouvre directement.")), bascule),
-        champs)];
+        ...(oblige
+          ? [champs, el("div.ligne-option", el("div", el("b", "Ouvrir ma session sans le demander"), el("small.note", " — il reste demandé pour installer un logiciel ou changer un réglage important.")), bascule)]
+          : [el("div.ligne-option", el("div", el("b", "Protéger par un mot de passe"), el("small.note", " — facultatif. Sans lui, la session s'ouvre directement.")), bascule), champs]))];
   };
 
   ecrans.parcours = () => [
@@ -621,7 +630,7 @@
       // l'événement « premier-fini » (voir premier.rs, panne du 18 novembre).
       const parEvenement = new Promise((ok) => api.ecouter("premier-fini", ok));
       adresse = await Promise.race([
-        api.appeler("premier_terminer", { reponses: R, motDePasse: mdp.actif && mdp.mot ? mdp.mot : null }),
+        api.appeler("premier_terminer", { reponses: R, motDePasse: mdp.actif && mdp.mot ? mdp.mot : null, ouvertureAuto: mdp.auto }),
         parEvenement,
       ]);
     } catch (e) {

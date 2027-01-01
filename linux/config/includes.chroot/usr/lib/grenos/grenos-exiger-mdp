@@ -1,0 +1,43 @@
+#!/bin/sh
+# « Crée ton mot de passe » : la fenêtre, tant que le compte n'en a pas
+# (1er janvier 2027, Grenofar : « pour ceux qui ont pas de mdp, un truc qui dit
+# vous devez créer un mdp »).
+#
+# Jusqu'au 1er janvier 2027, le mot de passe était facultatif : les machines
+# déjà installées sans lui laissent tout programme devenir administrateur. Les
+# enfermer dehors serait pire. On ouvre donc leur session comme d'habitude, et
+# cette fenêtre prend l'écran jusqu'à ce que le mot de passe soit créé. Dix
+# secondes, une seule fois.
+#
+# ELLE NE DOIT JAMAIS EMPÊCHER DE SE SERVIR DU PC. Si la création échoue, la
+# page propose « Plus tard » : elle revient à la prochaine session. Si
+# grenos-ui manque ou tombe, la session reste ouverte et on réessaie.
+#
+# Lancé par grenos-session, en arrière-plan. Rien sur la clé d'essai. Dans une
+# session grenOS Console, on attend que le bureau s'ouvre : à la manette,
+# personne ne peut taper un mot de passe.
+set -u
+LIGNE=${GRENOS_LIGNE:-/proc/cmdline}
+ICI=${XDG_RUNTIME_DIR:-/tmp}
+PAUSE=${GRENOS_PAUSE:-15}
+
+grep -qw 'boot=live' "$LIGNE" 2>/dev/null && exit 0
+MOI=$(id -un)
+
+# Le groupe tel qu'il est MAINTENANT : celui de la session date de son
+# ouverture, et ne change pas quand le mot de passe est créé.
+sans_mdp() { getent group grenos-sans-mdp | cut -d: -f4 | tr ',' '\n' | grep -qxF "$MOI"; }
+bureau() { [ -z "${GRENOS_SESSION_CONSOLE:-}" ] || pgrep -u "$(id -u)" -f '^/usr/lib/grenos/grenos-shell-natif' >/dev/null; }
+
+sans_mdp || exit 0
+command -v grenos-ui >/dev/null 2>&1 || exit 0
+rm -f "$ICI/grenos-mdp-plus-tard"
+grenos-dire "mot de passe : ce compte n en a pas, la fenetre le demande" 2>/dev/null || true
+
+while sans_mdp; do
+    [ -e "$ICI/grenos-mdp-plus-tard" ] && exit 0
+    # Déjà ouverte, elle revient seulement devant.
+    if bureau; then grenos-ui mot-de-passe >/dev/null 2>&1 & fi
+    sleep "$PAUSE"
+done
+exit 0

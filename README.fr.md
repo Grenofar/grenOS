@@ -34,7 +34,7 @@
 <tr>
 <td align="center" width="25%"><h3>🎮</h3><b>Tous tes jeux</b><br><sub>Steam, Epic, GOG, Roblox, Minecraft, émulateurs, dans un seul lanceur</sub></td>
 <td align="center" width="25%"><h3>🛍️</h3><b>Applis en un clic</b><br><sub>417 applis dans le magasin, vérifiées à la source</sub></td>
-<td align="center" width="25%"><h3>✨</h3><b>Ton prénom suffit</b><br><sub>Aucun mot de passe à inventer, aucune partition à choisir</sub></td>
+<td align="center" width="25%"><h3>✨</h3><b>Ton prénom suffit</b><br><sub>Ton prénom, un mot de passe, et c’est prêt : aucune partition à choisir</sub></td>
 <td align="center" width="25%"><h3>🔒</h3><b>Zéro télémétrie</b><br><sub>Tes données restent sur ta machine</sub></td>
 </tr>
 </table>
@@ -115,7 +115,7 @@ La barre des tâches, le menu, le bureau, l’explorateur et les réglages sont 
 | Étape | Comment |
 |---|---|
 | **1. Télécharger** | La **[machine VirtualBox](https://grenos.vercel.app/download)** pour essayer sans rien toucher, l’**ISO** pour une clé USB, ou le **créateur de clé** pour Windows qui fait tout pour toi. |
-| **2. Taper ton prénom** | Le premier écran demande un prénom : il devient ton compte et ton dossier personnel. Aucun mot de passe à inventer. |
+| **2. Taper ton prénom** | Le premier écran demande un prénom : il devient ton compte et ton dossier personnel. Puis un mot de passe, qui protège ton PC. |
 | **3. Le bureau s’ouvre** | Les mises à jour arrivent ensuite toutes seules : tu ne retélécharges jamais grenOS. |
 
 <div align="center">

@@ -16,12 +16,23 @@
 # sudo dont le mot de passe est VIDE, et en sort tous les autres. La règle
 # n'ouvre plus que pour ce groupe.
 #
+# ET L'INVERSE, POUR SUDO (1er janvier 2027). Un mot de passe posé autrement
+# que par les Réglages (`passwd` dans un terminal) laissait la règle sudo « sans
+# rien demander » : la machine avait l'air protégée et ne l'était pas. Un compte
+# de grenOS installé qui A un mot de passe doit le taper pour administrer.
+#
+# Un compte sans mot de passe garde sa règle : la lui retirer maintenant
+# l'enfermerait dehors. La session lui demande d'en créer un
+# (grenos-exiger-mdp), et c'est grenos-compte qui change tout d'un coup.
+#
 # Lancé en root : à chaque démarrage (grenos-sans-mdp.service), par
 # grenos-compte quand le mot de passe change, par le premier démarrage, et par
 # appliquer-systeme à chaque mise à jour. Rend toujours 0.
 set -u
-PATH="$PATH:/usr/sbin:/sbin"
+PATH="${GRENOS_PATH:-$PATH:/usr/sbin:/sbin}"
 GROUPE=grenos-sans-mdp
+SUDO=${GRENOS_RACINE:-}/etc/sudoers.d/grenos-identite
+LIGNE=${GRENOS_LIGNE:-/proc/cmdline}
 
 getent group "$GROUPE" >/dev/null 2>&1 || groupadd -r "$GROUPE" 2>/dev/null || exit 0
 
@@ -37,5 +48,17 @@ for compte in $ADMINS $MEMBRES; do
     else
         gpasswd -d "$compte" "$GROUPE" >/dev/null 2>&1 || true
     fi
+    # « $ » en tête : une vraie empreinte. « ! » et « * » sont des comptes
+    # verrouillés, qui n'ont aucun mot de passe à taper — leur retirer la règle
+    # couperait l'administration pour de bon.
+    case "$champ" in
+        '$'*)
+            if [ "$admin" = oui ] && ! grep -qw 'boot=live' "$LIGNE" 2>/dev/null \
+                && grep -qxF "$compte ALL=(ALL) NOPASSWD: ALL" "$SUDO" 2>/dev/null; then
+                ( umask 227; rm -f "$SUDO.neuf"; printf '%s ALL=(ALL) ALL\n' "$compte" > "$SUDO.neuf" ) \
+                    && chmod 0440 "$SUDO.neuf" && mv -f "$SUDO.neuf" "$SUDO" \
+                    && echo "grenos: $compte a un mot de passe, l administration le demande desormais"
+            fi ;;
+    esac
 done
 exit 0

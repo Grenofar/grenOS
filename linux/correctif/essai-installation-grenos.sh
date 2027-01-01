@@ -254,13 +254,13 @@ TEMOIN=$(sha256sum < "${B}p2")
 TABLE_AVANT=$(sfdisk -d "$B")
 EFI_UUID=$(blkid -s UUID -o value "${B}p1")
 
-plan_b() { # empreinte
+plan_b() { # empreinte, [mot de passe]
     python3 -c '
 import json, sys
 print(json.dumps({"disque": sys.argv[1], "empreinte": sys.argv[2], "effacer": False,
   "supprimer": [sys.argv[1] + "p3"], "zone_mio": 2349, "taille_mio": 22 * 1024,
-  "compte": {"login": "camille", "nom": "Camille", "mot_de_passe": None},
-  "clavier": {"disposition": "fr", "variante": ""}, "fuseau": "Europe/Paris"}))' "$B" "$1"
+  "compte": {"login": "camille", "nom": "Camille", "mot_de_passe": sys.argv[3] or None, "ouverture_auto": True},
+  "clavier": {"disposition": "fr", "variante": ""}, "fuseau": "Europe/Paris"}))' "$B" "$1" "${2-essai}"
 }
 
 if plan_b perimee | moteur installer > "$OUT/moteur-b-refus.log" 2>&1; then
@@ -272,6 +272,11 @@ fi
 echo "plan perime : refuse, rien d ecrit"
 
 EMPREINTE=$(champ "$B" 'd["empreinte"]')
+if plan_b "$EMPREINTE" "" | moteur installer > "$OUT/moteur-b-sans.log" 2>&1; then
+    faute "B : une installation sans mot de passe a ete acceptee"
+fi
+[ "$(sfdisk -d "$B")" = "$TABLE_AVANT" ] || faute "B : le refus sans mot de passe a modifie la table"
+echo "sans mot de passe : refuse, rien d ecrit"
 plan_b "$EMPREINTE" | moteur installer > "$OUT/moteur-b.log" 2>&1 \
     || { tail -n 20 "$OUT/moteur-b.log"; tail -n 60 /var/log/grenos-installation.log || true; faute "B : le moteur s est arrete"; }
 grep -q '^FINI$' "$OUT/moteur-b.log" || faute "B : le moteur n a pas dit FINI"
@@ -292,7 +297,8 @@ attendu = [(1, 300), (301, 2048), (2349, 22528)]
 sys.exit(0 if vu == attendu else f"table : {vu} au lieu de {attendu}")' || faute "B : la table n est pas celle montree"
 mount -o ro "${B}p3" "$MONTE"
 [ "$(cat "$MONTE/etc/machine-id")" != "$ID_A" ] || faute "B : deux installations ont le meme identifiant"
-grep -q '^autologin-user=camille$' "$MONTE/etc/lightdm/lightdm.conf" || faute "B : sans mot de passe, la session doit s ouvrir seule"
+grep -q '^autologin-user=camille$' "$MONTE/etc/lightdm/lightdm.conf" || faute "B : la session devait s ouvrir seule, c est ce qui a ete choisi"
+if grep -q NOPASSWD "$MONTE/etc/sudoers.d/grenos-identite"; then faute "B : session ouverte seule, mais administration sans mot de passe"; fi
 umount "$MONTE"
 hote_intact B
 echo "INSTALLATEUR B : Windows et la partition gardee intacts, grenOS 22 Gio dans l espace libere" | tee -a "$OUT/verdict.txt"
@@ -336,7 +342,7 @@ import json, sys
 print(json.dumps({"disque": sys.argv[1], "empreinte": sys.argv[2], "effacer": False, "supprimer": [],
   "reduire": {"dev": sys.argv[1] + "p3", "taille_mio": int(sys.argv[3])},
   "zone_mio": 317 + int(sys.argv[3]), "taille_mio": 0,
-  "compte": {"login": "lea", "nom": "Lea", "mot_de_passe": None},
+  "compte": {"login": "lea", "nom": "Lea", "mot_de_passe": "essai", "ouverture_auto": True},
   "clavier": {"disposition": "fr", "variante": ""}, "fuseau": "Europe/Paris"}))' "$C" "$EMPREINTE" "$GARDE"
 }
 plan_c | moteur installer > "$OUT/moteur-c.log" 2>&1 \

@@ -271,12 +271,15 @@
         try { dire.textContent = await api.appeler(commande, args); m1.value = m2.value = ""; } catch (e) { dire.textContent = String(e); }
       };
       return [titre("Compte", `${c.adresse} — ${c.nom || "sans nom affiché"}`),
-        carte(note(c.protege ? "Cette machine demande un mot de passe pour ouvrir la session." : "Cette machine s'ouvre sans mot de passe : un clic suffit."),
+        carte(el("b", c.protege ? "Changer le mot de passe" : "Créer un mot de passe"),
+          note(c.protege ? "grenOS te demandera d'abord l'ancien." : "Ce compte n'en a pas : n'importe quel programme peut administrer ce PC."),
           m1, m2,
           el("div.rg-rangee", bouton("Enregistrer", "principal", () => faire("reglages_mot_de_passe", { premier: m1.value, second: m2.value })),
-            c.protege ? bouton("Retirer le mot de passe", "discret", () => faire("reglages_retirer_mot_de_passe")) : null),
+            // Un grenOS installé garde un mot de passe ; la clé d'essai, non.
+            c.protege && c.cle ? bouton("Retirer le mot de passe", "discret", () => faire("reglages_retirer_mot_de_passe")) : null),
           dire,
-          note("Un mot de passe protège aussi l'installation de logiciels et les réglages du système.")),
+          note("Il est demandé pour installer un logiciel et pour les réglages du système.")),
+        c.protege ? carteOuverture(c.auto) : null,
         await carteClesAcces(),
         await carteCle()];
     },
@@ -476,6 +479,21 @@
 
   // LE PARE-FEU (26 décembre). Éteint tant que la personne ne l'allume pas :
   // il peut couper un jeu en réseau local ou un partage, et cela se choisit.
+  // Le mot de passe et l'ouverture de la session sont deux choix (1er janvier
+  // 2027) : on peut ne le taper que pour administrer.
+  function carteOuverture(auto) {
+    const dire = el("p.note");
+    const b = interrupteur(auto, async (oui) => {
+      b.disabled = true;
+      dire.textContent = "Un instant… ton mot de passe va être demandé.";
+      try { dire.textContent = await api.appeler("reglages_ouverture", { auto: oui }); }
+      catch (e) { b.checked = !oui; dire.textContent = String(e); }
+      b.disabled = false;
+    });
+    return carte(ligne("Ouvrir la session sans demander le mot de passe", b), dire,
+      note("Pratique à la maison. Toute personne qui allume ce PC voit alors tes fichiers."));
+  }
+
   function carteParefeu(allume) {
     const dire = el("p.note", allume ? "Allumé." : "Éteint.");
     const feu = interrupteur(allume, async (oui) => {

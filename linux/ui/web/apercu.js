@@ -271,7 +271,16 @@
       case "reglages_souris_regler": return null;
       case "grenplace_installe": return false;
       case "reglages_reseau": return "connecté";
-      case "reglages_compte": return { protege: false, adresse: "lea@grenos", nom: "Léa" };
+      case "reglages_compte": return { protege: !location.search.includes("sansmdp"), auto: false, cle: location.search.includes("cle"), adresse: "lea@grenos", nom: "Léa" };
+      case "reglages_ouverture": await attendre(300); return args.auto ? "Ta session s'ouvrira toute seule au démarrage. Le mot de passe reste demandé pour administrer." : "Le mot de passe sera demandé à chaque démarrage.";
+      case "mdp_etat": return { nom: "Léa", adresse: "lea@grenos", auto: true, protege: false };
+      case "mdp_creer":
+        await attendre(500);
+        if (location.search.includes("echec")) throw "Le mot de passe n'a pas pu être créé. Le système a refusé.";
+        if (!args.mot) throw "Tape un mot de passe.";
+        if (args.mot !== args.confirme) throw "Les deux mots de passe ne sont pas identiques.";
+        return null;
+      case "mdp_plus_tard": case "mdp_fermer": window.APERCU_MDP_FERME = true; return null;
       case "reglages_parcourir_fond": return "/usr/share/backgrounds/aurore.png";
       case "maj_mode": case "maj_verifier": await attendre(300); return null;
       case "reglages_dpi_lire": return 96;

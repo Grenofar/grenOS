@@ -564,7 +564,9 @@ pub fn calculer(disque: &Disque, plan: &Value) -> Result<Operation, Arret> {
 pub struct Choisi {
     pub login: String,
     pub nom: String,
-    pub mot_de_passe: Option<String>,
+    pub mot_de_passe: String,
+    /// La session s'ouvre-t-elle sans le demander ?
+    pub ouverture_auto: bool,
     pub disposition: String,
     pub variante: String,
     pub fuseau: String,
@@ -597,8 +599,10 @@ pub fn verifier_reglages(plan: &Value, noms_pris: &HashSet<String>, fuseau_connu
         return arret("ce nom contient un signe refusé (« : » ou « , ») : rien n'a été touché");
     }
     let mot = match plan.get("compte").and_then(|c| c.get("mot_de_passe")) {
-        None | Some(Value::Null) => None,
-        Some(Value::String(m)) if (1..=256).contains(&m.chars().count()) && !m.contains(['\n', '\r', '\0']) => Some(m.clone()),
+        // OBLIGATOIRE (1er janvier 2027) : sans lui, tout programme de la
+        // session devenait administrateur de la machine installée.
+        None | Some(Value::Null) => return arret("il faut un mot de passe pour créer le compte : rien n'a été touché"),
+        Some(Value::String(m)) if (1..=256).contains(&m.chars().count()) && !m.contains(['\n', '\r', '\0']) => m.clone(),
         _ => return arret("ce mot de passe ne peut pas servir : rien n'a été touché"),
     };
     let disposition = champ("clavier", "disposition").unwrap_or_default();
@@ -612,7 +616,8 @@ pub fn verifier_reglages(plan: &Value, noms_pris: &HashSet<String>, fuseau_connu
     if !est_fuseau(&fuseau) || !fuseau_connu(&fuseau) {
         return arret("fuseau horaire inconnu : rien n'a été touché");
     }
-    Ok(Choisi { login, nom, mot_de_passe: mot, disposition, variante, fuseau })
+    let ouverture_auto = plan.get("compte").and_then(|c| c.get("ouverture_auto")).and_then(Value::as_bool).unwrap_or(false);
+    Ok(Choisi { login, nom, mot_de_passe: mot, ouverture_auto, disposition, variante, fuseau })
 }
 
 // ------------------------------------------------- l'état des disques (réel)
@@ -982,15 +987,9 @@ pub fn configurer(s: &mut dyn Systeme, cible: &Path, dev_racine: &str, dev_efi: 
     // grenos-compte règle d'un coup le mot de passe, l'ouverture automatique
     // et l'administration, comme les Réglages.
     let compte = "/usr/lib/grenos/grenos-compte";
-    match &choisi.mot_de_passe {
-        Some(m) => {
-            let entree = format!("{m}\n");
-            dedans!(Some(&entree), false, compte, "definir", login)?;
-        }
-        None => {
-            dedans!(None, false, compte, "effacer", login)?;
-        }
-    }
+    let entree = format!("{}\n", choisi.mot_de_passe);
+    let ouverture = if choisi.ouverture_auto { "auto" } else { "demander" };
+    dedans!(Some(&entree), false, compte, "definir", login, ouverture)?;
     dedans!(None, false, "passwd", "-l", "root")?; // comme Calamares (setRootPassword: false)
 
     s.lier(&format!("/usr/share/zoneinfo/{}", choisi.fuseau), &du_disque("etc")?.join("localtime"))?;

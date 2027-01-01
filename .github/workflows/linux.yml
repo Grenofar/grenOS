@@ -175,6 +175,10 @@ jobs:
         run: sh linux/tools/essai-parefeu-clavier.sh
       - name: Ce qui tourne en administrateur ne se detourne pas, 33 cas
         run: sh linux/tools/essai-securite-admin.sh
+      # 1er janvier : un grenOS installe a toujours un mot de passe, et une
+      # machine d avant en cree un sans jamais se retrouver enfermee dehors.
+      - name: Le mot de passe de la machine, 40 cas
+        run: sh linux/tools/essai-mot-de-passe.sh
       # 1er janvier : la cle qui signe les mises a jour peut changer sans
       # laisser une seule machine dehors. De vraies cles, un faux disque.
       - name: Changer la cle des mises a jour, 12 cas

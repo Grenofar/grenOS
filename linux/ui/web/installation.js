@@ -128,7 +128,7 @@
     // clavier et région
     clavier: 0, fuseau: "", fuseauVoulu: false, cherche: "",
     // le compte
-    nom: "", login: "", protege: false, mot: "", confirme: "",
+    nom: "", login: "", auto: false, mot: "", confirme: "",
     // la fin
     compris: false, resumeDepuis: 0, montre: "", avance: { part: 0, texte: "" }, echec: "",
   };
@@ -506,15 +506,15 @@
       type: "password", placeholder: texte, "aria-label": texte, value: D[champ], maxlength: 256, autocomplete: "new-password",
       oninput: (e) => { D[champ] = e.target.value; souci(""); },
     });
-    const secrets = el("div.in-secrets", { hidden: !D.protege }, secret("Mot de passe", "mot"), secret("Confirme-le", "confirme"));
+    // OBLIGATOIRE (1er janvier 2027) : sans mot de passe, tout programme de la
+    // session devenait administrateur. Ce qui reste au choix, c'est de le taper
+    // ou non en ouvrant la session.
+    const secrets = el("div.in-secrets", secret("Mot de passe", "mot"), secret("Confirme-le", "confirme"));
     const bascule = el("button.interrupteur", {
-      role: "switch", type: "button", "aria-checked": String(D.protege), "aria-label": "Protéger par un mot de passe",
+      role: "switch", type: "button", "aria-checked": String(D.auto), "aria-label": "Ouvrir la session sans le demander",
       onclick: () => {
-        D.protege = !D.protege;
-        bascule.setAttribute("aria-checked", String(D.protege));
-        secrets.hidden = !D.protege;
-        souci("");
-        if (D.protege) secrets.querySelector("input").focus();
+        D.auto = !D.auto;
+        bascule.setAttribute("aria-checked", String(D.auto));
       },
     });
 
@@ -523,10 +523,11 @@
         el("div.carte.in-compte",
           el("div.in-identite", initiale, el("div", el("b", "Ton compte"), adresse)),
           nom,
+          secrets,
+          el("p.note", "Il protège ce PC : grenOS le demande pour installer un logiciel ou changer un réglage important. Retiens-le bien."),
           el("div.in-option",
-            el("div", el("b", "Protéger par un mot de passe"), el("p.note", "Facultatif. Sans lui, ta session s'ouvre directement.")),
-            bascule),
-          secrets)),
+            el("div", el("b", "Ouvrir ma session sans le demander"), el("p.note", "Pratique à la maison. Toute personne qui allume ce PC verra alors tes fichiers.")),
+            bascule))),
       suite: { texte: "Continuer", possible: true },
       apres: () => nom.focus(),
     };
@@ -537,10 +538,8 @@
     const r = await api.appeler("installation_nom", { texte: D.nom });
     if (r.probleme) return r.probleme;
     D.login = r.login;
-    if (D.protege) {
-      if (!D.mot) return "Tape un mot de passe, ou coupe la protection.";
-      if (D.mot !== D.confirme) return "Les deux mots de passe ne sont pas identiques.";
-    }
+    if (!D.mot) return "Il faut un mot de passe pour protéger ton compte.";
+    if (D.mot !== D.confirme) return "Les deux mots de passe ne sont pas identiques.";
     return "";
   }
 
@@ -567,7 +566,7 @@
     ];
     const toi = [
       `${D.nom.trim()} (${D.login}@grenos)`,
-      D.protege ? "Protégé par un mot de passe" : "Sans mot de passe",
+      D.auto ? "Mot de passe pour administrer, session ouverte sans le demander" : "Mot de passe demandé à l'ouverture",
       clavierChoisi().nom,
       D.fuseau.replace(/_/g, " "),
     ];
@@ -765,7 +764,7 @@
     const c = clavierChoisi();
     const plan = {
       ...calculDe(disqueChoisi()).plan,
-      compte: { login: D.login, nom: D.nom.trim(), mot_de_passe: D.protege ? D.mot : null },
+      compte: { login: D.login, nom: D.nom.trim(), mot_de_passe: D.mot, ouverture_auto: D.auto },
       clavier: { disposition: c.disposition, variante: c.variante },
       fuseau: D.fuseau,
     };

@@ -35,12 +35,11 @@ fn reprendre(p: &Preinstalle) -> Result<String, String> {
     outils::premier::reprendre(p, &dire)
 }
 
-/// I5 — « un mot de passe au login s'il le souhaite ». Passé par l'entrée
-/// standard à `grenos-compte`, qui coupe aussi l'ouverture automatique et le
-/// sudo sans mot de passe : une protection à moitié n'en est pas une.
-fn poser_mot_de_passe(login: &str, mot: &str) -> bool {
+/// Le mot de passe, passé par l'entrée standard à `grenos-compte`, qui règle
+/// aussi l'administration et l'ouverture de la session.
+fn poser_mot_de_passe(login: &str, mot: &str, auto: bool) -> bool {
     let Ok(mut enfant) = Command::new("/usr/lib/grenos/grenos-compte")
-        .args(["definir", login])
+        .args(["definir", login, crate::mot_de_passe::mot_ouverture(auto)])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -305,6 +304,8 @@ pub struct Infos {
     machine: String,
     /// Ce que l'installateur a déjà posé : ces écrans-là ne reviennent pas.
     installe: Option<Preinstalle>,
+    /// Sur la clé d'essai, le mot de passe reste un choix.
+    sur_cle: bool,
 }
 
 #[tauri::command]
@@ -330,6 +331,7 @@ pub async fn premier_infos() -> Infos {
         secure_boot_phrase: mot_sur_secure_boot(etat).into(),
         machine: MACHINE.into(),
         installe: preinstalle(),
+        sur_cle: crate::systeme::sur_cle(),
     }
 }
 
@@ -387,15 +389,25 @@ pub fn premier_clavier(index: usize) {
     }
 }
 
+fn mot_de_passe_manque(deja_installe: bool, sur_cle: bool, mot: Option<&str>) -> bool {
+    !deja_installe && !sur_cle && mot.unwrap_or("").is_empty()
+}
+
 #[tauri::command]
 pub async fn premier_terminer(
     app: tauri::AppHandle,
     reponses: BTreeMap<String, String>,
     mot_de_passe: Option<String>,
+    ouverture_auto: Option<bool>,
 ) -> Result<String, String> {
     let donnees = donnees();
     let installe = preinstalle();
     let login = reponses.get("compte").cloned().unwrap_or_default();
+    // Un grenOS installé a toujours un mot de passe (1er janvier 2027). Celui
+    // de l'installateur est déjà posé ; sur la clé, il reste un choix.
+    if mot_de_passe_manque(installe.is_some(), crate::systeme::sur_cle(), mot_de_passe.as_deref()) {
+        return Err("Il faut un mot de passe pour créer ton compte.".into());
+    }
     if installe.is_none() {
         if let Some(souci) = probleme(&login) {
             return Err(souci.into());
@@ -419,7 +431,7 @@ pub async fn premier_terminer(
         None => {
             let retenu = appliquer(&login, affiche.trim(), &clavier);
             if let Some(mot) = mot_de_passe.filter(|m| !m.is_empty()) {
-                let ok = poser_mot_de_passe(&retenu, &mot);
+                let ok = poser_mot_de_passe(&retenu, &mot, ouverture_auto.unwrap_or(false));
                 dire(&format!("premier : mot de passe {}", if ok { "pose" } else { "PAS pose" }));
             }
             retenu
@@ -551,6 +563,14 @@ pub async fn reseau_connecter(nom: String, mot_de_passe: Option<String>) -> Resu
 #[cfg(test)]
 mod essais {
     use outils::premier::preinstallation_de;
+
+    #[test]
+    fn le_mot_de_passe_est_obligatoire_sur_un_disque() {
+        assert!(mot_de_passe_manque(false, false, None) && mot_de_passe_manque(false, false, Some("")));
+        assert!(!mot_de_passe_manque(false, false, Some("un-essai")));
+        assert!(!mot_de_passe_manque(true, false, None), "l'installateur l'a déjà posé");
+        assert!(!mot_de_passe_manque(false, true, None), "sur la clé, c'est un choix");
+    }
 
     #[test]
     fn un_nom_affiche_ne_peut_rien_injecter() {

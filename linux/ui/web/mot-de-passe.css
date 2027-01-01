@@ -1,0 +1,22 @@
+/* « Crée ton mot de passe » : plein écran, une seule chose à faire. */
+body[data-page="mot-de-passe"] { overflow: auto; }
+.page-mdp { position: relative; z-index: 1; min-height: 100vh; box-sizing: border-box; padding: 32px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
+.mp-tete { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; max-width: 560px; }
+.mp-tete .sous { margin: 0; }
+.mp-carte { width: min(520px, 100%); box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 24px; }
+.mp-carte .ligne-option .note { margin: 3px 0 0; }
+.mp-voir { display: flex; align-items: center; gap: 8px; color: var(--texte-2); font-size: 14px; }
+.mp-carte .erreur { min-height: 20px; }
+.mp-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.mp-actions .bouton[hidden] { display: none; }
+.mp-fait { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 14px 0; }
+.mp-fait h2, .mp-fait p { margin: 0; }
+.mp-pied { max-width: 520px; text-align: center; margin: 0; }
+/* Un petit écran (1024×600, 1366×768) : tout tient sans défiler. */
+@media (max-height: 760px) {
+  .page-mdp { gap: 12px; padding: 14px 24px; }
+  .mp-tete .logo { display: none; }
+  .mp-tete .titre { font-size: 30px; }
+  .mp-carte { gap: 10px; padding: 16px 20px; }
+  .mp-carte .grand-champ { font-size: 17px; padding: 11px 16px; }
+}

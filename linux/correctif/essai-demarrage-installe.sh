@@ -207,6 +207,15 @@ lancer_moteur() {
     env GRENOS_IMAGES="$IMAGES" GRENOS_SANS_EFI=1 GRENOS_SANS_NVRAM=1 \
         GRENOS_CLE="$OUT/cle-factice" "$MOTEUR" "$1"
 }
+# Un mot de passe est obligatoire depuis le 1er janvier 2027. Sans MOT_DE_PASSE,
+# la session s'ouvre seule, comme avant ; un moteur d'avant ne connaît pas ce
+# choix, et prend encore « pas de mot de passe ».
+COMPTE_PLAN='{"login": "zoe", "nom": "Zoé", "mot_de_passe": null}'
+if [ -n "$MOT" ]; then
+    COMPTE_PLAN='{"login": "zoe", "nom": "Zoé", "mot_de_passe": "'"$MOT"'"}'
+elif grep -aq ouverture_auto "$MOTEUR"; then
+    COMPTE_PLAN='{"login": "zoe", "nom": "Zoé", "mot_de_passe": "grenos", "ouverture_auto": true}'
+fi
 EMPREINTE=$(lancer_moteur lister | python3 -c '
 import json, sys
 print(next(d["empreinte"] for d in json.load(sys.stdin)["disques"] if d["dev"] == sys.argv[1]))' "$D")
@@ -214,8 +223,8 @@ python3 -c '
 import json, sys
 print(json.dumps({"disque": sys.argv[1], "empreinte": sys.argv[2], "effacer": True, "supprimer": [],
   "zone_mio": None, "taille_mio": 0,
-  "compte": {"login": "zoe", "nom": "Zoé", "mot_de_passe": sys.argv[3] or None},
-  "clavier": {"disposition": "fr", "variante": ""}, "fuseau": "Europe/Paris"}))' "$D" "$EMPREINTE" "$MOT" \
+  "compte": json.loads(sys.argv[3]),
+  "clavier": {"disposition": "fr", "variante": ""}, "fuseau": "Europe/Paris"}))' "$D" "$EMPREINTE" "$COMPTE_PLAN" \
     | lancer_moteur installer > "$OUT/installation.log" 2>&1 \
     || { tail -n 20 "$OUT/installation.log"; rate "l installation a echoue"; fin; }
 udevadm settle || true
