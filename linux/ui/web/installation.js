@@ -526,7 +526,7 @@
           secrets,
           el("p.note", "Il protège ce PC : grenOS le demande pour installer un logiciel ou changer un réglage important. Retiens-le bien."),
           el("div.in-option",
-            el("div", el("b", "Ouvrir ma session sans le demander"), el("p.note", "Pratique à la maison. Toute personne qui allume ce PC verra alors tes fichiers.")),
+            el("div", el("b", "Ouvrir ma session sans le demander"), el("p.note", "Au démarrage seulement, pas au réveil. Toute personne qui allume ce PC verra alors tes fichiers.")),
             bascule))),
       suite: { texte: "Continuer", possible: true },
       apres: () => nom.focus(),

@@ -28,7 +28,7 @@
       mot, confirme,
       el("label.mp-voir", voir, "Afficher le mot de passe"),
       el("div.ligne-option",
-        el("div", el("b", "Ouvrir ma session sans le demander"), el("p.note", "Il reste demandé pour installer un logiciel ou changer un réglage important.")),
+        el("div", el("b", "Ouvrir ma session sans le demander"), el("p.note", "Au démarrage seulement : il reste demandé au réveil du PC, et pour installer un logiciel.")),
         bascule),
       erreur,
       el("div.mp-actions", plusTard, creer));
@@ -58,7 +58,7 @@
       carte.replaceChildren(
         el("div.mp-fait", el("div.logo", svg("coche")),
           el("h2", "C'est fait"),
-          el("p.sous", auto ? "Ta session s'ouvrira comme avant. Le mot de passe sera demandé pour installer un logiciel ou changer un réglage important."
+          el("p.sous", auto ? "Au démarrage, ta session s'ouvrira comme avant. Le mot de passe sera demandé au réveil du PC, et pour installer un logiciel ou changer un réglage important."
             : "Le mot de passe sera demandé à chaque démarrage, et pour administrer ce PC."),
           el("p.note", "Il se change dans Réglages › Compte.")));
       setTimeout(() => api.appeler("mdp_fermer"), 3200);

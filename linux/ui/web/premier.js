@@ -325,7 +325,7 @@
         el("div.identite", initiale, el("div", el("div.etiquette", "Ton adresse"), adresse)),
         champ,
         ...(oblige
-          ? [champs, el("div.ligne-option", el("div", el("b", "Ouvrir ma session sans le demander"), el("small.note", " — il reste demandé pour installer un logiciel ou changer un réglage important.")), bascule)]
+          ? [champs, el("div.ligne-option", el("div", el("b", "Ouvrir ma session sans le demander"), el("small.note", " — au démarrage seulement : il reste demandé au réveil du PC, et pour installer un logiciel.")), bascule)]
           : [el("div.ligne-option", el("div", el("b", "Protéger par un mot de passe"), el("small.note", " — facultatif. Sans lui, la session s'ouvre directement.")), bascule), champs]))];
   };
 

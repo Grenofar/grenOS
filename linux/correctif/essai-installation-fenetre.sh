@@ -309,7 +309,9 @@ voir 5-resume
 touche ret 4
 [ "$(vu 'installation : lancee sur')" -eq 0 ] || faute "Entree au resume a lance l installation"
 echo "double-clic sur Continuer, puis Entree au resume : rien n est lance"
-double_clic 640 424                      # J ai compris
+# Plus bas depuis le 1er janvier 2027 : le resume dit aussi l ouverture de la
+# session, sur trois lignes.
+double_clic 640 464                      # J ai compris
 sleep 2
 voir 5-resume-compris
 cliquer 1047 695                         # Installer grenOS

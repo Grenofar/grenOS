@@ -491,7 +491,7 @@
       b.disabled = false;
     });
     return carte(ligne("Ouvrir la session sans demander le mot de passe", b), dire,
-      note("Pratique à la maison. Toute personne qui allume ce PC voit alors tes fichiers."));
+      note("Au démarrage seulement : il reste demandé au réveil du PC. Toute personne qui l'allume voit alors tes fichiers."));
   }
 
   function carteParefeu(allume) {
