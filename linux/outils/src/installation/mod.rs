@@ -55,6 +55,13 @@ use std::path::{Path, PathBuf};
 pub const MIO: u64 = 1024 * 1024;
 pub const EFI_MIO: u64 = 512;
 pub const EFI_MINIMUM_MIO: u64 = 90;
+/// Un grenOS chiffré (1er janvier 2027) garde `/boot` en clair, à part : le
+/// noyau et de quoi demander la phrase. Le demander plus tôt, dans GRUB, c'est
+/// la demander sur un clavier QWERTY, quel que soit le clavier choisi : sur un
+/// AZERTY, la bonne phrase serait refusée. 1 Gio : trois noyaux et leurs images.
+pub const BOOT_MIO: u64 = 1024;
+/// Le nom du volume une fois ouvert : /dev/mapper/grenos-racine.
+pub const COFFRE: &str = "grenos-racine";
 pub const EFI_LIBRE_MIO: u64 = 16;
 /// Calamares acceptait 15 Gio (welcome.conf, requiredStorage) : 14 pour la
 /// racine et 512 Mio pour l'EFI y tiennent. À 20, une VM de 20 Gio était
@@ -426,6 +433,8 @@ pub struct Operation {
     pub reduire: Option<Reduction>,
     pub efi: Option<String>,
     pub efi_debut_mio: Option<u64>,
+    /// Chiffré : `/boot`, juste avant la racine.
+    pub boot_debut_mio: Option<u64>,
     pub racine_debut_mio: u64,
     pub racine_mio: u64,
 }
@@ -491,6 +500,14 @@ pub fn calculer(disque: &Disque, plan: &Value) -> Result<Operation, Arret> {
         _ => return arret("réduction illisible : rien n'a été touché"),
     };
 
+    // Seulement OUI ou NON ici ; la phrase se vérifie avec le compte, et
+    // n'entre jamais dans l'opération, que le journal recopie.
+    let chiffre = match plan.get("chiffrement") {
+        None | Some(Value::Null) => false,
+        Some(Value::Object(_)) => true,
+        _ => return arret("chiffrement illisible : rien n'a été touché"),
+    };
+
     let connues: Vec<&str> = disque.partitions.iter().map(|p| p.dev.as_str()).collect();
     let (partent, debut, fin, efi, reduction) = if effacer {
         if !supprimer.is_empty() || reduire.is_some() {
@@ -540,12 +557,15 @@ pub fn calculer(disque: &Disque, plan: &Value) -> Result<Operation, Arret> {
     }
     let maximum = fin.saturating_sub(debut);
     let taille = if voulue == 0 { maximum } else { voulue };
-    if taille < MINIMUM_RACINE_MIO {
-        return arret(format!("il faut au moins {} Gio pour grenOS : rien n'a été touché", MINIMUM_RACINE_MIO / 1024));
+    let minimum = MINIMUM_RACINE_MIO + if chiffre { BOOT_MIO } else { 0 };
+    if taille < minimum {
+        return arret(format!("il faut au moins {} Gio pour grenOS{} : rien n'a été touché", minimum / 1024, if chiffre { " chiffré" } else { "" }));
     }
     if taille > maximum {
         return arret("la taille demandée ne tient pas dans cet espace : rien n'a été touché");
     }
+    // La taille choisie est celle que prend grenOS EN TOUT, `/boot` compris.
+    let (boot_debut, debut, taille) = if chiffre { (Some(debut), debut + BOOT_MIO, taille - BOOT_MIO) } else { (None, debut, taille) };
     Ok(Operation {
         disque: disque.dev.clone(),
         table_neuve: effacer || disque.etat == "vide",
@@ -554,6 +574,7 @@ pub fn calculer(disque: &Disque, plan: &Value) -> Result<Operation, Arret> {
         reduire: reduction,
         efi,
         efi_debut_mio: efi_debut,
+        boot_debut_mio: boot_debut,
         racine_debut_mio: debut,
         racine_mio: taille,
     })
@@ -567,6 +588,9 @@ pub struct Choisi {
     pub mot_de_passe: String,
     /// La session s'ouvre-t-elle sans le demander ?
     pub ouverture_auto: bool,
+    /// La phrase du disque chiffré. Elle ne sort d'ici que par une entrée
+    /// standard : ni argument, ni journal, ni fichier.
+    pub phrase: Option<String>,
     pub disposition: String,
     pub variante: String,
     pub fuseau: String,
@@ -605,6 +629,15 @@ pub fn verifier_reglages(plan: &Value, noms_pris: &HashSet<String>, fuseau_connu
         Some(Value::String(m)) if (1..=256).contains(&m.chars().count()) && !m.contains(['\n', '\r', '\0']) => m.clone(),
         _ => return arret("ce mot de passe ne peut pas servir : rien n'a été touché"),
     };
+    let phrase = match plan.get("chiffrement") {
+        None | Some(Value::Null) => None,
+        Some(c) => match c.get("phrase") {
+            // Huit signes : contrairement au compte, qui vole le disque a tout
+            // son temps, et des milliards d'essais, pour la deviner.
+            Some(Value::String(p)) if (8..=256).contains(&p.chars().count()) && !p.chars().any(char::is_control) => Some(p.clone()),
+            _ => return arret("la phrase du disque doit faire au moins huit signes : rien n'a été touché"),
+        },
+    };
     let disposition = champ("clavier", "disposition").unwrap_or_default();
     let variante = champ("clavier", "variante").unwrap_or_default();
     let disposition_valide = (2..=8).contains(&disposition.len()) && disposition.chars().all(|c| c.is_ascii_lowercase());
@@ -617,7 +650,7 @@ pub fn verifier_reglages(plan: &Value, noms_pris: &HashSet<String>, fuseau_connu
         return arret("fuseau horaire inconnu : rien n'a été touché");
     }
     let ouverture_auto = plan.get("compte").and_then(|c| c.get("ouverture_auto")).and_then(Value::as_bool).unwrap_or(false);
-    Ok(Choisi { login, nom, mot_de_passe: mot, ouverture_auto, disposition, variante, fuseau })
+    Ok(Choisi { login, nom, mot_de_passe: mot, ouverture_auto, phrase, disposition, variante, fuseau })
 }
 
 // ------------------------------------------------- l'état des disques (réel)
@@ -669,6 +702,7 @@ pub fn lister(s: &mut dyn Systeme) -> Result<Value, Arret> {
         "cle": s.en_direct(),
         "minimum_mio": MINIMUM_RACINE_MIO,
         "efi_mio": EFI_MIO,
+        "boot_mio": BOOT_MIO,
         "trou_minimum_mio": TROU_MINIMUM_MIO,
         "disques": disques,
     }))
@@ -733,7 +767,32 @@ fn reduire_windows(s: &mut dyn Systeme, disque: &str, secteur: u64, r: &Reductio
     Ok(())
 }
 
-pub fn partitionner(s: &mut dyn Systeme, op: &Operation) -> Result<(String, String), Arret> {
+/// Ce que `partitionner` a créé.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Creees {
+    pub efi: String,
+    pub boot: Option<String>,
+    /// Ce qui se monte sur `/` : la partition, ou le coffre ouvert.
+    pub racine: String,
+    /// La partition chiffrée, sous le coffre.
+    pub coffre: Option<String>,
+}
+
+/// Chiffrer, puis ouvrir. La phrase passe par l'entrée standard, SANS fin de
+/// ligne : `--key-file -` la prendrait pour un signe de plus, et la phrase tapée
+/// au démarrage serait refusée.
+fn chiffrer(s: &mut dyn Systeme, partition: &str, phrase: &str) -> Result<String, Arret> {
+    avance(s, 5.0, "Chiffrement du disque");
+    s.courir(&["cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--label", "grenOS", "--key-file", "-", partition], Some(phrase), false)?;
+    s.courir(&["cryptsetup", "open", "--type", "luks2", "--key-file", "-", partition, COFFRE], Some(phrase), false)?;
+    s.courir(&["udevadm", "settle", "-t", "15"], None, true)?;
+    Ok(format!("/dev/mapper/{COFFRE}"))
+}
+
+pub fn partitionner(s: &mut dyn Systeme, op: &Operation, phrase: Option<&str>) -> Result<Creees, Arret> {
+    if op.boot_debut_mio.is_some() != phrase.is_some() {
+        return arret("plan contradictoire : rien n'a été touché");
+    }
     let disque = op.disque.as_str();
     let secteur = s.courir(&["blockdev", "--getss", disque], None, false)?.stdout.trim().to_string();
     let secteur: u64 = match secteur.as_str() {
@@ -780,6 +839,9 @@ pub fn partitionner(s: &mut dyn Systeme, op: &Operation) -> Result<(String, Stri
         let debut = op.efi_debut_mio.unwrap_or(1);
         lignes.push(format!("start={}, size={}, type={TYPE_EFI}, name=\"ESP\"", secteurs(debut), secteurs(EFI_MIO)));
     }
+    if let Some(debut) = op.boot_debut_mio {
+        lignes.push(format!("start={}, size={}, type={TYPE_LINUX}, name=\"grenOS-demarrage\"", secteurs(debut), secteurs(BOOT_MIO)));
+    }
     lignes.push(format!("start={}, size={}, type={TYPE_LINUX}, name=\"grenOS\"", secteurs(op.racine_debut_mio), secteurs(op.racine_mio)));
     let commande: Vec<&str> = if op.table_neuve {
         vec!["sfdisk", "--wipe", "always", "--wipe-partitions", "always", disque]
@@ -793,6 +855,10 @@ pub fn partitionner(s: &mut dyn Systeme, op: &Operation) -> Result<(String, Stri
         Some(e) => e.clone(),
         None => s.partition_au_debut(disque, op.efi_debut_mio.unwrap_or(1))?,
     };
+    let dev_boot = match op.boot_debut_mio {
+        Some(debut) => Some(s.partition_au_debut(disque, debut)?),
+        None => None,
+    };
     let dev_racine = s.partition_au_debut(disque, op.racine_debut_mio)?;
     // L'explorateur a pu rouvrir une partition en la voyant apparaître.
     fermer(s, disque)?;
@@ -800,8 +866,15 @@ pub fn partitionner(s: &mut dyn Systeme, op: &Operation) -> Result<(String, Stri
     if op.efi.is_none() {
         s.courir(&["mkfs.vfat", "-F", "32", "-n", "ESP", &dev_efi], None, false)?;
     }
-    s.courir(&["mkfs.ext4", "-F", "-q", "-L", "grenOS", &dev_racine], None, false)?;
-    Ok((dev_efi, dev_racine))
+    if let Some(boot) = &dev_boot {
+        s.courir(&["mkfs.ext4", "-F", "-q", "-L", "grenOS-boot", boot], None, false)?;
+    }
+    let (racine, coffre) = match phrase {
+        Some(p) => (chiffrer(s, &dev_racine, p)?, Some(dev_racine)),
+        None => (dev_racine, None),
+    };
+    s.courir(&["mkfs.ext4", "-F", "-q", "-L", "grenOS", &racine], None, false)?;
+    Ok(Creees { efi: dev_efi, boot: dev_boot, racine, coffre })
 }
 
 // ---------------------------------------------------------------- le système
@@ -928,7 +1001,7 @@ fn compte_1000(passwd: &str) -> Option<String> {
     })
 }
 
-pub fn configurer(s: &mut dyn Systeme, cible: &Path, dev_racine: &str, dev_efi: &str, choisi: &Choisi) -> Result<(), Arret> {
+pub fn configurer(s: &mut dyn Systeme, cible: &Path, creees: &Creees, choisi: &Choisi) -> Result<(), Arret> {
     let c = cible.to_string_lossy().into_owned();
     macro_rules! dedans {
         ($entree:expr, $tolerer:expr, $($a:expr),+) => {
@@ -948,14 +1021,33 @@ pub fn configurer(s: &mut dyn Systeme, cible: &Path, dev_racine: &str, dev_efi: 
 
     // -p : lu sur le disque, jamais dans le cache de blkid (l'ancien système
     // de fichiers y est encore : fstab chercherait une partition disparue).
-    let uuid_racine = s.courir(&["blkid", "-p", "-s", "UUID", "-o", "value", dev_racine], None, false)?.stdout.trim().to_string();
-    let uuid_efi = s.courir(&["blkid", "-p", "-s", "UUID", "-o", "value", dev_efi], None, false)?.stdout.trim().to_string();
-    if uuid_racine.is_empty() || uuid_efi.is_empty() {
-        return arret("les nouvelles partitions n'ont pas d'identifiant");
-    }
+    let uuid = |s: &mut dyn Systeme, dev: &str| -> Result<String, Arret> {
+        match s.courir(&["blkid", "-p", "-s", "UUID", "-o", "value", dev], None, false)?.stdout.trim() {
+            "" => arret("les nouvelles partitions n'ont pas d'identifiant"),
+            u => Ok(u.to_string()),
+        }
+    };
+    let uuid_efi = uuid(s, &creees.efi)?;
+    // Chiffré : la racine se nomme par son coffre, que l'image de démarrage ouvre
+    // d'après crypttab. « initramfs » : elle le prend même si elle ne devine pas,
+    // d'ici, que c'est la racine. « discard » : sans lui, un SSD chiffré ne sait
+    // plus quelles cases sont libres et ralentit avec le temps.
+    let (source_racine, ligne_boot) = match (&creees.coffre, &creees.boot) {
+        (Some(coffre), Some(boot)) => {
+            let u = uuid(s, coffre)?;
+            ecrire(&du_disque("etc/crypttab")?, &format!(
+                "# Écrit par l'installateur de grenOS.\n{COFFRE} UUID={u} none luks,discard,initramfs\n"), 0o600)?;
+            // L'image de démarrage porte le clavier choisi, pour taper la phrase ;
+            // et elle ne se lit que par root.
+            ecrire(&du_disque("etc/initramfs-tools/conf.d/grenos-chiffrement")?, "KEYMAP=y\nUMASK=0077\n", 0o644)?;
+            (format!("/dev/mapper/{COFFRE}"), format!("UUID={} /boot ext4 defaults,noatime 0 2\n", uuid(s, boot)?))
+        }
+        _ => (format!("UUID={}", uuid(s, &creees.racine)?), String::new()),
+    };
     ecrire(&du_disque("etc/fstab")?, &format!(
         "# Écrit par l'installateur de grenOS.\n\
-         UUID={uuid_racine} / ext4 defaults,noatime,errors=remount-ro 0 1\n\
+         {source_racine} / ext4 defaults,noatime,errors=remount-ro 0 1\n\
+         {ligne_boot}\
          UUID={uuid_efi} /boot/efi vfat defaults,nofail,umask=0077,x-systemd.device-timeout=10s 0 2\n"), 0o644)?;
     ecrire(&du_disque("etc/hostname")?, "grenos\n", 0o644)?;
     ecrire(&du_disque("etc/hosts")?,
@@ -1113,6 +1205,46 @@ fn demonter(s: &mut dyn Systeme, montes: &[PathBuf]) {
     let _ = s.courir(&["sync"], None, true);
 }
 
+fn refermer_coffre(s: &mut dyn Systeme, chiffre: bool) {
+    if chiffre {
+        let _ = s.courir(&["cryptsetup", "close", COFFRE], None, true);
+    }
+}
+
+/// `/boot` passe du coffre à sa partition en clair, APRÈS la copie. Le monter
+/// avant ferait échouer la copie (vu en CI le 1er janvier 2027) : l'image porte
+/// le noyau une seule fois, sous deux noms, dans /boot et dans /usr/lib/modules,
+/// et un lien ne passe pas d'une partition à l'autre.
+fn sortir_boot(s: &mut dyn Systeme, cible: &Path, partition: &str) -> Result<(), Arret> {
+    let dedans = cible.join("boot");
+    let ailleurs = s.dossier_temporaire("grenos-boot-")?;
+    let (source, a) = (format!("{}/.", dedans.to_string_lossy()), ailleurs.to_string_lossy().into_owned());
+    s.courir(&["mount", partition, &a], None, false)?;
+    let copie = s.courir(&["cp", "-a", &source, &a], None, false);
+    s.courir(&["umount", &a], None, false)?;
+    let _ = std::fs::remove_dir(&ailleurs);
+    copie?;
+    // Seulement une fois la copie réussie. Un noyau resté ici serait caché sous
+    // la partition : de la place perdue, que les mises à jour ne verraient plus.
+    std::fs::remove_dir_all(&dedans).and_then(|_| std::fs::create_dir(&dedans)).map_err(|e| Arret(format!("{} : {e}", dedans.display())))
+}
+
+/// L'image de démarrage sait-elle demander la phrase ? Sans cryptsetup, ou sans
+/// le coffre dans sa liste, le PC ne redémarrerait jamais : on le dit ici, tant
+/// que la clé est branchée.
+fn verifier_coffre(s: &mut dyn Systeme, cible: &Path) -> Result<(), Arret> {
+    let c = cible.to_string_lossy().into_owned();
+    let noms: Vec<String> = std::fs::read_dir(cible.join("boot")).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("initrd.img-")).collect()).unwrap_or_default();
+    for nom in noms {
+        let liste = s.courir(&["chroot", &c, "lsinitramfs", &format!("/boot/{nom}")], None, false)?.stdout;
+        if !["sbin/cryptsetup", "cryptroot/crypttab"].iter().all(|f| liste.contains(f)) {
+            return arret("l'image de démarrage ne sait pas ouvrir le disque chiffré");
+        }
+    }
+    Ok(())
+}
+
 /// Tout ce qui suit, jusqu'à « la première écriture », ne fait que lire.
 pub fn verifier(s: &mut dyn Systeme, plan: &Value) -> Result<(Operation, Choisi, Vec<String>), Arret> {
     let voulu = plan.get("disque").and_then(Value::as_str).unwrap_or_default();
@@ -1154,27 +1286,43 @@ pub fn installer(s: &mut dyn Systeme, plan: &Value) -> Result<(), Arret> {
     let _ = std::fs::remove_file(MARQUE_REUSSIE);
 
     // ---- La première écriture.
-    let (dev_efi, dev_racine) = partitionner(s, &op)?;
+    let creees = match partitionner(s, &op, choisi.phrase.as_deref()) {
+        Ok(c) => c,
+        Err(e) => {
+            // Un coffre resté ouvert rendrait le disque « occupé » : impossible
+            // de recommencer sans redémarrer.
+            refermer_coffre(s, choisi.phrase.is_some());
+            return Err(e);
+        }
+    };
     s.montages_a_part()?;
     // « calamares » : nos scripts y reconnaissent le chroot.
     let cible = s.dossier_temporaire("calamares-root-grenos-")?;
     let mut montes = Vec::new();
     let resultat = (|| -> Result<(), Arret> {
-        monter(s, &mut montes, &[&dev_racine], &cible)?;
+        monter(s, &mut montes, &[&creees.racine], &cible)?;
         s.copier(&cible, &images)?;
+        if let Some(boot) = &creees.boot {
+            sortir_boot(s, &cible, boot)?;
+            monter(s, &mut montes, &[boot], &cible.join("boot"))?;
+        }
         // Après la copie : le FAT refuse les droits que unsquashfs voudrait
         // poser sur /boot/efi.
         let efi = chemin_du_disque(&cible, "boot/efi")?;
-        monter(s, &mut montes, &[&dev_efi], &efi)?;
+        monter(s, &mut montes, &[&creees.efi], &efi)?;
         monter_chroot(s, &cible, &mut montes)?;
-        configurer(s, &cible, &dev_racine, &dev_efi, &choisi)?;
+        configurer(s, &cible, &creees, &choisi)?;
         demarrage(s, &cible)?;
         finir(s, &cible)?;
+        if choisi.phrase.is_some() {
+            verifier_coffre(s, &cible)?;
+        }
         avance(s, 98.0, "Écriture sur le disque");
         s.courir(&["sync"], None, false)?;
         Ok(())
     })();
     demonter(s, &montes);
+    refermer_coffre(s, choisi.phrase.is_some());
     resultat?;
     let _ = crate::commun::ecrire(MARQUE_REUSSIE, &format!("{}\n", op.disque), 0o644);
     avance(s, 100.0, "grenOS est installé");

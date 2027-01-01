@@ -17,7 +17,7 @@ RESTE :
 1. **À la main, par Grenofar** : déplacer les trois secrets dans
    l'environnement « publication », puis les effacer du dépôt
    (docs/PUBLICATION.md). Tant que ce n'est pas fait, une branche les lit encore.
-2. Le chiffrement du disque dans NOTRE installateur (Calamares seul l'a).
+2. Le disque chiffré : une clé de secours, et GrenRecovery qui sait l'ouvrir.
 3. L'app iPhone GrenLink doit envoyer son jeton avec les fichiers : en
    attendant, le PC demande à chaque envoi.
 4. X11 : tout programme de la session lit le clavier, donc le mot de passe.
