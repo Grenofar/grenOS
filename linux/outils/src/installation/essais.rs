@@ -52,6 +52,8 @@ struct Monde {
     /// Ce que rendent certaines commandes (blkid, locale -a…).
     reponses: Vec<(Vec<String>, String)>,
     essai: bool,
+    /// Les commandes qui échouent.
+    ratent: Vec<String>,
 }
 
 impl Monde {
@@ -81,7 +83,7 @@ impl Monde {
             blocs: vec![disque("/dev/sda", SAMSUNG, "Samsung SSD 860 EVO 250GB", None, vec![]), hdd, cle, kingston],
             tables, commandes: Vec::new(), collant: HashSet::new(),
             images: vec!["/run/live/medium/live/filesystem.squashfs".into()],
-            efi_pleine: false, secteur: 512, ntfs, reponses: Vec::new(), essai: false,
+            efi_pleine: false, secteur: 512, ntfs, reponses: Vec::new(), essai: false, ratent: Vec::new(),
         }
     }
 
@@ -146,6 +148,9 @@ impl Systeme for Monde {
         self.commandes.push((c.clone(), entree.map(String::from)));
         if c[0] == "umount" && !self.collant.contains(c.last().unwrap()) {
             Self::demonter(&mut self.blocs, c.last().unwrap());
+        }
+        if self.ratent.contains(&c[0]) {
+            return arret(format!("« {} » a échoué", c[0]));
         }
         let code = if c[0] == "pgrep" { 1 } else { 0 };
         let mut stdout = if c[0] == "blockdev" { format!("{}\n", self.secteur) } else { String::new() };
@@ -663,6 +668,26 @@ fn a_cote_de_windows_seule_la_place_de_grenos_est_chiffree() {
     for (c, _) in m.commandes.iter().filter(|(c, _)| c[0] == "cryptsetup") {
         assert!(c.iter().filter(|a| a.starts_with("/dev/")).all(|a| *a == format!("/dev/sda@{}", 15054 + BOOT_MIO)), "{c:?}");
     }
+}
+
+#[test]
+fn le_noyau_sort_du_coffre_apres_la_copie_et_rien_ne_reste_dessous() {
+    let cible = dossier("boot");
+    std::fs::create_dir_all(cible.join("boot/grub")).unwrap();
+    std::fs::write(cible.join("boot/vmlinuz-1"), "noyau").unwrap();
+    let mut m = Monde::machine();
+    sortir_boot(&mut m, &cible, "/dev/sda2").unwrap();
+    let faits: Vec<&str> = m.commandes.iter().map(|(c, _)| c[0].as_str()).collect();
+    assert_eq!(faits, ["mount", "cp", "umount"]);
+    assert!(m.commandes[1].0.contains(&format!("{}/boot/.", cible.display())), "tout le contenu, pas le dossier");
+    assert_eq!(std::fs::read_dir(cible.join("boot")).unwrap().count(), 0, "un point de montage vide");
+    // Une copie ratée n'efface pas le seul noyau.
+    std::fs::write(cible.join("boot/vmlinuz-1"), "noyau").unwrap();
+    m.ratent = vec!["cp".into()];
+    assert!(sortir_boot(&mut m, &cible, "/dev/sda2").is_err());
+    assert!(cible.join("boot/vmlinuz-1").exists());
+    assert_eq!(m.commandes.last().unwrap().0[0], "umount", "et la partition est rendue");
+    let _ = std::fs::remove_dir_all(cible);
 }
 
 #[test]

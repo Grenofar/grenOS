@@ -1211,6 +1211,24 @@ fn refermer_coffre(s: &mut dyn Systeme, chiffre: bool) {
     }
 }
 
+/// `/boot` passe du coffre à sa partition en clair, APRÈS la copie. Le monter
+/// avant ferait échouer la copie (vu en CI le 1er janvier 2027) : l'image porte
+/// le noyau une seule fois, sous deux noms, dans /boot et dans /usr/lib/modules,
+/// et un lien ne passe pas d'une partition à l'autre.
+fn sortir_boot(s: &mut dyn Systeme, cible: &Path, partition: &str) -> Result<(), Arret> {
+    let dedans = cible.join("boot");
+    let ailleurs = s.dossier_temporaire("grenos-boot-")?;
+    let (source, a) = (format!("{}/.", dedans.to_string_lossy()), ailleurs.to_string_lossy().into_owned());
+    s.courir(&["mount", partition, &a], None, false)?;
+    let copie = s.courir(&["cp", "-a", &source, &a], None, false);
+    s.courir(&["umount", &a], None, false)?;
+    let _ = std::fs::remove_dir(&ailleurs);
+    copie?;
+    // Seulement une fois la copie réussie. Un noyau resté ici serait caché sous
+    // la partition : de la place perdue, que les mises à jour ne verraient plus.
+    std::fs::remove_dir_all(&dedans).and_then(|_| std::fs::create_dir(&dedans)).map_err(|e| Arret(format!("{} : {e}", dedans.display())))
+}
+
 /// L'image de démarrage sait-elle demander la phrase ? Sans cryptsetup, ou sans
 /// le coffre dans sa liste, le PC ne redémarrerait jamais : on le dit ici, tant
 /// que la clé est branchée.
@@ -1283,11 +1301,11 @@ pub fn installer(s: &mut dyn Systeme, plan: &Value) -> Result<(), Arret> {
     let mut montes = Vec::new();
     let resultat = (|| -> Result<(), Arret> {
         monter(s, &mut montes, &[&creees.racine], &cible)?;
-        // AVANT la copie : le noyau doit arriver sur la partition en clair.
+        s.copier(&cible, &images)?;
         if let Some(boot) = &creees.boot {
+            sortir_boot(s, &cible, boot)?;
             monter(s, &mut montes, &[boot], &cible.join("boot"))?;
         }
-        s.copier(&cible, &images)?;
         // Après la copie : le FAT refuse les droits que unsquashfs voudrait
         // poser sur /boot/efi.
         let efi = chemin_du_disque(&cible, "boot/efi")?;
