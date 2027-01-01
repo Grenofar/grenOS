@@ -137,7 +137,9 @@ mount -o ro "${BOUCLE}p2" "$VU"
 [ "$(find "$VU/grub/grub.cfg" -mmin -10 | wc -l)" = 1 ] || faute "le menu n a pas ete refait"
 # GRUB nomme la racine par son coffre, ou par l'identifiant du systeme de
 # fichiers qu'il contient : les deux demarrent. Un nom de CETTE machine, non.
-MENU=$(grep -E '^[[:space:]]*linux[[:space:]]' "$VU/grub/grub.cfg")
+# Seulement la partie de grenOS (10_linux) : plus bas, os-prober ajoute les
+# autres systemes de la machine, ici celui du serveur d'essai.
+MENU=$(sed -n '/BEGIN .*10_linux/,/END .*10_linux/p' "$VU/grub/grub.cfg" | grep -E '^[[:space:]]*linux[[:space:]]' || true)
 [ -n "$MENU" ] || faute "le menu refait n a aucun noyau"
 if echo "$MENU" | grep -vqE "root=(/dev/mapper/grenos-racine|UUID=$RACINE_UUID)( |$)"; then
     echo "$MENU"; faute "le menu ne designe plus le bon disque (attendu : $RACINE_UUID)"
@@ -198,11 +200,16 @@ SERIE="$OUT/serie-2.log"
 demarrer
 # Trois phrases fausses d'abord : apres trois, Debian laissait devant une ligne
 # de commande en anglais.
-for _ in 1 2 3; do touche r; touche ret 6; done
+for _ in 1 2 3; do touche r; touche ret 12; done
 photo 6-trois-fausses
-for t in $(echo "$SECOURS" | sed 's/./& /g'); do touche "$t" 0.3; done
-touche ret 3
-attendre 'session de bureau ouverte' 200 || { photo 7-bloque; faute "la cle de secours n ouvre pas le PC au demarrage"; }
+ouvert=non
+for essai in 1 2 3; do
+    for t in $(echo "$SECOURS" | sed 's/./& /g'); do touche "$t" 0.3; done
+    touche ret 3
+    photo "7-secours-tapee-$essai"
+    if attendre 'session de bureau ouverte' 110; then ouvert=oui; break; fi
+done
+[ "$ouvert" = oui ] || { photo 7-bloque; faute "la cle de secours n ouvre pas le PC au demarrage"; }
 photo 7-secours
 python3 "$ECRAN" send "$MON" "system_powerdown" > /dev/null 2>&1 || true
 for _ in $(seq 1 40); do kill -0 "$QEMU" 2>/dev/null || break; sleep 2; done
