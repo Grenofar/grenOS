@@ -251,7 +251,21 @@ if [ -n "$PAQUETS" ]; then
     dans_le_disque
     mkdir -p "$VU/var/tmp/grenos-maj"
     cp "$PAQUETS"/*.deb "$VU/var/tmp/grenos-maj/"
-    if chroot "$VU" env DEBIAN_FRONTEND=noninteractive sh -c 'dpkg -i /var/tmp/grenos-maj/*.deb' > "$OUT/mise-a-jour.log" 2>&1; then
+    # PAR APT, comme sur un PC (1er janvier 2027), et plus par « dpkg -i » : une
+    # mise à jour peut apporter un paquet neuf (apparmor), qu'apt va chercher.
+    # Le réseau de la machine d'essai, le temps de la mise à jour.
+    DNS="$VU/etc/resolv.conf"
+    if [ -e "$DNS" ] || [ -L "$DNS" ]; then mv "$DNS" "$DNS.essai"; fi
+    cp -L /etc/resolv.conf "$DNS"
+    MAJ='apt-get -q update && apt-get -q -y install /var/tmp/grenos-maj/*.deb'
+    if chroot "$VU" env DEBIAN_FRONTEND=noninteractive sh -c "$MAJ" > "$OUT/mise-a-jour.log" 2>&1; then
+        reussie=oui
+    else
+        reussie=non
+    fi
+    rm -f "$DNS"
+    if [ -e "$DNS.essai" ] || [ -L "$DNS.essai" ]; then mv "$DNS.essai" "$DNS"; fi
+    if [ "$reussie" = oui ]; then
         dire "paquets de ce depot poses sur le disque de la version publiee"
     else
         tail -n 25 "$OUT/mise-a-jour.log"
