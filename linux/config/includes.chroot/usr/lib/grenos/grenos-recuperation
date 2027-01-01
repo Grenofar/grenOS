@@ -60,7 +60,10 @@ monte_ou() { findmnt -n -o TARGET --source "$1" 2>/dev/null | head -1; }
 propre() { printf '%s' "$1" | tr -d '"\\' | tr -cd '[:print:]'; }
 
 # Le disque qui porte une partition, et sa partition EFI s'il en a une.
-disque_de() { lsblk -no PKNAME "$(physique "$1")" 2>/dev/null | head -1; }
+# « -d » : cette partition SEULE. Sans lui, une partition chiffrée ouverte répond
+# d'abord pour le volume du dessus (« sda3 »), et non pour elle (« sda ») : la
+# partition /boot semblait alors sur un autre disque (vu en CI, 1er janvier 2027).
+disque_de() { lsblk -dno PKNAME "$(physique "$1")" 2>/dev/null | head -1; }
 efi_de() {
     d=$(disque_de "$1")
     [ -n "$d" ] || return 1
