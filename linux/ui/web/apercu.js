@@ -348,8 +348,14 @@
       case "agenda_retirer": return (await window.APERCU("agenda_lire")).filter((e) => e.id !== a.id);
       case "grenai_reglages": return { fournisseur: "ollama", fournisseurs: [{ cle: "ollama", nom: "Ollama (sur cette machine)", modele: "llama3.2", a_une_cle: false, local: true }, { cle: "openai", nom: "OpenAI (GPT)", modele: "gpt-4o-mini", a_une_cle: true, local: false }, { cle: "anthropic", nom: "Anthropic (Claude)", modele: "claude-opus-5-5", a_une_cle: false, local: false }] };
       case "grenai_demander": await attendre(700); return "Voici une réponse d'exemple, écrite par l'aperçu : aucun modèle n'a été appelé.";
-      case "recuperation_lister": await attendre(500); return [{ dev: "/dev/nvme0n1p2", fs: "ext4", taille: "476,4G", etiquette: "", grenos: true, machine: "grenos-lea", comptes: ["lea"], montee: "" }, { dev: "/dev/sda1", fs: "ext4", taille: "20G", etiquette: "DONNEES", grenos: false, machine: "", comptes: [], montee: "" }];
-      case "recuperation_faire": await attendre(600); return a.geste === "ouvrir" ? "/run/grenos-recup/nvme0n1p2" : "Le système de fichiers est sain.";
+      case "recuperation_lister": await attendre(500); return [
+        ...(location.search.includes("chiffre") && !window.APERCU_OUVERT ? [{ dev: "/dev/sdb3", fs: "chiffré", taille: "232G", etiquette: "grenOS", grenos: true, chiffre: true, machine: "", comptes: [], montee: "" }] : []),
+        ...(window.APERCU_OUVERT ? [{ dev: "/dev/mapper/grenos-racine", fs: "ext4", taille: "232G", etiquette: "grenOS", grenos: true, machine: "grenos", comptes: ["lea"], montee: "" }] : []),
+        { dev: "/dev/nvme0n1p2", fs: "ext4", taille: "476,4G", etiquette: "", grenos: true, machine: "grenos-lea", comptes: ["lea"], montee: "" }, { dev: "/dev/sda1", fs: "ext4", taille: "20G", etiquette: "DONNEES", grenos: false, machine: "", comptes: [], montee: "" }];
+      case "recuperation_faire": await attendre(600);
+        if (a.geste === "deverrouiller") { if (a.phrase === "faux") throw "Ce n'est ni la bonne phrase, ni la clé de secours."; window.APERCU_OUVERT = true; return "Le disque est ouvert."; }
+        if (a.geste === "verrouiller") { window.APERCU_OUVERT = false; return "Le disque est refermé."; }
+        return a.geste === "ouvrir" ? "/run/grenos-recup/nvme0n1p2" : "Le système de fichiers est sain.";
       case "fichiers_dire": console.log("série :", a.texte); return null;
       // L'installateur : la machine de Grenofar (22 novembre). « ?vide » : le
       // Samsung effacé ; « ?bios » : démarré sans UEFI ; « ?echec » : un arrêt.
@@ -397,6 +403,7 @@
         })();
         return null;
       }
+      case "installation_secours": return window.APERCU_PLAN && window.APERCU_PLAN.chiffrement ? "bcde fghj knpr stuv xbcd efgh" : null;
       case "installation_redemarrer": window.APERCU_REDEMARRE = true; return null;
       default: return null;
     }

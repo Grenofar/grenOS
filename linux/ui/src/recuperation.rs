@@ -7,20 +7,30 @@
 
 use crate::systeme::{dire, privilegie};
 use serde_json::Value;
+use std::io::Write;
 use std::process::{Command, Stdio};
 
 const OUTIL: &str = "/usr/lib/grenos/grenos-recuperation";
-const GESTES: &[&str] = &["verifier", "ouvrir", "fermer", "mdp", "noyau", "demarrage"];
+const GESTES: &[&str] = &["verifier", "ouvrir", "fermer", "mdp", "noyau", "demarrage", "deverrouiller", "verrouiller"];
 
-fn root(arguments: &[&str]) -> Result<String, String> {
+/// `entree` : la phrase d'un disque chiffré. Par l'entrée standard, jamais en
+/// argument : les arguments se lisent dans la liste des programmes.
+fn root(arguments: &[&str], entree: Option<&str>) -> Result<String, String> {
     let p = privilegie();
-    let o = Command::new(&p[0])
+    let rate = |e: std::io::Error| format!("grenRecovery n'a pas pu démarrer : {e}");
+    let mut enfant = Command::new(&p[0])
         .args(&p[1..])
         .arg(OUTIL)
         .args(arguments)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("grenRecovery n'a pas pu démarrer : {e}"))?;
+        .stdin(if entree.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(rate)?;
+    if let (Some(texte), Some(mut tube)) = (entree, enfant.stdin.take()) {
+        let _ = writeln!(tube, "{texte}");
+    }
+    let o = enfant.wait_with_output().map_err(rate)?;
     let sortie = String::from_utf8_lossy(&o.stdout).trim().to_string();
     if o.status.success() {
         Ok(sortie)
@@ -31,7 +41,11 @@ fn root(arguments: &[&str]) -> Result<String, String> {
 }
 
 /// Une partition : /dev/sda2, /dev/nvme0n1p2, /dev/vda1, /dev/mmcblk0p1.
+/// Ou un disque chiffré, une fois ouvert par `deverrouiller`.
 pub fn partition_valide(d: &str) -> bool {
+    if let Some(volume) = d.strip_prefix("/dev/mapper/") {
+        return volume == "grenos-racine" || volume.strip_prefix("recup-").is_some_and(|p| !p.contains('/') && partition_valide(&format!("/dev/{p}")));
+    }
     let Some(nom) = d.strip_prefix("/dev/") else { return false };
     let chiffres_finals = nom.chars().rev().take_while(|c| c.is_ascii_digit()).count();
     if chiffres_finals == 0 || nom.len() > 20 || !nom.chars().all(|c| c.is_ascii_alphanumeric()) {
@@ -49,7 +63,7 @@ pub fn compte_valide(c: &str) -> bool {
 
 #[tauri::command]
 pub async fn recuperation_lister() -> Result<Vec<Value>, String> {
-    let sortie = root(&["lister"])?;
+    let sortie = root(&["lister"], None)?;
     let liste: Vec<Value> = sortie.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
     let grenos = liste.iter().filter(|p| p["grenos"] == true).count();
     dire(&format!("recuperation ouvert, {} partition(s), {grenos} installation(s) grenOS", liste.len()));
@@ -57,7 +71,7 @@ pub async fn recuperation_lister() -> Result<Vec<Value>, String> {
 }
 
 #[tauri::command]
-pub async fn recuperation_faire(geste: String, partition: String, compte: Option<String>) -> Result<String, String> {
+pub async fn recuperation_faire(geste: String, partition: String, compte: Option<String>, phrase: Option<String>) -> Result<String, String> {
     if !GESTES.contains(&geste.as_str()) {
         return Err("geste inconnu".into());
     }
@@ -73,7 +87,14 @@ pub async fn recuperation_faire(geste: String, partition: String, compte: Option
         }
         arguments.push(&c);
     }
-    root(&arguments)
+    if geste == "deverrouiller" {
+        let phrase = phrase.unwrap_or_default();
+        if phrase.is_empty() || phrase.chars().any(char::is_control) {
+            return Err("Tape la phrase du disque, ou sa clé de secours.".into());
+        }
+        return root(&arguments, Some(&phrase));
+    }
+    root(&arguments, None)
 }
 
 /// Timeshift (restaurer un instantané) : sa propre fenêtre, qui sait
@@ -89,10 +110,11 @@ mod essais {
 
     #[test]
     fn partitions() {
-        for ok in ["/dev/sda2", "/dev/vda1", "/dev/nvme0n1p3", "/dev/mmcblk0p1"] {
+        for ok in ["/dev/sda2", "/dev/vda1", "/dev/nvme0n1p3", "/dev/mmcblk0p1", "/dev/mapper/grenos-racine", "/dev/mapper/recup-sda3", "/dev/mapper/recup-nvme0n1p3"] {
             assert!(partition_valide(ok), "{ok}");
         }
-        for non in ["/dev/sda", "/dev/nvme0n1", "/etc/passwd", "/dev/sda1;rm", "/dev/../sda1", "sda1", "/dev/loop0"] {
+        for non in ["/dev/sda", "/dev/nvme0n1", "/etc/passwd", "/dev/sda1;rm", "/dev/../sda1", "sda1", "/dev/loop0",
+                    "/dev/mapper/control", "/dev/mapper/autre", "/dev/mapper/recup-", "/dev/mapper/recup-sda", "/dev/mapper/recup-/etc", "/dev/mapper/recup-mapper/grenos-racine"] {
             assert!(!partition_valide(non), "{non}");
         }
     }

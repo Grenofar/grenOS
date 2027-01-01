@@ -125,7 +125,8 @@ impl Monde {
         let d = self.disque(plan["disque"].as_str().unwrap());
         let op = calculer(&d, &plan).unwrap();
         let phrase = plan.pointer("/chiffrement/phrase").and_then(Value::as_str);
-        let creees = partitionner(self, &op, phrase).unwrap();
+        let secours = plan.pointer("/chiffrement/secours").and_then(Value::as_str);
+        let creees = partitionner(self, &op, phrase, secours).unwrap();
         assert_eq!(creees.coffre.is_some(), phrase.is_some());
         op
     }
@@ -628,6 +629,43 @@ fn chiffre_le_demarrage_reste_a_part_et_la_phrase_ne_fuit_pas() {
 }
 
 #[test]
+fn la_cle_de_secours_ouvre_sous_ses_deux_formes_et_ne_fuit_pas() {
+    let cle = cle_de_secours().unwrap();
+    let mut m = Monde::machine();
+    let d = m.disque("/dev/sda");
+    let p = plan(&d, json!({"effacer": true, "chiffrement": {"phrase": PHRASE, "secours": cle}}));
+    assert_eq!(choisi_de(&p).secours.as_deref(), Some(cle.as_str()));
+    m.ecrit(p);
+    let groupes = secours_en_groupes(&cle);
+    assert_eq!(groupes.replace(' ', ""), cle);
+    let crypt: Vec<(&str, Option<&str>)> = m.commandes.iter().filter(|(c, _)| c[0] == "cryptsetup").map(|(c, e)| (c[1].as_str(), e.as_deref())).collect();
+    let (un, deux) = (format!("{PHRASE}\n{cle}\n"), format!("{PHRASE}\n{groupes}\n"));
+    assert_eq!(crypt, [("luksFormat", Some(PHRASE)), ("luksAddKey", Some(un.as_str())), ("open", Some(cle.as_str())),
+                       ("luksAddKey", Some(deux.as_str())), ("open", Some(groupes.as_str())), ("open", Some(PHRASE))]);
+    for (c, _) in &m.commandes {
+        let c = c.join(" ");
+        assert!(!c.contains(&cle) && !c.contains(&groupes), "la clé est dans une commande, donc dans le journal");
+    }
+}
+
+#[test]
+fn les_cles_de_secours_se_tapent_partout() {
+    let cles: HashSet<String> = (0..200).map(|_| cle_de_secours().unwrap()).collect();
+    assert_eq!(cles.len(), 200, "deux clés pareilles");
+    assert!(cles.iter().all(|c| secours_valide(c)));
+    let vues: HashSet<char> = cles.iter().flat_map(|c| c.chars()).collect();
+    assert_eq!(vues.len(), LETTRES_SECOURS.len(), "toutes les lettres servent");
+    // a q z w m y changent de place d'un clavier à l'autre ; i l o se lisent mal.
+    assert!("aqzwmyilo".chars().all(|c| !vues.contains(&c)));
+    for mauvaise in ["", "bcde", "BCDEFGHJKNPRSTUVXBCDEFGH", "bcdefghjknprstuvxbcdefg\n", "bcde fghj knpr stuv xbcd"] {
+        assert!(!secours_valide(mauvaise), "{mauvaise:?}");
+        let mut m = Monde::machine();
+        let d = m.disque("/dev/sda");
+        m.refuse(plan(&d, json!({"effacer": true, "chiffrement": {"phrase": PHRASE, "secours": mauvaise}})));
+    }
+}
+
+#[test]
 fn une_phrase_trop_courte_ou_illisible_ne_touche_a_rien() {
     for c in [json!({}), json!({"phrase": "court"}), json!({"phrase": "une\nphrase longue"}), json!({"phrase": 12345678}), json!({"phrase": null}),
               json!(true), json!("une phrase d'essai")] {
@@ -707,7 +745,7 @@ fn le_disque_chiffre_sait_redemarrer() {
     };
     let (fstab, crypttab, initramfs) = lire(&Creees { boot: Some("/dev/sda2".into()), racine: "/dev/mapper/grenos-racine".into(), coffre: Some("/dev/sda3".into()), ..en_clair() }, &mut m, "chiffre");
     assert!(fstab.contains("/dev/mapper/grenos-racine / ext4") && fstab.contains("UUID=uuid-1 /boot ext4") && fstab.contains(" /boot/efi vfat"), "{fstab}");
-    assert!(crypttab.contains("grenos-racine UUID=uuid-1 none luks,discard,initramfs"), "{crypttab}");
+    assert!(crypttab.contains("grenos-racine UUID=uuid-1 none luks,discard,initramfs,tries=0,keyscript=/usr/lib/grenos/grenos-phrase\n"), "{crypttab}");
     assert!(initramfs.contains("KEYMAP=y"), "la phrase se taperait en QWERTY");
     assert!(!format!("{fstab}{crypttab}{initramfs}").contains(PHRASE));
     let (fstab, crypttab, initramfs) = lire(&en_clair(), &mut m, "clair");

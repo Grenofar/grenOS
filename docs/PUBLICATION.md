@@ -73,7 +73,8 @@ précédente la lui a apportée.
    au moins. Une machine restée éteinte tout ce temps devra être réinstallée ou
    remise à la main.
 4. **Basculer** : la clé privée neuve dans `APT_SIGNING_KEY` (environnement
-   « publication »), et publier.
+   « publication »), et publier. Changer aussi `EMPREINTE` dans
+   `scripts/passer-a-github.sh`, que lisent les PC d'avant décembre 2026.
 5. **Retirer** le fichier de `linux/cles-suivantes/`. À la publication
    suivante, l'ancienne clé ne vaut plus rien.
 

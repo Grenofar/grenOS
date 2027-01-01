@@ -17,7 +17,8 @@ RESTE :
 1. **À la main, par Grenofar** : déplacer les trois secrets dans
    l'environnement « publication », puis les effacer du dépôt
    (docs/PUBLICATION.md). Tant que ce n'est pas fait, une branche les lit encore.
-2. Le disque chiffré : une clé de secours, et GrenRecovery qui sait l'ouvrir.
+2. Supabase : le demander au support (fichiers orphelins), seul à pouvoir lever
+   le 402. En attendant, `scripts/passer-a-github.sh` remet un vieux PC à jour.
 3. L'app iPhone GrenLink doit envoyer son jeton avec les fichiers : en
    attendant, le PC demande à chaque envoi.
 4. X11 : tout programme de la session lit le clavier, donc le mot de passe.

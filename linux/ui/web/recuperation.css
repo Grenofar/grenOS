@@ -10,3 +10,5 @@ body[data-page="recuperation"] { overflow: auto; }
 .rc-gestes { display: flex; flex-wrap: wrap; gap: 6px; }
 .rc-etat:empty { display: none; }
 .rc-etat { margin: 0; padding: 10px 14px; border-radius: var(--rayon-petit); background: var(--surface-haute); white-space: pre-line; font-size: 13.5px; user-select: text; -webkit-user-select: text; }
+
+.rc-erreur { margin: 0; color: var(--danger); font-size: 14px; }

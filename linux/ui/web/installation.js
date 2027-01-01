@@ -133,7 +133,7 @@
     // clavier et région
     clavier: 0, fuseau: "", fuseauVoulu: false, cherche: "",
     // le compte
-    nom: "", login: "", auto: false, mot: "", confirme: "", chiffre: false, phrase: "", phrase2: "",
+    nom: "", login: "", auto: false, mot: "", confirme: "", chiffre: false, phrase: "", phrase2: "", secours: "", gardee: false,
     // la fin
     compris: false, resumeDepuis: 0, montre: "", avance: { part: 0, texte: "" }, echec: "",
   };
@@ -528,7 +528,7 @@
     // oubliée, les fichiers sont perdus : personne ne doit l'apprendre après.
     const phrases = el("div.in-chiffre", { hidden: !D.chiffre },
       el("div.in-secrets", secret("Phrase du disque (8 signes au moins)", "phrase"), secret("Confirme-la", "phrase2")),
-      el("p.note.in-gare", "Elle sera demandée à chaque démarrage, avant grenOS. Si tu l'oublies, tes fichiers sont perdus : personne ne peut la retrouver. Note-la ailleurs que sur ce PC."));
+      el("p.note.in-gare", "Elle sera demandée à chaque démarrage, avant grenOS. Une clé de secours te sera donnée à la fin, au cas où tu l'oublies. Sans l'une ni l'autre, tes fichiers sont perdus : personne ne peut les retrouver."));
     const basculeChiffre = el("button.interrupteur", {
       role: "switch", type: "button", "aria-checked": String(D.chiffre), "aria-label": "Chiffrer le disque",
       onclick: () => {
@@ -654,7 +654,24 @@
   }
 
   // ------------------------------------------------------------ 7. terminé
+  // LA CLÉ DE SECOURS (1er janvier 2027), montrée une seule fois : ici. On ne
+  // redémarre pas sans avoir dit qu'on l'a gardée — après, elle n'existe plus
+  // nulle part.
+  function pageSecours() {
+    const garde = el("input", { type: "checkbox", checked: D.gardee,
+      onchange: (e) => { D.gardee = e.target.checked; N.suite.disabled = !D.gardee; } });
+    return {
+      corps: el("div.in-centre", el("div.in-reussi", svg("coche")), el("h2", "grenOS est installé. Garde ta clé de secours"),
+        el("p.in-etape", "Si tu oublies la phrase de ton disque, cette clé l'ouvre à sa place. Elle ne sera plus jamais affichée."),
+        el("div.in-cle.carte", D.secours),
+        el("p.note.in-cle-note", "Écris-la sur un papier, ou prends cet écran en photo, et garde-la ailleurs que sur ce PC : qui l'a peut lire tes fichiers. Avec ou sans les espaces, elle marche pareil."),
+        el("label.in-accord", garde, el("span", "Je l'ai gardée en lieu sûr."))),
+      suite: { texte: "Redémarrer maintenant", possible: D.gardee },
+    };
+  }
+
   function pageTermine() {
+    if (D.secours) return pageSecours();
     return {
       corps: el("div.in-centre", el("div.in-reussi", svg("coche")), el("h2", "grenOS est installé"),
         el("p.in-etape", "Le PC repartira sur le disque installé. Retire la clé seulement quand le logo de la carte mère réapparaît.")),
@@ -901,10 +918,10 @@
     N.phrase.textContent = a.texte;
     N.rempli.style.width = `${a.part}%`;
   });
-  api.ecouter("installation-fin", (f) => {
+  api.ecouter("installation-fin", async (f) => {
     if (f.bien) {
-      D.mot = "";
-      D.confirme = "";
+      D.mot = D.confirme = D.phrase = D.phrase2 = "";
+      D.secours = (await api.appeler("installation_secours").catch(() => "")) || "";
       aller("termine");
     } else {
       D.echec = f.texte || "L'installation n'a pas pu aller au bout.";

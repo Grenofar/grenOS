@@ -60,8 +60,46 @@ pub const EFI_MINIMUM_MIO: u64 = 90;
 /// la demander sur un clavier QWERTY, quel que soit le clavier choisi : sur un
 /// AZERTY, la bonne phrase serait refusée. 1 Gio : trois noyaux et leurs images.
 pub const BOOT_MIO: u64 = 1024;
+/// LA CLÉ DE SECOURS (1er janvier 2027) : une phrase oubliée voulait dire des
+/// fichiers perdus. Tirée au sort, montrée une fois à la fin de l'installation,
+/// elle ouvre le disque comme la phrase.
+///
+/// Dix-sept lettres, pas vingt-six : seulement celles qui sont AU MÊME ENDROIT
+/// sur un clavier AZERTY, QWERTY et QWERTZ. Si le clavier du démarrage n'est pas
+/// le bon, c'est justement le jour où l'on a besoin d'elle. Ni i, l, o, qu'on lit
+/// de travers sur un papier. 24 lettres : 98 bits, personne ne la devinera.
+pub const LETTRES_SECOURS: &[u8; 17] = b"bcdefghjknprstuvx";
+pub const LONGUEUR_SECOURS: usize = 24;
+
+pub fn cle_de_secours() -> Result<String, String> {
+    let mut cle = String::with_capacity(LONGUEUR_SECOURS);
+    // Au-delà, un octet donnerait plus de chances aux premières lettres.
+    let limite = 256 - 256 % LETTRES_SECOURS.len();
+    while cle.len() < LONGUEUR_SECOURS {
+        let mut octets = [0u8; 32];
+        getrandom::getrandom(&mut octets).map_err(|e| format!("pas de hasard : {e}"))?;
+        for o in octets.iter().map(|o| *o as usize).filter(|o| *o < limite) {
+            if cle.len() < LONGUEUR_SECOURS {
+                cle.push(LETTRES_SECOURS[o % LETTRES_SECOURS.len()] as char);
+            }
+        }
+    }
+    Ok(cle)
+}
+
+pub fn secours_valide(cle: &str) -> bool {
+    cle.len() == LONGUEUR_SECOURS && cle.bytes().all(|c| LETTRES_SECOURS.contains(&c))
+}
+
+/// Par quatre, comme on la montre : « bcde fghj … ».
+pub fn secours_en_groupes(cle: &str) -> String {
+    cle.as_bytes().chunks(4).map(|g| String::from_utf8_lossy(g).into_owned()).collect::<Vec<_>>().join(" ")
+}
+
 /// Le nom du volume une fois ouvert : /dev/mapper/grenos-racine.
 pub const COFFRE: &str = "grenos-racine";
+/// Ce qui demande la phrase au démarrage, en français.
+pub const DEMANDE: &str = "/usr/lib/grenos/grenos-phrase";
 pub const EFI_LIBRE_MIO: u64 = 16;
 /// Calamares acceptait 15 Gio (welcome.conf, requiredStorage) : 14 pour la
 /// racine et 512 Mio pour l'EFI y tiennent. À 20, une VM de 20 Gio était
@@ -591,6 +629,8 @@ pub struct Choisi {
     /// La phrase du disque chiffré. Elle ne sort d'ici que par une entrée
     /// standard : ni argument, ni journal, ni fichier.
     pub phrase: Option<String>,
+    /// La clé de secours, avec la même règle.
+    pub secours: Option<String>,
     pub disposition: String,
     pub variante: String,
     pub fuseau: String,
@@ -638,6 +678,11 @@ pub fn verifier_reglages(plan: &Value, noms_pris: &HashSet<String>, fuseau_connu
             _ => return arret("la phrase du disque doit faire au moins huit signes : rien n'a été touché"),
         },
     };
+    let secours = match plan.get("chiffrement").and_then(|c| c.get("secours")) {
+        None | Some(Value::Null) => None,
+        Some(Value::String(c)) if secours_valide(c) => Some(c.clone()),
+        _ => return arret("la clé de secours est illisible : rien n'a été touché"),
+    };
     let disposition = champ("clavier", "disposition").unwrap_or_default();
     let variante = champ("clavier", "variante").unwrap_or_default();
     let disposition_valide = (2..=8).contains(&disposition.len()) && disposition.chars().all(|c| c.is_ascii_lowercase());
@@ -650,7 +695,7 @@ pub fn verifier_reglages(plan: &Value, noms_pris: &HashSet<String>, fuseau_connu
         return arret("fuseau horaire inconnu : rien n'a été touché");
     }
     let ouverture_auto = plan.get("compte").and_then(|c| c.get("ouverture_auto")).and_then(Value::as_bool).unwrap_or(false);
-    Ok(Choisi { login, nom, mot_de_passe: mot, ouverture_auto, phrase, disposition, variante, fuseau })
+    Ok(Choisi { login, nom, mot_de_passe: mot, ouverture_auto, phrase, secours, disposition, variante, fuseau })
 }
 
 // ------------------------------------------------- l'état des disques (réel)
@@ -781,15 +826,30 @@ pub struct Creees {
 /// Chiffrer, puis ouvrir. La phrase passe par l'entrée standard, SANS fin de
 /// ligne : `--key-file -` la prendrait pour un signe de plus, et la phrase tapée
 /// au démarrage serait refusée.
-fn chiffrer(s: &mut dyn Systeme, partition: &str, phrase: &str) -> Result<String, Arret> {
+fn chiffrer(s: &mut dyn Systeme, partition: &str, phrase: &str, secours: Option<&str>) -> Result<String, Arret> {
     avance(s, 5.0, "Chiffrement du disque");
     s.courir(&["cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--label", "grenOS", "--key-file", "-", partition], Some(phrase), false)?;
+    if let Some(cle) = secours {
+        // Deux fois la même : d'un bloc, et par groupes de quatre comme elle est
+        // écrite. Qui la recopie ne doit pas avoir à deviner s'il faut les espaces.
+        //
+        // pbkdf2, et peu de tours : ralentir les essais protège une phrase qu'on
+        // devine, pas 98 bits de hasard. Et chaque clé lente de plus ferait
+        // attendre au démarrage, à chaque phrase mal tapée.
+        for forme in [cle.to_string(), secours_en_groupes(cle)] {
+            s.courir(&["cryptsetup", "luksAddKey", "--batch-mode", "--pbkdf", "pbkdf2", "--pbkdf-force-iterations", "1000", partition],
+                     Some(&format!("{phrase}\n{forme}\n")), false)?;
+            // Essayée tout de suite : une clé de secours qui n'ouvre rien ne se
+            // découvre que le jour où l'on n'a plus qu'elle.
+            s.courir(&["cryptsetup", "open", "--test-passphrase", "--key-file", "-", partition], Some(&forme), false)?;
+        }
+    }
     s.courir(&["cryptsetup", "open", "--type", "luks2", "--key-file", "-", partition, COFFRE], Some(phrase), false)?;
     s.courir(&["udevadm", "settle", "-t", "15"], None, true)?;
     Ok(format!("/dev/mapper/{COFFRE}"))
 }
 
-pub fn partitionner(s: &mut dyn Systeme, op: &Operation, phrase: Option<&str>) -> Result<Creees, Arret> {
+pub fn partitionner(s: &mut dyn Systeme, op: &Operation, phrase: Option<&str>, secours: Option<&str>) -> Result<Creees, Arret> {
     if op.boot_debut_mio.is_some() != phrase.is_some() {
         return arret("plan contradictoire : rien n'a été touché");
     }
@@ -870,7 +930,7 @@ pub fn partitionner(s: &mut dyn Systeme, op: &Operation, phrase: Option<&str>) -
         s.courir(&["mkfs.ext4", "-F", "-q", "-L", "grenOS-boot", boot], None, false)?;
     }
     let (racine, coffre) = match phrase {
-        Some(p) => (chiffrer(s, &dev_racine, p)?, Some(dev_racine)),
+        Some(p) => (chiffrer(s, &dev_racine, p, secours)?, Some(dev_racine)),
         None => (dev_racine, None),
     };
     s.courir(&["mkfs.ext4", "-F", "-q", "-L", "grenOS", &racine], None, false)?;
@@ -1031,12 +1091,14 @@ pub fn configurer(s: &mut dyn Systeme, cible: &Path, creees: &Creees, choisi: &C
     // Chiffré : la racine se nomme par son coffre, que l'image de démarrage ouvre
     // d'après crypttab. « initramfs » : elle le prend même si elle ne devine pas,
     // d'ici, que c'est la racine. « discard » : sans lui, un SSD chiffré ne sait
-    // plus quelles cases sont libres et ralentit avec le temps.
+    // plus quelles cases sont libres et ralentit avec le temps. « keyscript » :
+    // la demande en français (grenos-phrase). « tries=0 » : autant d'essais qu'il
+    // faut ; après trois, Debian laissait devant une ligne de commande.
     let (source_racine, ligne_boot) = match (&creees.coffre, &creees.boot) {
         (Some(coffre), Some(boot)) => {
             let u = uuid(s, coffre)?;
             ecrire(&du_disque("etc/crypttab")?, &format!(
-                "# Écrit par l'installateur de grenOS.\n{COFFRE} UUID={u} none luks,discard,initramfs\n"), 0o600)?;
+                "# Écrit par l'installateur de grenOS.\n{COFFRE} UUID={u} none luks,discard,initramfs,tries=0,keyscript={DEMANDE}\n"), 0o600)?;
             // L'image de démarrage porte le clavier choisi, pour taper la phrase ;
             // et elle ne se lit que par root.
             ecrire(&du_disque("etc/initramfs-tools/conf.d/grenos-chiffrement")?, "KEYMAP=y\nUMASK=0077\n", 0o644)?;
@@ -1238,7 +1300,7 @@ fn verifier_coffre(s: &mut dyn Systeme, cible: &Path) -> Result<(), Arret> {
         .filter(|n| n.starts_with("initrd.img-")).collect()).unwrap_or_default();
     for nom in noms {
         let liste = s.courir(&["chroot", &c, "lsinitramfs", &format!("/boot/{nom}")], None, false)?.stdout;
-        if !["sbin/cryptsetup", "cryptroot/crypttab"].iter().all(|f| liste.contains(f)) {
+        if !["sbin/cryptsetup", "cryptroot/crypttab", "cryptsetup/askpass", "grenos/grenos-phrase"].iter().all(|f| liste.contains(f)) {
             return arret("l'image de démarrage ne sait pas ouvrir le disque chiffré");
         }
     }
@@ -1286,7 +1348,7 @@ pub fn installer(s: &mut dyn Systeme, plan: &Value) -> Result<(), Arret> {
     let _ = std::fs::remove_file(MARQUE_REUSSIE);
 
     // ---- La première écriture.
-    let creees = match partitionner(s, &op, choisi.phrase.as_deref()) {
+    let creees = match partitionner(s, &op, choisi.phrase.as_deref(), choisi.secours.as_deref()) {
         Ok(c) => c,
         Err(e) => {
             // Un coffre resté ouvert rendrait le disque « occupé » : impossible

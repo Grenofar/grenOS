@@ -2,11 +2,18 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2027-01-01-disque-secours",
+      "date": "2027-01-01",
+      "genre": "nouveaute",
+      "titre": "Disque chiffré : une clé de secours si tu oublies la phrase",
+      "texte": "Si tu chiffres ton disque en installant grenOS, l'installateur te donne à la fin une clé de secours à garder sur un papier ou en photo : elle ouvre le disque si tu oublies ta phrase. L'écran qui demande la phrase au démarrage est maintenant en français. Et GrenRecovery sait ouvrir un disque chiffré, pour récupérer tes fichiers ou réparer son démarrage."
+    },
+    {
       "id": "2027-01-01-disque-chiffre",
       "date": "2027-01-01",
       "genre": "nouveaute",
       "titre": "Chiffrer le disque en installant grenOS",
-      "texte": "L'installateur propose maintenant de chiffrer le disque. Si ton PC est volé, ou son disque retiré, tes fichiers sont illisibles sans ta phrase. Elle est demandée à chaque démarrage, sur le clavier que tu as choisi. C'est un choix, éteint au départ : si tu oublies la phrase, personne ne peut récupérer tes fichiers. Un grenOS déjà installé ne se chiffre pas après coup, et GrenRecovery ne sait pas encore réparer un disque chiffré."
+      "texte": "L'installateur propose maintenant de chiffrer le disque. Si ton PC est volé, ou son disque retiré, tes fichiers sont illisibles sans ta phrase. Elle est demandée à chaque démarrage, sur le clavier que tu as choisi. C'est un choix, éteint au départ : sans la phrase ni la clé de secours, personne ne peut récupérer tes fichiers. Un grenOS déjà installé ne se chiffre pas après coup."
     },
     {
       "id": "2027-01-01-pare-feu",

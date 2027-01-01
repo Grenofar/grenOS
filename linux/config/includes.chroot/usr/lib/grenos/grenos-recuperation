@@ -12,6 +12,15 @@
 #   grenos-recuperation mdp       /dev/sdXN compte   retire le mot de passe du compte
 #   grenos-recuperation noyau     /dev/sdXN    refait l'initrd et le menu de GRUB
 #   grenos-recuperation demarrage /dev/sdXN    réinstalle GRUB (UEFI ou BIOS) et son menu
+#   grenos-recuperation deverrouiller /dev/sdXN   ouvre un disque chiffré ; la phrase, ou
+#                                              la clé de secours, arrive sur l'entrée
+#   grenos-recuperation verrouiller /dev/mapper/…  le referme
+#
+# UN DISQUE CHIFFRÉ (1er janvier 2027) s'ouvre en /dev/mapper/grenos-racine : le
+# nom que son propre /etc/crypttab lui donne. Sous un autre nom, « Reconstruire
+# le noyau » écrirait ce nom-là dans le menu, et le PC ne démarrerait plus. Si un
+# disque porte déjà ce nom ici, celui-ci s'ouvre en recup-… : on peut y lire ses
+# fichiers, pas refaire son démarrage.
 #
 # RÈGLES :
 # - un nom de périphérique est vérifié avant tout usage (forme ET existence
@@ -34,22 +43,46 @@ dire() { grenos-dire "recuperation : $1" 2>/dev/null || true; }
 
 valide() {
     case "$1" in
+        *[!A-Za-z0-9/-]*|/dev/mapper/*/*) return 1 ;;
         /dev/sd[a-z][0-9]*|/dev/vd[a-z][0-9]*|/dev/nvme[0-9]*n[0-9]*p[0-9]*|/dev/mmcblk[0-9]*p[0-9]*) [ -b "$1" ] ;;
+        /dev/mapper/grenos-racine|/dev/mapper/recup-[a-z]*) [ -b "$1" ] ;;
+        # Les essais, sur un fichier monté en boucle.
+        /dev/loop[0-9]*p[0-9]*) [ -n "${GRENOS_ESSAI:-}" ] && [ -b "$1" ] ;;
         *) return 1 ;;
     esac
 }
+chiffre_ouvert() { case "$1" in /dev/mapper/*) return 0 ;; *) return 1 ;; esac; }
+# La partition qui porte ce volume : elle-même, ou celle sous le coffre.
+physique() { lsblk -nspro NAME,TYPE "$1" 2>/dev/null | awk '$2 == "part" { print $1; exit }'; }
 
 point() { printf '%s/%s' "$RACINE" "$(basename "$1")"; }
 monte_ou() { findmnt -n -o TARGET --source "$1" 2>/dev/null | head -1; }
 propre() { printf '%s' "$1" | tr -d '"\\' | tr -cd '[:print:]'; }
 
 # Le disque qui porte une partition, et sa partition EFI s'il en a une.
-disque_de() { lsblk -no PKNAME "$1" 2>/dev/null | head -1; }
+disque_de() { lsblk -no PKNAME "$(physique "$1")" 2>/dev/null | head -1; }
 efi_de() {
     d=$(disque_de "$1")
     [ -n "$d" ] || return 1
     lsblk -lnpo NAME,PARTTYPE "/dev/$d" 2>/dev/null \
         | awk 'tolower($2) == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" { print $1; exit }'
+}
+
+# La partition que ce grenOS monte sur /boot, d'après son fstab. Rien s'il n'en a
+# pas. Un fstab qui est un lien mènerait à celui de CE système.
+boot_de() {
+    [ -f "$1/etc/fstab" ] && [ ! -L "$1/etc/fstab" ] && [ ! -L "$1/etc" ] || return 0
+    u=$(awk '$1 ~ /^UUID=/ && $2 == "/boot" { sub(/^UUID=/, "", $1); print $1; exit }' "$1/etc/fstab")
+    case "$u" in ''|*[!0-9A-Fa-f-]*) return 0 ;; esac
+    b=$(blkid -U "$u" 2>/dev/null)
+    valide "$b" && printf '%s' "$b"
+}
+
+# Refaire un démarrage demande le vrai nom du coffre (voir l'en-tête).
+bon_nom() {
+    chiffre_ouvert "$1" && [ "$1" != /dev/mapper/grenos-racine ] || return 0
+    echo "Un autre disque chiffré est déjà ouvert sur ce PC. Démarre sur la clé grenOS pour réparer celui-ci." >&2
+    return 1
 }
 
 # Monter pour écrire, avec /dev /proc /sys (et efivars) : ce qu'il faut à un
@@ -77,6 +110,18 @@ monter_rw() {
     done
     if [ -d /sys/firmware/efi/efivars ] && [ -d "$p/sys/firmware/efi/efivars" ]; then
         mount --bind /sys/firmware/efi/efivars "$p/sys/firmware/efi/efivars" && MONTES="$p/sys/firmware/efi/efivars $MONTES"
+    fi
+    # /boot à part (toujours, sur un disque chiffré) : sans lui, le noyau refait
+    # irait dans un dossier caché dessous, et le PC garderait l'ancien. Lu dans
+    # SON fstab, et seulement s'il est sur le même disque.
+    b=$(boot_de "$p")
+    if [ -n "$b" ]; then
+        if [ "$(disque_de "$b")" = "$(disque_de "$1")" ] && mount "$b" "$p/boot"; then
+            MONTES="$p/boot $MONTES"
+        else
+            echo "La partition de démarrage de ce grenOS est introuvable." >&2
+            return 1
+        fi
     fi
     e=$(efi_de "$1")
     if [ -n "$e" ] && [ -d "$p/boot/efi" ]; then
@@ -111,8 +156,15 @@ lister)
     # quatre autres colonnes n'ont jamais d'espace, FSTYPE en dernier car lui
     # seul peut être vide.
     lsblk -nrpo NAME,TYPE,SIZE,FSTYPE 2>/dev/null | while read -r NAME TYPE SIZE FSTYPE; do
-        [ "$TYPE" = part ] || continue
+        case "$TYPE" in part|crypt) ;; *) continue ;; esac
         LABEL=$(lsblk -dno LABEL "$NAME" 2>/dev/null)
+        if [ "$FSTYPE" = crypto_LUKS ] && valide "$NAME"; then
+            # Ouvert, c'est le volume du dessus qu'on montre.
+            [ "$(lsblk -nro NAME "$NAME" 2>/dev/null | wc -l)" -gt 1 ] && continue
+            printf '{"dev":"%s","fs":"chiffré","taille":"%s","etiquette":"%s","grenos":%s,"chiffre":true,"machine":"","comptes":[],"montee":""}\n' \
+                "$NAME" "$(propre "$SIZE")" "$(propre "$LABEL")" "$([ "$LABEL" = grenOS ] && echo true || echo false)"
+            continue
+        fi
         case "$FSTYPE" in ext4|btrfs|xfs) ;; *) continue ;; esac
         valide "$NAME" || continue
         ou=$(monte_ou "$NAME")
@@ -145,6 +197,38 @@ esac
 valide "$dev" || { echo "partition refusee : $dev" >&2; exit 2; }
 
 case "$geste" in
+deverrouiller)
+    [ "$(lsblk -dno FSTYPE "$dev" 2>/dev/null)" = crypto_LUKS ] || { echo "Ce disque n'est pas chiffré." >&2; exit 2; }
+    command -v cryptsetup >/dev/null 2>&1 || { echo "cryptsetup manque sur ce système." >&2; exit 1; }
+    nom=grenos-racine
+    [ -e "/dev/mapper/$nom" ] && nom="recup-$(basename "$dev")"
+    # La phrase ne passe que par les entrées : ni argument, ni fichier, ni journal.
+    IFS= read -r MOT || true
+    [ -n "$MOT" ] || { echo "Tape la phrase du disque, ou sa clé de secours." >&2; exit 2; }
+    if printf '%s' "$MOT" | cryptsetup open --type luks2 --key-file - "$dev" "$nom" 2>/dev/null; then
+        MOT=""
+        udevadm settle -t 10 2>/dev/null
+        dire "disque chiffre ouvert"
+        echo "Le disque est ouvert."
+        exit 0
+    fi
+    MOT=""
+    dire "disque chiffre : phrase refusee"
+    echo "Ce n'est ni la bonne phrase, ni la clé de secours." >&2
+    exit 4
+    ;;
+verrouiller)
+    chiffre_ouvert "$dev" || { echo "Ce disque n'est pas chiffré." >&2; exit 2; }
+    case "$(monte_ou "$dev")" in
+        ""|"$RACINE"/*) ;;
+        *) echo "Ce disque sert en ce moment : il reste ouvert." >&2; exit 3 ;;
+    esac
+    umount "$(point "$dev")" 2>/dev/null
+    cryptsetup close "$(basename "$dev")" 2>/dev/null || { echo "Ce disque sert encore : ferme les fenêtres ouvertes dessus." >&2; exit 3; }
+    dire "disque chiffre referme"
+    echo "Le disque est refermé."
+    exit 0
+    ;;
 verifier)
     # fsck sur une partition montée l'abîmerait : on refuse.
     if [ -n "$(monte_ou "$dev")" ]; then
@@ -203,6 +287,7 @@ mdp)
     exit 0
     ;;
 noyau)
+    bon_nom "$dev" || exit 1
     monter_rw "$dev" || exit 1
     dans update-initramfs -u -k all || exit 1
     dans update-grub || exit 1
@@ -210,6 +295,7 @@ noyau)
     exit 0
     ;;
 demarrage)
+    bon_nom "$dev" || exit 1
     monter_rw "$dev" || exit 1
     if [ -d /sys/firmware/efi ]; then
         [ -n "$(efi_de "$dev")" ] || { echo "Aucune partition EFI sur ce disque." >&2; exit 1; }

@@ -465,6 +465,7 @@ fn main() {
             installation::installation_lire,
             installation::installation_lancer,
             installation::installation_redemarrer,
+            installation::installation_secours,
             premier::premier_infos,
             premier::premier_dire,
             premier::premier_pret,

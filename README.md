@@ -140,6 +140,13 @@ Every image is **built, booted and photographed by a machine** before it is publ
 
 <br>
 
+> **Installed grenOS before 2 December 2026 and it no longer finds updates?** Open a terminal and run these two lines, once:
+> ```bash
+> curl -fsSLo passer.sh https://raw.githubusercontent.com/Grenofar/grenOS/main/scripts/passer-a-github.sh
+> sudo sh passer.sh
+> ```
+> They change the update address, check the key, then update your PC.
+
 ## 💬 Join the community
 
 <div align="center">

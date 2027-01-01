@@ -15,3 +15,12 @@ if [ "$(sed -n 3p /etc/adjtime 2>/dev/null)" != "LOCAL" ]; then
     exit 1
 fi
 echo "grenos: dernier mot : l horloge de la carte mere reste a l heure de Windows (LOCAL)"
+
+# Rien de la construction ne reste chez root : un trousseau gpg y partait avec
+# l'image, différent à chaque construction (1er janvier 2027).
+if [ -e /root/.gnupg ]; then
+    echo "grenos: /root/.gnupg est reste dans l image : un programme de la construction a lance gpg sans GNUPGHOME" >&2
+    ls -la /root/.gnupg >&2
+    exit 1
+fi
+echo "grenos: dernier mot : aucun trousseau de construction dans l image"

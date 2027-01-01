@@ -183,6 +183,11 @@ jobs:
         run: sh linux/tools/essai-mot-de-passe.sh
       # La vraie regle polkit, executee dans un faux polkit : ce qu elle donne,
       # et a qui. Un compte avec mot de passe n a rien sans le taper.
+      - name: La phrase du disque arrive intacte, 10 cas
+        run: sh linux/tools/essai-phrase.sh
+      # Les PC d avant le 2 decembre lisent encore Supabase, bloque.
+      - name: Un vieux PC passe sur GitHub, 12 cas
+        run: sh linux/tools/essai-passer-a-github.sh
       - name: La regle polkit ne donne que ce qu elle dit, 58 cas
         run: node linux/tools/essai-polkit.mjs
       # 1er janvier : la cle qui signe les mises a jour peut changer sans
