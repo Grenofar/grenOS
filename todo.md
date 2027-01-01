@@ -90,7 +90,7 @@ et l'ordre de travail (en fin de fichier) est public, donc discutable.
 
 | # | Demande | État |
 |---|---|---|
-| D1 | **Pare-feu** | **[écrit]** (18 novembre) — ufw livré ; activé au premier démarrage par le parcours Dev (entrant refusé, sortant permis). Hors Dev : un interrupteur dans Réglages › Sécurité (26 décembre), éteint par défaut ; il refuse de s'allumer sur un serveur GrenServeurs, dont il couperait les PC |
+| D1 | **Pare-feu** | **[écrit]** (18 novembre) — ufw livré ; activé au premier démarrage par le parcours Dev (entrant refusé, sortant permis). Allumé aussi au premier démarrage d'un grenOS neuf (1er janvier), et un interrupteur dans Réglages › Sécurité (26 décembre) pour les machines d'avant ; il refuse de s'allumer sur un serveur GrenServeurs, dont il couperait les PC |
 | D2 | **Validation stricte des paquets** réseau | [à faire] |
 | D3 | Protection contre le **déni de service** | **[écrit]** (18 nov.) — `/etc/sysctl.d/50-grenos-durcissement.conf` : SYN cookies, pas de réponse aux diffusions. Rien ne mesure encore une vraie inondation |
 | D4 | Protection contre l'**usurpation ARP** | **[écrit], partiel** (18 nov.) — filtre de chemin inverse (lâche, pour ne pas casser WireGuard), ARP limité à la bonne carte, redirections ICMP refusées. Aucun réglage du noyau n'empêche l'usurpation ARP sur un réseau partagé : c'est le pare-feu et le VPN qui protègent, et c'est écrit dans le fichier |

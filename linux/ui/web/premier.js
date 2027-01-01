@@ -449,7 +449,8 @@
       ["bouclier", "Secure Boot", sb, sb === "actif" ? "alerte" : ""],
       ["maj", "Mises à jour automatiques", R.majs === "automatiques" ? "activées" : "au choix", R.majs === "automatiques" ? "ok" : ""],
       ["oeil", "Antivirus", "ClamAV, installé", "ok"],
-      ["cadenas", "Chiffrement du disque", "se décide à l'installation sur disque", ""],
+      ...(R.parcours === "dev" || infos.sur_cle ? [] : [["bouclier", "Pare-feu", "allumé", "ok"]]),
+      ["cadenas", "Chiffrement du disque", infos.chiffre ? "activé" : "se décide à l'installation sur disque", infos.chiffre ? "ok" : ""],
     ];
     return [entete("Sécurité", "Protégeons votre ordinateur", infos.secure_boot_phrase),
       el("div.carte.verre.lignes", ...lignes.map(([i, n, v, genre]) =>
@@ -515,7 +516,7 @@
   ecrans["pare-feu"] = () => [
     entete("Réseau", "Pare-feu", "ufw : les connexions sortantes passent, les entrantes sont refusées sauf celles que tu ouvres."),
     groupe("parefeu", [
-      { valeur: "actif", icone: "bouclier", titre: "Activé (recommandé)", note: "Refuser tout ce qui arrive sans y avoir été invité. « sudo ufw allow 22 » ouvre un port." },
+      { valeur: "actif", icone: "bouclier", titre: "Activé (recommandé)", note: "Refuser ce qui arrive d'ailleurs, sauf GrenLink, KDE Connect et Steam depuis ta maison. « sudo ufw allow 22 » ouvre un port." },
       { valeur: "non", icone: "retour", titre: "Désactivé", note: "Tout ce qui écoute sur la machine est joignable depuis le réseau." },
     ], { colonnes: "deux-col" }),
   ];

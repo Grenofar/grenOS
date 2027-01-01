@@ -108,6 +108,25 @@ fn regler_sauvegardes(mode: &str) {
     dire(&format!("premier : sauvegardes quotidiennes vers disque externe{}", if ok { "" } else { " — minuteur REFUSE" }));
 }
 
+/// Faut-il allumer le pare-feu ? OUI par défaut sur un grenOS qui vient d'être
+/// installé (1er janvier 2027) : rien n'y sert encore à personne, donc rien
+/// n'est coupé. Le parcours Dev peut le refuser. Sur la clé d'essai, seulement
+/// s'il est demandé. Les machines déjà installées, elles, ne bougent pas : un
+/// pare-feu qui apparaît avec une mise à jour couperait un PC devenu serveur.
+fn parefeu_voulu(reponses: &BTreeMap<String, String>, sur_cle: bool) -> bool {
+    let dev = reponses.get("parcours").is_some_and(|p| p == "dev");
+    if dev { reponses.get("parefeu").is_none_or(|p| p == "actif") } else { !sur_cle }
+}
+
+/// Le même geste que Réglages › Sécurité : entrant refusé, sauf ce qui vient
+/// des appareils de la maison (GrenLink, KDE Connect, Steam).
+fn regler_parefeu(reponses: &BTreeMap<String, String>) {
+    if parefeu_voulu(reponses, crate::systeme::sur_cle()) {
+        let ok = reussit("/usr/lib/grenos/grenos-parefeu", &["activer"]);
+        dire(&format!("premier : pare-feu {}", if ok { "actif, entrant refuse" } else { "PAS active (ufw a refuse)" }));
+    }
+}
+
 /// I17 — ce que le parcours Dev choisit en plus, appliqué pour de vrai. Les
 /// écrans ne sont montrés qu'en Dev ; on n'applique rien hors de ce parcours,
 /// même si une valeur par défaut traîne dans les réponses.
@@ -116,14 +135,6 @@ fn regler_dev(reponses: &BTreeMap<String, String>) {
         return;
     }
     let v = |c: &str, d: &str| reponses.get(c).cloned().unwrap_or_else(|| d.to_string());
-
-    // Le pare-feu : ufw, entrant refusé, sortant permis.
-    if v("parefeu", "actif") == "actif" {
-        let ok = reussit("ufw", &["default", "deny", "incoming"])
-            && reussit("ufw", &["default", "allow", "outgoing"])
-            && reussit("ufw", &["--force", "enable"]);
-        dire(&format!("premier : pare-feu {}", if ok { "actif, entrant refuse" } else { "PAS active (ufw a refuse)" }));
-    }
 
     // Les journaux : une taille et une durée, dans un fichier qui passe après
     // le nôtre (10-grenos-persistant.conf) et l'emporte donc.
@@ -442,6 +453,7 @@ pub async fn premier_terminer(
     etape(3);
     regler_majs(reponses.get("majs").map(|s| s.as_str()).unwrap_or("automatiques"));
     regler_sauvegardes(reponses.get("sauvegardes").map(|s| s.as_str()).unwrap_or("non"));
+    regler_parefeu(&reponses);
     regler_dev(&reponses);
     garder_choix(&reponses);
     etape(4);
@@ -563,6 +575,19 @@ pub async fn reseau_connecter(nom: String, mot_de_passe: Option<String>) -> Resu
 #[cfg(test)]
 mod essais {
     use outils::premier::preinstallation_de;
+
+    #[test]
+    fn le_parefeu_s_allume_sur_un_disque_neuf() {
+        let r = |paires: &[(&str, &str)]| paires.iter().map(|(c, v)| (c.to_string(), v.to_string())).collect::<BTreeMap<_, _>>();
+        for parcours in ["rapide", "personnalise"] {
+            assert!(parefeu_voulu(&r(&[("parcours", parcours)]), false));
+            assert!(!parefeu_voulu(&r(&[("parcours", parcours)]), true), "pas sur la clé");
+            // Une réponse d'un écran que ce parcours ne montre pas ne compte pas.
+            assert!(parefeu_voulu(&r(&[("parcours", parcours), ("parefeu", "non")]), false));
+        }
+        assert!(parefeu_voulu(&r(&[("parcours", "dev"), ("parefeu", "actif")]), true));
+        assert!(!parefeu_voulu(&r(&[("parcours", "dev"), ("parefeu", "non")]), false), "le choix de la personne");
+    }
 
     #[test]
     fn le_mot_de_passe_est_obligatoire_sur_un_disque() {

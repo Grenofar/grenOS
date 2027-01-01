@@ -1,9 +1,8 @@
 #!/bin/sh
 # Le pare-feu de grenOS, allumé ou éteint depuis Réglages › Sécurité
-# (26 décembre). ufw est dans l'image depuis novembre, mais seul le parcours
-# Dev du premier démarrage l'allumait ; ailleurs, il fallait connaître gufw.
+# (26 décembre), et au premier démarrage d'un grenOS neuf (1er janvier 2027).
 #
-# RIEN NE L'ALLUME TOUT SEUL. Un PC peut être un serveur (GrenServeurs), servir
+# UNE MISE À JOUR NE L'ALLUME JAMAIS. Un PC déjà installé peut être un serveur (GrenServeurs), servir
 # un jeu en réseau local ou partager un dossier : un pare-feu qui apparaît avec
 # une mise à jour couperait tout cela sans rien dire. C'est donc un choix.
 #

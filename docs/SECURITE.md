@@ -44,8 +44,14 @@ de sécurité arrive par là, pas par une image refaite pour une version ancienn
 
 ## Ce que grenOS durcit déjà, pour situer un signalement
 
-- le pare-feu `ufw` : entrant refusé, allumé par le parcours Dev ou par
-  l'interrupteur de Réglages › Sécurité (éteint sinon) ;
+- un mot de passe, toujours, sur un grenOS installé : `sudo` et `polkit` le
+  demandent ;
+- le pare-feu `ufw` : entrant refusé, allumé au premier démarrage d'un grenOS
+  neuf. Une machine installée avant le 1er janvier 2027 garde son réglage :
+  l'interrupteur est dans Réglages › Sécurité ;
+- GrenLink n'ouvre aucun port avant qu'on l'allume ;
+- AppArmor chargé, avec les profils des paquets Debian. Ni les jeux ni Firefox
+  ne sont enfermés par lui ;
 - `/etc/sysctl.d/50-grenos-durcissement.conf` : SYN cookies, filtre de chemin
   inverse, redirections ICMP refusées, adresses du noyau masquées, `ptrace`
   limité aux enfants, eBPF réservé à root ;
