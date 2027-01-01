@@ -23,6 +23,21 @@ est écrite dans le fichier que la branche peut réécrire.
 environnement, ou qui nomme une action par une étiquette (`@v4`) au lieu de son
 empreinte. Il tourne à chaque envoi (`securite.yml`).
 
+## Vérifier une image téléchargée
+
+Chaque version publiée porte `SHA256SUMS.asc` : les empreintes de l'image et de
+la machine VirtualBox, signées par la clé des mises à jour.
+
+```sh
+curl -LO https://github.com/Grenofar/grenOS/releases/download/depot-apt/grenos-apt.asc
+gpg --import grenos-apt.asc
+gpg --decrypt SHA256SUMS.asc | sha256sum -c --ignore-missing
+```
+
+Il faut lire « Good signature » **et** « OK » ou « Réussi » à côté du fichier. Une
+fois, compare l'empreinte de la clé à celle d'un grenOS déjà installé
+(`gpg --show-keys /usr/share/keyrings/grenos-apt.gpg`).
+
 ## La mise en place, une seule fois
 
 1. `sh scripts/proteger-depot.sh` montre ce qui va changer ;
