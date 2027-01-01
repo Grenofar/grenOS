@@ -34,7 +34,7 @@
 <tr>
 <td align="center" width="25%"><h3>🎮</h3><b>All your games</b><br><sub>Steam, Epic, GOG, Roblox, Minecraft, emulators, in one launcher</sub></td>
 <td align="center" width="25%"><h3>🛍️</h3><b>One-click apps</b><br><sub>417 apps in the store, checked at the source</sub></td>
-<td align="center" width="25%"><h3>✨</h3><b>Just type your name</b><br><sub>No password to invent, no partition to choose</sub></td>
+<td align="center" width="25%"><h3>✨</h3><b>Just type your name</b><br><sub>Your name, a password, and you are ready: no partition to choose</sub></td>
 <td align="center" width="25%"><h3>🔒</h3><b>Zero telemetry</b><br><sub>Your data stays on your machine</sub></td>
 </tr>
 </table>
@@ -115,7 +115,7 @@ The taskbar, the menu, the desktop, the file explorer and the settings are **wri
 | Step | How |
 |---|---|
 | **1. Download** | The **[VirtualBox machine](https://grenos.vercel.app/download)** to try it without touching anything, the **ISO** for a USB stick, or the **USB stick maker** for Windows that does everything for you. |
-| **2. Type your name** | The first screen asks for a name: it becomes your account and your home folder. No password to invent. |
+| **2. Type your name** | The first screen asks for a name: it becomes your account and your home folder. Then a password, which protects your PC. |
 | **3. The desktop opens** | Updates then arrive on their own: you never download grenOS again. |
 
 <div align="center">

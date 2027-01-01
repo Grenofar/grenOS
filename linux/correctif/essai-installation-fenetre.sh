@@ -296,6 +296,9 @@ attendre 'installation : page compte' 20
 sleep 2
 # Plus de lobby pour le nommer : le nom se tape ici, champ deja choisi.
 for t in c i; do touche "$t"; done
+# Le mot de passe est obligatoire (1er janvier 2027) ; puis « Ouvrir ma session
+# sans le demander », pour que le bureau du disque s'ouvre tout seul plus bas.
+for t in tab c i tab c i tab spc; do touche "$t"; done
 sleep 2
 voir 4-compte
 double_clic 1067 695                     # Continuer : ne doit PAS installer
@@ -306,7 +309,9 @@ voir 5-resume
 touche ret 4
 [ "$(vu 'installation : lancee sur')" -eq 0 ] || faute "Entree au resume a lance l installation"
 echo "double-clic sur Continuer, puis Entree au resume : rien n est lance"
-double_clic 640 424                      # J ai compris
+# Plus bas depuis le 1er janvier 2027 : le resume dit aussi l ouverture de la
+# session, sur trois lignes.
+double_clic 640 464                      # J ai compris
 sleep 2
 voir 5-resume-compris
 cliquer 1047 695                         # Installer grenOS

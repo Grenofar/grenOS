@@ -207,6 +207,15 @@ lancer_moteur() {
     env GRENOS_IMAGES="$IMAGES" GRENOS_SANS_EFI=1 GRENOS_SANS_NVRAM=1 \
         GRENOS_CLE="$OUT/cle-factice" "$MOTEUR" "$1"
 }
+# Un mot de passe est obligatoire depuis le 1er janvier 2027. Sans MOT_DE_PASSE,
+# la session s'ouvre seule, comme avant ; un moteur d'avant ne connaît pas ce
+# choix, et prend encore « pas de mot de passe ».
+COMPTE_PLAN='{"login": "zoe", "nom": "Zoé", "mot_de_passe": null}'
+if [ -n "$MOT" ]; then
+    COMPTE_PLAN='{"login": "zoe", "nom": "Zoé", "mot_de_passe": "'"$MOT"'"}'
+elif grep -aq ouverture_auto "$MOTEUR"; then
+    COMPTE_PLAN='{"login": "zoe", "nom": "Zoé", "mot_de_passe": "grenos", "ouverture_auto": true}'
+fi
 EMPREINTE=$(lancer_moteur lister | python3 -c '
 import json, sys
 print(next(d["empreinte"] for d in json.load(sys.stdin)["disques"] if d["dev"] == sys.argv[1]))' "$D")
@@ -214,8 +223,8 @@ python3 -c '
 import json, sys
 print(json.dumps({"disque": sys.argv[1], "empreinte": sys.argv[2], "effacer": True, "supprimer": [],
   "zone_mio": None, "taille_mio": 0,
-  "compte": {"login": "zoe", "nom": "Zoé", "mot_de_passe": sys.argv[3] or None},
-  "clavier": {"disposition": "fr", "variante": ""}, "fuseau": "Europe/Paris"}))' "$D" "$EMPREINTE" "$MOT" \
+  "compte": json.loads(sys.argv[3]),
+  "clavier": {"disposition": "fr", "variante": ""}, "fuseau": "Europe/Paris"}))' "$D" "$EMPREINTE" "$COMPTE_PLAN" \
     | lancer_moteur installer > "$OUT/installation.log" 2>&1 \
     || { tail -n 20 "$OUT/installation.log"; rate "l installation a echoue"; fin; }
 udevadm settle || true
@@ -242,7 +251,21 @@ if [ -n "$PAQUETS" ]; then
     dans_le_disque
     mkdir -p "$VU/var/tmp/grenos-maj"
     cp "$PAQUETS"/*.deb "$VU/var/tmp/grenos-maj/"
-    if chroot "$VU" env DEBIAN_FRONTEND=noninteractive sh -c 'dpkg -i /var/tmp/grenos-maj/*.deb' > "$OUT/mise-a-jour.log" 2>&1; then
+    # PAR APT, comme sur un PC (1er janvier 2027), et plus par « dpkg -i » : une
+    # mise à jour peut apporter un paquet neuf (apparmor), qu'apt va chercher.
+    # Le réseau de la machine d'essai, le temps de la mise à jour.
+    DNS="$VU/etc/resolv.conf"
+    if [ -e "$DNS" ] || [ -L "$DNS" ]; then mv "$DNS" "$DNS.essai"; fi
+    cp -L /etc/resolv.conf "$DNS"
+    MAJ='apt-get -q update && apt-get -q -y install /var/tmp/grenos-maj/*.deb'
+    if chroot "$VU" env DEBIAN_FRONTEND=noninteractive sh -c "$MAJ" > "$OUT/mise-a-jour.log" 2>&1; then
+        reussie=oui
+    else
+        reussie=non
+    fi
+    rm -f "$DNS"
+    if [ -e "$DNS.essai" ] || [ -L "$DNS.essai" ]; then mv "$DNS.essai" "$DNS"; fi
+    if [ "$reussie" = oui ]; then
         dire "paquets de ce depot poses sur le disque de la version publiee"
     else
         tail -n 25 "$OUT/mise-a-jour.log"
@@ -498,45 +521,10 @@ else
     fi
 fi
 
-# ================================================ Windows, sans le menu
-# La vraie souris, la vraie fenêtre, polkit, et le micrologiciel qui essaie
-# Windows — un faux, refusé : il doit alors rouvrir grenOS de lui-même.
-if [ "$CORRIGE" = oui ] && [ "$bureau" = oui ]; then
-    etape "Fin de session : Redemarrer sous Windows"
-    ouverte=non
-    for _ in 1 2 3; do
-        touche esc 2
-        touche ctrl-esc 4
-        POINT=$(grep -a 'bouton eteindre en' "$SERIE" | tail -n 1 | tr -d '\r\n' | sed 's/.*en //' || true)
-        if [ -n "$POINT" ]; then
-            python3 "$ECRAN" clic "$QMP" "${POINT%,*}" "${POINT#*,}" 1280 800 > /dev/null || true
-            if attendre 'arret : [0-9]* geste(s)' 20; then ouverte=oui; break; fi
-        fi
-    done
-    if [ "$ouverte" = oui ]; then
-        sleep 4
-        photo 2-fin-de-session
-        # « sendkey » parle en positions QWERTY : le W d'un clavier AZERTY
-        # est la touche z (45069872841 : la fenêtre a reçu un Z).
-        touche z 1
-        if attendre 'BdsDxe: .*Boot[0-9A-F]* "Windows Boot Manager"' 120; then
-            dire "Redemarrer sous Windows : le micrologiciel lance l entree de Windows"
-            if attendre 'BdsDxe: starting Boot[0-9A-F]* "grenOS"' 90 2; then
-                dire "et grenOS reste le demarrage habituel"
-            else
-                rate "apres Windows, grenOS n est plus le demarrage habituel"
-            fi
-            sleep 25
-            photo 3-retour
-        else
-            photo 2-windows-rate
-            rate "Redemarrer sous Windows ne mene pas a Windows"
-        fi
-    else
-        photo 2-sans-fin-de-session
-        rate "Fin de session ne s est pas ouverte"
-    fi
-fi
+# « Redemarrer sous Windows » n'est plus dans Fin de session (arret.rs,
+# plus_de_redemarrage_sous_windows) : l'essai qui cliquait dessus echouait
+# depuis, et cachait les vraies pannes. Windows reste dans le menu de secours.
+
 eteindre
 
 etape "le journal du disque"

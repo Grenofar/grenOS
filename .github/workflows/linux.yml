@@ -33,18 +33,27 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    permissions:
+      contents: write
+    # La clé qui signe les mises à jour vit dans l'environnement
+    # « publication », que GitHub n'ouvre qu'à `main` (docs/PUBLICATION.md). Une
+    # branche n'a pas d'environnement : elle signe avec une clé jetable, et ne
+    # peut pas lire la vraie, même en réécrivant ce fichier.
+    environment: ${{ github.ref == 'refs/heads/main' && 'publication' || '' }}
+    outputs:
+      publiee: ${{ steps.publiee.outputs.etiquette }}
     steps:
       # Le jeton d'écriture du dépôt ne reste PAS dans .git/config (audit du
       # 3 décembre 2026) : ce job exécute le code des branches, qui aurait pu
       # le lire et pousser sur main. Les étapes qui publient le reçoivent
       # elles-mêmes (GH_TOKEN), et ne tournent que sur main.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
@@ -168,11 +177,26 @@ jobs:
         run: sh linux/tools/essai-parefeu-clavier.sh
       - name: Ce qui tourne en administrateur ne se detourne pas, 33 cas
         run: sh linux/tools/essai-securite-admin.sh
+      # 1er janvier : un grenOS installe a toujours un mot de passe, et une
+      # machine d avant en cree un sans jamais se retrouver enfermee dehors.
+      - name: Le mot de passe de la machine, 42 cas
+        run: sh linux/tools/essai-mot-de-passe.sh
+      # La vraie regle polkit, executee dans un faux polkit : ce qu elle donne,
+      # et a qui. Un compte avec mot de passe n a rien sans le taper.
+      - name: La regle polkit ne donne que ce qu elle dit, 58 cas
+        run: node linux/tools/essai-polkit.mjs
+      # 1er janvier : la cle qui signe les mises a jour peut changer sans
+      # laisser une seule machine dehors. De vraies cles, un faux disque.
+      - name: Changer la cle des mises a jour, 12 cas
+        run: sh linux/tools/essai-cle-depot.sh
       # 9 decembre : les programmes Rust de linux/outils (ce qui etait en
       # Python), compiles dans Debian avec le Rust de la construction, et
       # leurs essais (`cargo test`). Avant les essais qui s en servent.
       - name: Les outils Rust (moteur de l installation, Steam, codes Alt...)
         run: sh scripts/construire-outils.sh
+      # 1er janvier : le vrai service, de vraies connexions.
+      - name: GrenLink n ecoute que si on l a allume, 13 cas
+        run: bash linux/tools/essai-grenlink.sh linux/config/includes.chroot/usr/lib/grenos/grenos-grenlink
       # 9 decembre : un seul trousseau, celui qu ouvre la connexion. Les
       # secrets d un ancien trousseau passent dans « login », verifies, dans
       # un trousseau FACTICE (son propre bus, son propre dossier).
@@ -433,6 +457,13 @@ jobs:
           export GNUPGHOME=$(mktemp -d)
           chmod 700 "$GNUPGHOME"
           gpg --batch --quiet --import "$CLE"
+          # LA CLÉ SUIVANTE, s'il y en a une (docs/PUBLICATION.md) : les machines
+          # doivent la connaître AVANT qu'elle ne signe quoi que ce soit.
+          for SUIVANTE in linux/cles-suivantes/*.asc; do
+            [ -f "$SUIVANTE" ] || continue
+            gpg --batch --quiet --import "$SUIVANTE"
+            echo "cle suivante livree avec celle d'aujourd'hui : $SUIVANTE"
+          done
           gpg --batch --export > linux/grenos-apt.gpg
           gpg --batch --armor --export > linux/grenos-apt.asc
           rm -rf "$GNUPGHOME"
@@ -1083,7 +1114,7 @@ jobs:
       - name: Garder les captures
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: grenos-linux-captures
           path: |
@@ -1168,69 +1199,12 @@ jobs:
           echo "stamp=$STAMP" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
 
-      # Le verdict, pour que le Maitre et les taches sachent ou en est une
-      # branche : linux.yml juge l'image comme verify.yml juge le noyau.
-      # Le tableau de bord vit dans Supabase : son silence ne dit rien de
-      # grenOS. Le 2 decembre, le projet bloque (HTTP 402, stockage plein)
-      # faisait rougir toute la construction a cette seule etape.
-      #
-      # SANS SECRET ICI (audit de sécurité du 3 décembre 2026). Ce job exécute
-      # le code de la branche : la clé de service Supabase, qui ouvre toute la
-      # base et le stockage, y était à sa portée. On prépare seulement le
-      # verdict ; c'est le job `verdict`, sur une machine neuve qui n'exécute
-      # rien de la branche, qui l'envoie.
-      - name: Preparer le verdict
-        if: always() && github.ref != 'refs/heads/main'
-        continue-on-error: true
-        env:
-          DOMAIN: linux
-          PROBE: "true"
-          IMAGE: ${{ steps.build.outcome }}
-          BOOT: ${{ steps.boot.outcome }}
-          SCREEN: ${{ steps.boot.outcome }}
-          JOB_STATUS: ${{ job.status }}
-          BRANCH: ${{ github.ref_name }}
-          SHA: ${{ github.sha }}
-          RUNID: ${{ github.run_id }}
-          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          git fetch -q --depth=1 origin main
-          if [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ]; then
-            echo "::notice::Branche identique a main : rien a juger."
-            exit 0
-          fi
-          HEAD_NOW=$(git ls-remote --heads origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)
-          if [ -n "$HEAD_NOW" ] && [ "$HEAD_NOW" != "$GITHUB_SHA" ]; then
-            echo "::notice::Commit remplace : son run rendra le verdict."
-            exit 0
-          fi
-          if [ "$IMAGE" != "success" ]; then
-            ST=failed; FL=compile_error
-          elif [ "$BOOT" != "success" ]; then
-            ST=failed; FL=test_failure
-          elif [ "$JOB_STATUS" = "cancelled" ]; then
-            ST=timeout; FL=""
-          else
-            ST=passed; FL=""
-          fi
-          : > combined.log
-          for f in ecran serial; do
-            [ -f "$RUNNER_TEMP/$f.log" ] && { echo "--- $f ---" >> combined.log; tail -n 60 "$RUNNER_TEMP/$f.log" >> combined.log; }
-          done
-          LOGTXT=$(tail -c 6000 combined.log 2>/dev/null || true)
-          export ST FL LOGTXT
-          mkdir -p verdict
-          python3 scripts/ci-payload.py > verdict/payload.json
-          echo "verdict $ST prepare"
-
-      - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('verdict/payload.json') != ''
-        with:
-          name: verdict
-          path: verdict/payload.json
-          retention-days: 3
+      # Le verdict ne part plus au tableau de bord (1er janvier 2027) : l'envoyer
+      # donnait à chaque branche la clé de service de la base, qui ouvre tout.
+      # La couleur du run suffit à savoir où en est une branche.
 
       - name: Publier la Release
+        id: publiee
         # Rien n'est publie sans les deux preuves : un bureau qui s'ouvre, et
         # une mise a jour qui s'installe depuis notre depot. Une image qu'on ne
         # peut pas mettre a jour obligerait a tout regraver.
@@ -1262,6 +1236,7 @@ jobs:
           # Une seule ligne, sans continuation : c'est elle qui se perd en
           # chemin, et le garde-fou de la premiere etape la reclame.
           gh release create "$TAG" --title "grenOS Linux ${{ steps.vbox.outputs.stamp }}" --notes-file notes.md "dist/$NAME.iso" "dist/$NAME-virtualbox.zip"
+          echo "etiquette=$TAG" >> "$GITHUB_OUTPUT"
 
       # LE JOB DOIT ETRE ROUGE QUAND L IMAGE NE DEMARRE PAS.
       #
@@ -1320,38 +1295,43 @@ jobs:
           # n'aura pas serait une promesse a l'ecran sans rien derriere.
           echo "les cinq preuves sont vertes : rien ne s'oppose a la publication"
 
-  # L'envoi du verdict au tableau de bord, SEUL à voir la clé de service
-  # (3 décembre 2026). Machine neuve, pas de checkout : il ne fait que poser
-  # le JSON préparé par le job `image`. Le contenu vient de la branche, mais
-  # ce n'est que de la donnée — aucun de ses programmes ne tourne ici.
-  verdict:
+  # LES EMPREINTES, SIGNÉES (1er janvier 2027). Les mises à jour étaient signées,
+  # pas l'image : rien ne permettait de vérifier une clé téléchargée ailleurs
+  # que sur GitHub. Le fichier se vérifie avec la clé du dépôt (docs/PUBLICATION.md).
+  #
+  # Un travail À PART, sur une machine neuve : la clé ne doit pas se trouver là où
+  # l'image se construit, avec des centaines de paquets qui s'installent en
+  # administrateur. Il n'exécute rien du dépôt, et n'en récupère rien.
+  signature:
     needs: image
-    if: always() && github.ref != 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.image.outputs.publiee != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    continue-on-error: true
+    timeout-minutes: 10
+    environment: publication
+    permissions:
+      contents: write
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: verdict
-          path: verdict
-      - name: Envoyer le verdict
+      - name: Signer les empreintes de l image
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://tpqzhzuoyqpfairatdrw.supabase.co' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.image.outputs.publiee }}
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
         run: |
-          [ -s verdict/payload.json ] || { echo "pas de verdict prepare"; exit 0; }
-          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "::error::Verdict non transmis : secret SUPABASE_SERVICE_ROLE_KEY absent."
-            exit 1
-          fi
-          code=$(curl -s -o response.json -w '%{http_code}' -X POST \
-            "$SUPABASE_URL/rest/v1/runs" \
-            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
-            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
-            -H "content-type: application/json" \
-            -H "prefer: return=minimal" \
-            --data-binary @verdict/payload.json)
-          echo "verdict : HTTP $code"
-          [ "$code" = "201" ] || { cat response.json; exit 1; }
+          set -eu
+          [ -n "$APT_SIGNING_KEY" ] || { echo "::error::Pas de cle : l'image n'est pas signee."; exit 1; }
+          # L'empreinte que GitHub a calculee sur ce qu'il a RECU.
+          gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets[] | select(.name | test("[.](iso|zip)$")) | (.digest | ltrimstr("sha256:")) + "  " + .name' > SHA256SUMS
+          cat SHA256SUMS
+          [ "$(grep -cE '^[0-9a-f]{64}  grenos-' SHA256SUMS)" -eq 2 ] || { echo "::error::Deux empreintes attendues."; exit 1; }
+          export GNUPGHOME=$(mktemp -d)
+          chmod 700 "$GNUPGHOME"
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --quiet --import
+          gpg --batch --yes --clearsign -o SHA256SUMS.asc SHA256SUMS
+          rm -rf "$GNUPGHOME"
+          # Verifiee comme le fera quelqu'un de mefiant : avec la cle publique.
+          export GNUPGHOME=$(mktemp -d)
+          gh release download depot-apt -p grenos-apt.asc
+          gpg --batch --quiet --import grenos-apt.asc
+          gpg --batch --verify SHA256SUMS.asc
+          gh release upload "$TAG" SHA256SUMS.asc --clobber

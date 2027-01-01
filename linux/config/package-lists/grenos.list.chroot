@@ -601,6 +601,18 @@ gnome-firmware
 ## C'est la page Securite qui le demande, une fois, en le disant.
 clamav
 clamav-freshclam
+
+## APPARMOR (évalué le 17 décembre, posé le 1er janvier 2027). Le noyau l'a
+## (Debian comme celui d'Ubuntu, signé, du pilote NVIDIA), mais
+## `--apt-recommends false` laissait de côté le paquet qu'il recommande : aucun
+## profil n'était chargé, même ceux que nos paquets livrent.
+## Lu dans apparmor 4.1.0-1 (le .deb) : 99 profils, 75 en `unconfined` (dont
+## steam et flatpak : ils n'enferment rien), 19 en `complain` (dont Xorg : ils
+## notent, ne refusent rien), 3 appliqués mais sans chemin. Son service ne
+## tourne pas sur la clé. CE QUE ÇA APPORTE VRAIMENT, sans l'enjoliver : le
+## profil de freshclam, et celui de chaque paquet Debian qui en a un. Ni les
+## jeux ni Firefox ne sont enfermés par lui.
+apparmor
 clamtk
 
 ## C1 — « a chaque installation de pilote, de mise a jour de noyau ou d'OS,

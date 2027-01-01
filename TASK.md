@@ -1,39 +1,27 @@
 # TASK.md — ce qui est planifié, dans l'ordre
 
-> Tenu par Claude. Mis à jour le 2026-12-09. Une session qui reprend
+> Tenu par Claude. Mis à jour le 2027-01-01. Une session qui reprend
 > le travail lit d'abord ce fichier, puis `CLAUDE.md` (local, RÈGLE N°1 :
 > plug and play pour un non-développeur).
 >
 > Le 9 décembre, Grenofar a fait retirer tout le reste : il ne reste ici que
 > Supabase et ce qui en dépend. L'historique est dans Git.
 
-## EN COURS — 9 décembre : plus aucun processus Python, tout en Rust
+## EN COURS — 1er janvier 2027 : l'audit de sécurité
 
-Branche `claude/tout-en-rust`. Demande de Grenofar : « pour la prochaine
-maj, qu'il n'y ait plus aucun processus Python, l'intégralité est en Rust »,
-et l'installateur doit savoir réduire Windows pour s'installer sur le même
-disque (Calamares le savait).
-
-FAIT et poussé (10 décembre, 8 h) sur claude/tout-en-rust : installateur
-(réduire Windows), Steam/Sober, alt-codes, navigateur, epic, écran,
-Réglages/Fichiers, secours du premier démarrage (GTK natif, NON essayé en VM),
-pont de grenos-ui, maj-notifier/-nouveautes, trousseau, vidéo, gren, grenget,
-GrenShell, grenos-preuve/-ecran-libre/-disposer-ecrans sans python3 inline,
-clés d'accès (démon de session + relais uhid ; magasin compatible),
-grenos-capture, grenos-mcp + curseur (natif), grenos-cles-acces-fenetre
-(QR, BlueZ par GIO, tunnel caBLE : Noise et QR comparés octet par octet au
-Python ; NON essayé avec un vrai téléphone). PR #21 (thème clair) fusionnée ;
-PR #22 (Alt+Tab, branche claude/alt-tab) en CI.
+Fait (branche `claude/securite-janvier`) : mot de passe obligatoire sur un
+grenOS installé, règle polkit réduite, GrenLink éteint par défaut, pare-feu sur
+un grenOS neuf, AppArmor, flux GitHub et clé de signature.
 
 RESTE :
-1. Essayer la connexion par téléphone (QR) sur un vrai site. temprep est en
-   Rust (OpenSSL, même protocole : essayé ici dans les deux sens avec le Python).
-2. grenosui.py : déplacer palettes NUIT/JOUR, ACCENTS et MODELE hors de Python
-   (linux/natif/src/theme.rs et grenos-ui le lisent par include_str!).
-3. verif-style.py et verif-commandes.py tournent à la CONSTRUCTION
-   (hook 0100), pas sur la machine.
-4. python3 reste dans l'image : ufw et les hooks de construction en ont besoin.
-5. CI verte de la branche, PR vers main, fusion, essai sur le PC de Grenofar.
+1. **À la main, par Grenofar** : déplacer les trois secrets dans
+   l'environnement « publication », puis les effacer du dépôt
+   (docs/PUBLICATION.md). Tant que ce n'est pas fait, une branche les lit encore.
+2. Le chiffrement du disque dans NOTRE installateur (Calamares seul l'a).
+3. L'app iPhone GrenLink doit envoyer son jeton avec les fichiers : en
+   attendant, le PC demande à chaque envoi.
+4. X11 : tout programme de la session lit le clavier, donc le mot de passe.
+   Aucun réglage ne le corrige ; il faudrait passer à Wayland.
 
 ## Supabase
 

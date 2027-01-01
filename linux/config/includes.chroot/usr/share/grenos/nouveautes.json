@@ -2,6 +2,27 @@
   "lisez-moi": "Les nouveautés de grenOS, la plus récente en premier. Chaque mise à jour publiée emporte ce fichier (dans le paquet, et à côté du dépôt APT) : ce qui est en ligne et pas encore sur la machine, c'est ce qu'apporte la mise à jour qui attend. Ajouter une entrée EN TÊTE à chaque changement visible ; un « id » ne change jamais ; « genre » vaut « nouveaute » ou « correctif ». Écrit pour la personne, pas pour un développeur.",
   "nouveautes": [
     {
+      "id": "2027-01-01-pare-feu",
+      "date": "2027-01-01",
+      "genre": "nouveaute",
+      "titre": "Le pare-feu s'allume sur un grenOS neuf",
+      "texte": "Un grenOS qu'on vient d'installer refuse maintenant les connexions qui arrivent d'ailleurs, sauf GrenLink, KDE Connect et Steam depuis ta maison. Sur ton PC, rien ne change tout seul : si tu ne l'as pas encore fait, allume-le dans Réglages › Sécurité."
+    },
+    {
+      "id": "2027-01-01-grenlink-eteint",
+      "date": "2027-01-01",
+      "genre": "correctif",
+      "titre": "GrenLink n'écoute que si tu l'allumes",
+      "texte": "GrenLink ouvrait un port sur ton réseau dès l'ouverture de la session, même sans téléphone. Il est maintenant éteint tant que tu ne l'allumes pas dans sa fenêtre ; si tu as déjà appairé un téléphone, il reste allumé. Et quand ton téléphone t'envoie un fichier, ce PC te demande d'abord : clique sur la notification pour le recevoir. Avant, un autre appareil du même Wi-Fi pouvait se faire passer pour lui."
+    },
+    {
+      "id": "2027-01-01-mot-de-passe",
+      "date": "2027-01-01",
+      "genre": "nouveaute",
+      "titre": "Ton PC a maintenant un mot de passe",
+      "texte": "Sans mot de passe, n'importe quel programme pouvait tout changer sur ton PC. Si tu n'en as pas encore, grenOS te demande d'en créer un à l'ouverture de ta session : c'est fait en dix secondes, une seule fois. Ta session peut continuer à s'ouvrir toute seule ; le mot de passe est alors demandé seulement pour installer un logiciel ou changer un réglage important. Tout se change dans Réglages › Compte."
+    },
+    {
       "id": "2026-12-30-sbox-editeur",
       "date": "2026-12-30",
       "genre": "nouveaute",

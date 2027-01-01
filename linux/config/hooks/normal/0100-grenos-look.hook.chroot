@@ -482,9 +482,16 @@ except OSError:
     print("grenos: la regle d'administration est absente", file=sys.stderr)
     sys.exit(1)
 
-# Les prefixes de la liste « permis », tels qu'ils sont ecrits.
-bloc = texte.split("var permis = [", 1)[1].split("]", 1)[0]
-prefixes = re.findall(r'"([^"]+)"', bloc)
+# Les deux listes (1er janvier 2027) : la clé d'essai, et le passage d'une
+# machine sans mot de passe. Les commentaires ne comptent pas.
+prefixes = []
+for liste in ("CLE", "PASSAGE"):
+    bloc = texte.split("var %s = [" % liste, 1)[1].split("\n];", 1)[0]
+    noms = re.findall(r'"([^"]+)"', re.sub(r"//.*", "", bloc))
+    if not noms:
+        print("grenos: la liste %s est vide" % liste, file=sys.stderr)
+        sys.exit(1)
+    prefixes += [n for n in noms if n not in prefixes]
 if not prefixes:
     print("grenos: aucune action permise : la regle ne sert a rien", file=sys.stderr)
     sys.exit(1)

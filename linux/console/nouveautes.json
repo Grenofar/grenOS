@@ -2,6 +2,12 @@
   "lisez-moi": "Les nouveautés de grenOS Console, la plus récente en premier. À part de celles de grenOS : une mise à jour de la Console est un paquet à elle (grenos-console), publié seul. Ajouter une entrée EN TÊTE avec la nouvelle version de VERSION. Écrit pour la personne.",
   "nouveautes": [
     {
+      "version": "0.7.1",
+      "date": "2027-01-01",
+      "titre": "Une mise à jour de la Console plus sûre",
+      "texte": "Un programme malveillant lancé dans ta session pouvait glisser son propre fichier dans la mise à jour de la Console, sous une demande de mot de passe qui avait l'air normale. C'est fermé : celui qui installe va maintenant chercher lui-même la version publiée et la vérifie."
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-22",
       "titre": "Se connecter avec Discord",

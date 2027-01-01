@@ -18,12 +18,15 @@ on:
       - ".github/workflows/pilote-signe.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   essai:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Outils
         run: |
           sudo apt-get update -qq
@@ -51,7 +54,7 @@ jobs:
         variante: ["620-open", "580", "passage"]
     name: installe (${{ matrix.variante }})
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Outils
         run: |
           sudo apt-get update -qq
@@ -72,7 +75,7 @@ jobs:
         run: |
           sudo tail -n 80 "$RUNNER_TEMP/installe/bouton.log" || true
           sudo grep -a SONDE "$RUNNER_TEMP/installe/serie.log" || sudo tail -c 6000 "$RUNNER_TEMP/installe/serie.log" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: pilote-signe-installe-${{ matrix.variante }}

@@ -179,63 +179,41 @@ pub async fn reglages_reseau() -> String {
 
 // ---- Compte ------------------------------------------------------------------
 
-const COMPTE: &str = "/usr/lib/grenos/grenos-compte";
-
-fn login() -> String {
-    crate::systeme::identite()["login"].clone()
-}
+use crate::mot_de_passe::{en_root, login, mot_ouverture, ouverture_auto, protege, refus};
 
 #[tauri::command]
 pub async fn reglages_compte() -> Value {
-    // `passwd -S` lit la base des mots de passe : en root, sans rien demander
-    // tant qu'aucun mot de passe n'existe. S'il refuse, c'est qu'il y en a un.
     let qui = login();
-    let s = Command::new("sudo").args(["-n", "passwd", "-S", &qui]).output();
-    let protege = match s {
-        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).split_whitespace().nth(1) == Some("P"),
-        _ => true,
-    };
     let id = crate::systeme::identite();
-    json!({ "protege": protege, "adresse": crate::systeme::adresse(), "nom": id["nom"] })
-}
-
-fn en_root(arguments: &[&str], entree: &str) -> Result<(), String> {
-    use std::io::Write;
-    let p = privilegie();
-    let mut c = Command::new(&p[0]);
-    c.args(&p[1..]).arg(COMPTE).args(arguments).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
-    let mut enfant = c.spawn().map_err(|e| e.to_string())?;
-    if let Some(mut e) = enfant.stdin.take() {
-        let _ = e.write_all(entree.as_bytes());
-    }
-    let fin = enfant.wait_with_output().map_err(|e| e.to_string())?;
-    if fin.status.success() {
-        Ok(())
-    } else {
-        let t = String::from_utf8_lossy(&fin.stderr).trim().to_string();
-        Err(if t.is_empty() { "Le système a refusé.".into() } else { t })
-    }
+    json!({ "protege": protege(&qui), "auto": ouverture_auto(&qui), "cle": crate::systeme::sur_cle(),
+            "adresse": crate::systeme::adresse(), "nom": id["nom"] })
 }
 
 #[tauri::command]
 pub async fn reglages_mot_de_passe(premier: String, second: String) -> Result<String, String> {
-    if premier.chars().count() < 4 {
-        return Err("Quatre caractères au minimum.".into());
+    if let Some(souci) = refus(&premier, &second) {
+        return Err(souci.into());
     }
-    if premier != second {
-        return Err("Les deux ne sont pas identiques.".into());
-    }
-    if premier.contains('\n') {
-        return Err("Un mot de passe tient sur une ligne.".into());
-    }
-    en_root(&["definir", &login()], &format!("{premier}\n"))?;
-    Ok("C'est fait. Il sera demandé à la prochaine ouverture.".into())
+    // L'ouverture de la session reste comme elle est : c'est un autre choix.
+    let qui = login();
+    en_root(&["definir", &qui, mot_ouverture(ouverture_auto(&qui))], &format!("{premier}\n"))?;
+    Ok("C'est fait : le nouveau mot de passe sert dès maintenant.".into())
 }
 
+/// Sur la clé d'essai seulement : un grenOS installé garde un mot de passe
+/// (1er janvier 2027), et `grenos-compte` le refuse aussi.
 #[tauri::command]
 pub async fn reglages_retirer_mot_de_passe() -> Result<String, String> {
     en_root(&["effacer", &login()], "")?;
     Ok("Retiré : la session s'ouvrira toute seule.".into())
+}
+
+/// La session s'ouvre-t-elle toute seule ? Le mot de passe, lui, reste.
+#[tauri::command]
+pub async fn reglages_ouverture(auto: bool) -> Result<String, String> {
+    en_root(&["ouverture", &login(), mot_ouverture(auto)], "")?;
+    Ok(if auto { "Ta session s'ouvrira toute seule au démarrage. Le mot de passe reste demandé pour administrer." }
+       else { "Le mot de passe sera demandé à chaque démarrage." }.into())
 }
 
 // ---- Apparence -----------------------------------------------------------------

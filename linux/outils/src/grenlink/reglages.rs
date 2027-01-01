@@ -20,6 +20,10 @@ pub struct Telephone {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Reglages {
+    /// GrenLink écoute-t-il le réseau ? Éteint tant que la personne ne l'a pas
+    /// allumé (1er janvier 2027). Absent : voir `est_actif`.
+    #[serde(default)]
+    pub actif: Option<bool>,
     /// Le réveil par le réseau (Wake-on-LAN). Désactivé par défaut.
     #[serde(default)]
     pub reveil: bool,
@@ -42,7 +46,16 @@ fn mode_par_defaut() -> String {
 
 impl Default for Reglages {
     fn default() -> Self {
-        Reglages { reveil: false, tous: false, claude: false, claude_mode: mode_par_defaut(), telephones: Vec::new() }
+        Reglages { actif: None, reveil: false, tous: false, claude: false, claude_mode: mode_par_defaut(), telephones: Vec::new() }
+    }
+}
+
+impl Reglages {
+    /// Qui s'en sert déjà le garde : un téléphone appairé, ou « Recevoir de
+    /// tous » coché, veut dire que la personne a ouvert GrenLink et l'a voulu.
+    /// Partout ailleurs, aucun port ne s'ouvre.
+    pub fn est_actif(&self) -> bool {
+        self.actif.unwrap_or(self.tous || !self.telephones.is_empty())
     }
 }
 
@@ -190,6 +203,14 @@ mod essais {
         assert_eq!(telephone_du_jeton(&r, &jeton).unwrap().nom, "Loutre Calme");
         assert!(telephone_du_jeton(&r, "faux").is_none());
         assert!(!r.claude && !r.reveil, "tout est désactivé par défaut");
+        assert!(!Reglages::default().est_actif(), "rien n'écoute avant qu'on l'allume");
+        assert!(r.est_actif(), "un téléphone déjà appairé continue de marcher");
+        assert!(!Reglages { actif: Some(false), ..r.clone() }.est_actif(), "éteint, même avec un téléphone");
+        assert!(Reglages { actif: Some(true), ..Reglages::default() }.est_actif());
+        // Un fichier de réglages d'avant, sans ce champ.
+        let avant: Reglages = serde_json::from_str(r#"{"tous":true,"telephones":[]}"#).unwrap();
+        assert!(avant.est_actif());
+        assert!(!serde_json::from_str::<Reglages>("{}").unwrap().est_actif());
         // Cinq mauvais essais : le code ne vaut plus.
         let c = nouveau_code();
         for _ in 0..ESSAIS_MAX {

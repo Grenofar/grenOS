@@ -1,16 +1,11 @@
-# State of grenOS Linux
+# Où en est grenOS
 
-**Date:** 2026-10-15 14:31 UTC
-**Mission:** grenOS Linux: the look, the store and the updates
-**Token budget:** 2,573,579 / 20,000,000 tokens used
+Ce fichier était tenu par la fabrique d'agents, arrêtée depuis l'automne 2026 :
+il décrivait le 15 octobre. L'état du projet se lit ailleurs, là où il se met à
+jour tout seul ou avec le code :
 
-## Current Status
-- **Completed:**
-  - `linux/tools/verif-catalogue.py`: Python 3 guard validating `linux/data/catalogue.json` (task `79bf6866`).
-  - `docs/SECURITE.md`: Security vulnerability reporting instructions (task `a8de6872`).
-  - `docs/DEVELOPPEUR.md`: Developer guide for building and testing grenOS Linux (task `1f20af51`).
-- **Blocked:**
-  - Task `e64ec2d3` (adding 21 applications to `linux/data/catalogue.json`) failed with `spec_gap` because the application list was missing from the prompt context.
-
-## Next Steps
-- Awaiting human input with the 21 pre-verified application IDs and metadata to re-dispatch the catalogue enrichment task.
+- ce qui est publié : `linux/config/includes.chroot/usr/share/grenos/nouveautes.json` ;
+- ce qui est fait, prouvé ou seulement écrit : `todo.md`
+  (`python3 linux/tools/compter-todo.py` compte) ;
+- ce qui est en cours : `TASK.md` ;
+- la sécurité : `docs/SECURITE.md` et `docs/PUBLICATION.md`.

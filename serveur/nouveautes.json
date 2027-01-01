@@ -2,6 +2,12 @@
   "lisez-moi": "Les nouveautés de grenOS Serveur et de GrenServeurs, à eux : ni celles de grenOS, ni celles de la Console. La première entrée porte la version de serveur/VERSION (serveur.yml le vérifie) et devient le texte de la publication.",
   "nouveautes": [
     {
+      "version": "0.6.1",
+      "date": "2027-01-01",
+      "titre": "Sous Windows, GrenServeurs se protège mieux",
+      "texte": "Sous Windows, GrenServeurs lançait PowerShell et les outils du système par leur seul nom. Un faux « powershell.exe » déposé dans Téléchargements, à côté de lui, aurait pris leur place, avec les droits d'administrateur. Il les lance maintenant par leur chemin complet. Rien ne change sur les serveurs eux-mêmes."
+    },
+    {
       "version": "0.6.0",
       "date": "2026-12-23",
       "titre": "L'aperçu : tes requêtes, la place et le temps, en un coup d'œil",

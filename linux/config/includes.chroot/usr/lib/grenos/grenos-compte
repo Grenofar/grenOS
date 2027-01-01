@@ -1,90 +1,132 @@
 #!/bin/sh
-# Mettre ou retirer le mot de passe de la machine. Lancé en root par les
-# Réglages, jamais directement.
+# Le mot de passe de la machine, et l'ouverture de la session. Lancé en root
+# par les Réglages, l'installateur et l'assistant, jamais directement.
 #
-# Un mot de passe change trois choses d'un coup, et c'est pour cela qu'elles
-# sont réunies ici : le compte lui-même, l'ouverture automatique de la session
-# (qui n'a plus de sens quand la machine est protégée), et le droit d'installer
-# des logiciels sans rien demander. Les séparer, c'est promettre une protection
-# qui n'en est pas une.
+# UN MOT DE PASSE, TOUJOURS (1er janvier 2027). Jusqu'ici, une machine sans mot
+# de passe laissait TOUT programme de la session devenir administrateur sans
+# que personne ne tape rien (sudo NOPASSWD). Un grenOS installé a désormais un
+# mot de passe, demandé pour administrer.
 #
-#   grenos-compte definir <compte>   # le mot de passe arrive sur l'entrée
+# DEUX CHOSES QUI N'EN FAISAIENT QU'UNE. Poser un mot de passe coupait aussi
+# l'ouverture automatique de la session : c'est ce qui faisait refuser le mot
+# de passe. On peut maintenant garder la session qui s'ouvre seule, et n'avoir
+# à le taper que pour administrer.
+#
+#   grenos-compte definir <compte> [auto|demander]
+#         le mot de passe arrive sur l'entrée ; « demander » (par défaut) : il
+#         est demandé aussi à l'ouverture de la session
+#   grenos-compte ouverture <compte> auto|demander
+#         seulement l'ouverture de la session
 #   grenos-compte effacer <compte>
+#         sur la clé d'essai seulement : un grenOS installé refuse
+#
+# GRENOS_RACINE, GRENOS_LIGNE et GRENOS_PATH : pour l'essai
+# (linux/tools/essai-mot-de-passe.sh). sudo et pkexec les retirent.
 
 set -eu
+PATH="${GRENOS_PATH:-/usr/sbin:/usr/bin:/sbin:/bin}"
 
 ACTION="${1:-}"
 COMPTE="${2:-}"
+SESSION="${3:-}"
+R=${GRENOS_RACINE:-}
+LIGNE=${GRENOS_LIGNE:-/proc/cmdline}
 # LightDM lit lightdm.conf en dernier : c'est lui qui decide.
-AUTO=/etc/lightdm/lightdm.conf
-AUTOD=/etc/lightdm/lightdm.conf.d/60-grenos.conf
-SUDO=/etc/sudoers.d/grenos-identite
+AUTO=$R/etc/lightdm/lightdm.conf
+AUTOD=$R/etc/lightdm/lightdm.conf.d/60-grenos.conf
+SUDO=$R/etc/sudoers.d/grenos-identite
+SANS_MDP=${GRENOS_SANS_MDP:-/usr/lib/grenos/grenos-sans-mdp}
 
-if [ -z "$ACTION" ] || [ -z "$COMPTE" ]; then
-    echo "usage: grenos-compte definir|effacer <compte>" >&2
+usage() {
+    echo "usage: grenos-compte definir <compte> [auto|demander] | ouverture <compte> auto|demander | effacer <compte>" >&2
     exit 2
-fi
+}
+[ -n "$ACTION" ] && [ -n "$COMPTE" ] || usage
+# Le nom va dans sudoers et dans lightdm.conf : rien d'autre qu'un nom.
+case "$COMPTE" in -*|*[!a-z0-9_-]*) echo "Ce nom de compte est refusé." >&2; exit 2 ;; esac
+case "$SESSION" in ''|auto|demander) ;; *) usage ;; esac
 
 if ! getent passwd "$COMPTE" >/dev/null; then
     echo "Ce compte n'existe pas sur cette machine." >&2
     exit 1
 fi
 
-mkdir -p /etc/lightdm/lightdm.conf.d
+mkdir -p "$R/etc/lightdm/lightdm.conf.d"
 
 # L'écran de connexion déjà choisi reste (celui de la Console, à la manette,
 # 22 décembre) : ces fichiers sont réécrits en entier plus bas. S'il n'existe
 # plus sur le disque, celui de grenOS.
 ACCUEIL=$(sed -n 's/^greeter-session=//p' "$AUTO" 2>/dev/null | tail -n 1)
-[ -n "$ACCUEIL" ] && [ -e "/usr/share/xgreeters/$ACCUEIL.desktop" ] || ACCUEIL=lightdm-gtk-greeter
+[ -n "$ACCUEIL" ] && [ -e "$R/usr/share/xgreeters/$ACCUEIL.desktop" ] || ACCUEIL=lightdm-gtk-greeter
+
+# Le compte reste LISTÉ dans les deux cas (22 novembre) : sans cette ligne,
+# Debian le cache, et il fallait taper son nom pour entrer.
+ouverture() { # auto | demander
+    for FICHIER in "$AUTO" "$AUTOD"; do
+        {
+            echo "[Seat:*]"
+            if [ "$1" = auto ]; then
+                echo "autologin-user=$COMPTE"
+                echo "autologin-user-timeout=0"
+                echo "autologin-session=grenos"
+            fi
+            echo "user-session=grenos"
+            echo "greeter-session=$ACCUEIL"
+            echo "greeter-hide-users=false"
+        } > "$FICHIER.neuf"
+        chmod 0644 "$FICHIER.neuf"
+        mv -f "$FICHIER.neuf" "$FICHIER"
+    done
+}
+
+# Une ligne fausse dans sudoers.d coupe sudo à tout le monde : vérifiée avant
+# d'être posée, et posée d'un coup. Le point dans le nom : sudo l'ignore tant
+# qu'elle n'est pas renommée.
+administration() { # la règle
+    # Seulement pour qui administre déjà : changer le mot de passe d'un second
+    # compte ne doit pas en faire un administrateur.
+    id -nG "$COMPTE" 2>/dev/null | tr ' ' '\n' | grep -qx sudo \
+        || grep -qs "^$COMPTE ALL=" "$SUDO" || return 0
+    mkdir -p "$(dirname "$SUDO")"
+    ( umask 227; rm -f "$SUDO.neuf"; printf '%s ALL=(ALL) %s\n' "$COMPTE" "$1" > "$SUDO.neuf" )
+    chmod 0440 "$SUDO.neuf"
+    if command -v visudo >/dev/null 2>&1 && ! visudo -cqf "$SUDO.neuf" >/dev/null 2>&1; then
+        rm -f "$SUDO.neuf"
+        echo "La règle d'administration a été refusée : rien n'a changé." >&2
+        exit 1
+    fi
+    mv -f "$SUDO.neuf" "$SUDO"
+}
 
 case "$ACTION" in
 definir)
     # Le mot de passe n'apparaît ni dans la ligne de commande, ni dans un
     # fichier : il vient de l'entrée standard et va droit à chpasswd.
-    IFS= read -r MOT
+    IFS= read -r MOT || true
     if [ -z "$MOT" ]; then
         echo "Mot de passe vide." >&2
         exit 1
     fi
+    # LUI D'ABORD : s'il est refusé, `set -e` s'arrête ici et l'administration
+    # reste comme elle était. L'inverse enfermerait la personne dehors.
     printf '%s:%s\n' "$COMPTE" "$MOT" | chpasswd
-
-    # La session ne s'ouvre plus toute seule : sinon le mot de passe ne
-    # protégerait rien. Le compte reste LISTÉ (22 novembre) : ces fichiers
-    # remplacent ceux du 21, et sans la ligne Debian le cache — il fallait
-    # taper son nom pour entrer.
-    for FICHIER in "$AUTO" "$AUTOD"; do
-        cat > "$FICHIER" <<EOF
-[Seat:*]
-user-session=grenos
-greeter-session=$ACCUEIL
-greeter-hide-users=false
-EOF
-    done
-    # Et l'administration redemande ce mot de passe.
-    printf '%s ALL=(ALL) ALL\n' "$COMPTE" > "$SUDO"
-    chmod 0440 "$SUDO"
-    /usr/lib/grenos/grenos-sans-mdp
+    administration ALL
+    ouverture "${SESSION:-demander}"
+    "$SANS_MDP"
+    ;;
+ouverture)
+    [ -n "$SESSION" ] || usage
+    ouverture "$SESSION"
     ;;
 effacer)
+    if ! grep -qw 'boot=live' "$LIGNE" 2>/dev/null; then
+        echo "Un grenOS installé garde un mot de passe. Pour ne pas le taper en ouvrant la session : Réglages › Compte." >&2
+        exit 1
+    fi
     passwd -d "$COMPTE" >/dev/null
-    for FICHIER in "$AUTO" "$AUTOD"; do
-        cat > "$FICHIER" <<EOF
-[Seat:*]
-autologin-user=$COMPTE
-autologin-user-timeout=0
-autologin-session=grenos
-user-session=grenos
-greeter-session=$ACCUEIL
-greeter-hide-users=false
-EOF
-    done
-    printf '%s ALL=(ALL) NOPASSWD: ALL\n' "$COMPTE" > "$SUDO"
-    chmod 0440 "$SUDO"
-    /usr/lib/grenos/grenos-sans-mdp
+    ouverture auto
+    administration "NOPASSWD: ALL"
+    "$SANS_MDP"
     ;;
-*)
-    echo "Action inconnue : $ACTION" >&2
-    exit 2
-    ;;
+*) usage ;;
 esac

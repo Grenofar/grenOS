@@ -34,6 +34,7 @@ mod lance;
 mod maj;
 mod materiel;
 mod mode_jeu;
+mod mot_de_passe;
 mod installation;
 mod installer;
 mod perf;
@@ -128,6 +129,12 @@ async fn fenetre_prete(fenetre: tauri::WebviewWindow) {
     if page == "premier" {
         return;
     }
+    // Plein écran : rien à remonter au-dessus de la barre.
+    if page == mot_de_passe::PAGE {
+        montrer(&fenetre);
+        insister_focus(fenetre);
+        return;
+    }
     let echelle = fenetre.scale_factor().unwrap_or(1.0);
     let (Ok(taille), Ok(pos)) = (fenetre.inner_size(), fenetre.inner_position()) else {
         montrer(&fenetre);
@@ -174,6 +181,7 @@ const PAGES: &[(&str, &str, f64, f64)] = &[
     ("secours", "Mode sans échec de grenOS", 720.0, 560.0),
     ("bienvenue", "Bienvenue dans grenOS", 940.0, 700.0),
     ("installation", "Installer grenOS", 1040.0, 700.0),
+    (mot_de_passe::PAGE, "Crée ton mot de passe", 1040.0, 700.0),
 ];
 
 pub fn ouvrir(app: &AppHandle, page: &str) -> tauri::Result<()> {
@@ -241,6 +249,17 @@ pub fn ouvrir(app: &AppHandle, page: &str) -> tauri::Result<()> {
         } else {
             constructeur = constructeur.inner_size(largeur, hauteur).position(0.0, 0.0);
         }
+    } else if page == mot_de_passe::PAGE {
+        // Tout l'écran, devant tout, sans croix : la session n'attend que ça.
+        // `retient` refuse Alt+F4 tant que ce n'est pas fait.
+        constructeur = constructeur
+            .inner_size(largeur, hauteur)
+            .decorations(false)
+            .resizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .fullscreen(true)
+            .visible(false);
     } else if page == "arret" {
         // Un geste qu'on ne veut jamais déclencher par erreur : la fenêtre
         // reste au-dessus, au centre, et ne se redimensionne pas.
@@ -307,7 +326,7 @@ fn insister_focus(fenetre: tauri::WebviewWindow) {
                 let _ = fenetre.set_focus();
             }
         }
-        systeme::dire(&format!("arret : premier plan {}",
+        systeme::dire(&format!("{} : premier plan {}", fenetre.label(),
             if fenetre.is_focused().unwrap_or(false) { "oui" } else { "non" }));
     });
 }
@@ -357,7 +376,7 @@ fn fermeture_animee(fenetre: &tauri::Window, evenement: &tauri::WindowEvent) {
         return;
     }
     // AVANT le fondu : `destroy()` passerait outre (22 novembre).
-    if installation::retient(fenetre.label(), installation::en_cours().is_some()) {
+    if mot_de_passe::retient(fenetre.label()) || installation::retient(fenetre.label(), installation::en_cours().is_some()) {
         api.prevent_close();
         return;
     }
@@ -533,6 +552,11 @@ fn main() {
             reglages::reglages_compte,
             reglages::reglages_mot_de_passe,
             reglages::reglages_retirer_mot_de_passe,
+            reglages::reglages_ouverture,
+            mot_de_passe::mdp_etat,
+            mot_de_passe::mdp_creer,
+            mot_de_passe::mdp_plus_tard,
+            mot_de_passe::mdp_fermer,
             reglages::reglages_theme,
             reglages::reglages_fonds,
             reglages::reglages_fond,

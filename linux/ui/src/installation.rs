@@ -54,6 +54,9 @@ pub struct Compte {
     login: String,
     nom: String,
     mot_de_passe: Option<String>,
+    /// La session s'ouvre sans le demander (1er janvier 2027).
+    #[serde(default)]
+    ouverture_auto: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -335,7 +338,7 @@ mod essais {
         // Rust ignorerait n'arriverait jamais au moteur.
         let envoye = serde_json::json!({
             "disque": "/dev/sda", "empreinte": "s", "effacer": true, "supprimer": [], "zone_mio": null, "taille_mio": 0,
-            "compte": { "login": "camille-durand", "nom": "Camille Durand", "mot_de_passe": "un-essai" },
+            "compte": { "login": "camille-durand", "nom": "Camille Durand", "mot_de_passe": "un-essai", "ouverture_auto": true },
             "clavier": { "disposition": "ca", "variante": "" }, "fuseau": "America/Montreal",
         });
         let plan: Plan = serde_json::from_value(envoye.clone()).unwrap();

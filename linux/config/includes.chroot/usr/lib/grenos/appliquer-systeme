@@ -26,14 +26,9 @@ echo "grenos: branchement du systeme"
 # ensemble — seulement si la machine lit Supabase : une source déjà sur GitHub,
 # ou choisie par la personne, ne bouge pas. EN TÊTE du script : `set -e`
 # l'arrête à la première erreur, et rien ne doit empêcher ce passage.
-SOURCE_GRENOS=/etc/apt/sources.list.d/grenos.list
-CLE_GITHUB=/usr/share/grenos/grenos-apt.gpg
-if [ -s "$CLE_GITHUB" ] && grep -qs "supabase.co/storage/v1/object/public/apt" "$SOURCE_GRENOS"; then
-    install -D -m 0644 "$CLE_GITHUB" /usr/share/keyrings/grenos-apt.gpg
-    printf '%s\n' "deb [signed-by=/usr/share/keyrings/grenos-apt.gpg] https://github.com/Grenofar/grenOS/releases/download/depot-apt ./" \
-        > "$SOURCE_GRENOS"
-    echo "grenos: les mises a jour viennent desormais de GitHub"
-fi
+# Le geste est dans grenos-cle-depot (1er janvier 2027), qui fait aussi arriver
+# la clé SUIVANTE : sans elle, changer la clé qui signe couperait tout le monde.
+/usr/lib/grenos/grenos-cle-depot || true
 
 # ---- Qui administre sans mot de passe (3 décembre) --------------------------
 # Le groupe que lit la règle polkit : rempli TOUT DE SUITE, avant le prochain

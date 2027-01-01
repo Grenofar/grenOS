@@ -221,7 +221,7 @@ impl Systeme for Monde {
 fn plan(d: &Disque, champs: Value) -> Value {
     let mut p = json!({"disque": d.dev, "empreinte": d.empreinte, "effacer": false,
         "supprimer": [], "zone_mio": null, "taille_mio": 0,
-        "compte": {"login": "camille", "nom": "Camille", "mot_de_passe": null},
+        "compte": {"login": "camille", "nom": "Camille", "mot_de_passe": "un-essai"},
         "clavier": {"disposition": "fr", "variante": ""},
         "fuseau": "Europe/Paris"});
     for (k, v) in champs.as_object().unwrap() {
@@ -410,13 +410,14 @@ fn compte_refuse_systeme_reserve_injection() {
                          ("camille", "Cam:0:0"), ("camille", "Cam\nroot"), ("camille", "A,B"), ("", "A")] {
         let mut m = Monde::machine();
         let d = m.disque("/dev/sda");
-        m.refuse(plan(&d, json!({"effacer": true, "compte": {"login": login, "nom": nom, "mot_de_passe": null}})));
+        m.refuse(plan(&d, json!({"effacer": true, "compte": {"login": login, "nom": nom, "mot_de_passe": "un-essai"}})));
     }
 }
 
 #[test]
 fn mot_de_passe_qui_glisserait_une_seconde_ligne() {
-    for mot in [json!("bon\nroot:pirate"), json!("a\rb"), json!(""), json!(12)] {
+    // `null` et l'absence aussi : un grenOS installé a toujours un mot de passe.
+    for mot in [json!("bon\nroot:pirate"), json!("a\rb"), json!(""), json!(12), Value::Null] {
         let mut m = Monde::machine();
         let d = m.disque("/dev/sda");
         m.refuse(plan(&d, json!({"effacer": true, "compte": {"login": "camille", "nom": "Camille", "mot_de_passe": mot}})));
@@ -581,10 +582,22 @@ fn les_choix_vont_sur_le_disque_le_mot_de_passe_seulement_par_l_entree() {
     assert!(!arguments.contains(secret) && !ecrits.contains(secret), "le mot de passe a fui");
     let definir: Vec<&Option<String>> = m.commandes.iter().filter(|(c, _)| c.contains(&"definir".to_string())).map(|(_, e)| e).collect();
     assert_eq!(definir, [&Some(format!("{secret}\n"))]);
+    assert!(arguments.contains("grenos-compte definir camille demander"), "sans choix, la session demande le mot de passe");
     for attendu in ["login=camille", "nom=Camille D", "XKBLAYOUT=\"ca\"", "XKBVARIANT=\"eng\"", "America/Montreal"] {
         assert!(ecrits.contains(attendu), "{attendu}");
     }
     let _ = std::fs::remove_dir_all(cible);
+}
+
+#[test]
+fn la_session_peut_s_ouvrir_seule_sans_perdre_le_mot_de_passe() {
+    let d = Monde::machine().disque("/dev/sda");
+    let avec = |auto: Value| choisi_de(&plan(&d, json!({"compte": {"login": "camille", "nom": "C", "mot_de_passe": "un-essai", "ouverture_auto": auto}})));
+    assert!(avec(json!(true)).ouverture_auto);
+    for non in [json!(false), Value::Null, json!("true"), json!(1)] {
+        assert!(!avec(non).ouverture_auto, "seul un vrai « oui » ouvre la session");
+    }
+    assert_eq!(avec(json!(true)).mot_de_passe, "un-essai");
 }
 
 #[test]
@@ -605,9 +618,9 @@ fn un_lien_du_disque_installe_ne_fait_jamais_ecrire_sur_le_systeme_qui_tourne() 
 fn un_nom_que_la_page_accepte_le_moteur_l_accepte() {
     let d = Monde::machine().disque("/dev/sda");
     for nom in ["Jean\u{a0}Paul", "Zoé", "A\u{200d}B"] {
-        assert_eq!(choisi_de(&plan(&d, json!({"compte": {"login": "camille", "nom": nom, "mot_de_passe": null}}))).nom, nom);
+        assert_eq!(choisi_de(&plan(&d, json!({"compte": {"login": "camille", "nom": nom, "mot_de_passe": "un-essai"}}))).nom, nom);
     }
-    let p = plan(&d, json!({"compte": {"login": "camille", "nom": "A\u{85}B", "mot_de_passe": null}}));
+    let p = plan(&d, json!({"compte": {"login": "camille", "nom": "A\u{85}B", "mot_de_passe": "un-essai"}}));
     assert!(verifier_reglages(&p, &HashSet::new(), &|_| true).is_err(), "un signe de contrôle est passé");
 }
 

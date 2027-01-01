@@ -140,7 +140,7 @@
       case "secours_vue": return { echecs: 2, cause: "iwlwifi 0000:00:14.3: probe with driver iwlwifi failed with error -110", propositions: [
         { cle: "analyser", intitule: "Analyser la machine", possible: true, pourquoi: "" }, { cle: "journal", intitule: "Voir ce que le dernier démarrage a dit", possible: true, pourquoi: "" },
         { cle: "instantane", intitule: "Restaurer un instantané", possible: false, pourquoi: "aucun disque d'instantanés n'est encore choisi" }, { cle: "pilote", intitule: "Désactiver « iwlwifi »", possible: true, pourquoi: "" }] };
-      case "grenlink_etat": await attendre(200); return { service: true, nom: "grenos", adresse: "192.168.1.20", interface: "enp4s0", mac: "aa:bb:cc:dd:ee:ff", wifi: false,
+      case "grenlink_etat": await attendre(200); return { actif: !location.search.includes("eteint"), service: !location.search.includes("eteint"), nom: "grenos", adresse: "192.168.1.20", interface: "enp4s0", mac: "aa:bb:cc:dd:ee:ff", wifi: false,
         reveil: location.search.includes("tout"), reveilPose: location.search.includes("tout"), tous: false, claude: location.search.includes("tout"), claudeMode: "acceptEdits",
         claudeInstalle: true, claudeConnecte: false, claudeProgramme: "/usr/bin/claude",
         telephones: [{ nom: "Loutre Calme", empreinte: "e1", depuis: 1797445417 }], code: { code: "482913", reste: 271 }, dossier: "/home/lea/Téléchargements/GrenLink" };
@@ -271,7 +271,16 @@
       case "reglages_souris_regler": return null;
       case "grenplace_installe": return false;
       case "reglages_reseau": return "connecté";
-      case "reglages_compte": return { protege: false, adresse: "lea@grenos", nom: "Léa" };
+      case "reglages_compte": return { protege: !location.search.includes("sansmdp"), auto: false, cle: location.search.includes("cle"), adresse: "lea@grenos", nom: "Léa" };
+      case "reglages_ouverture": await attendre(300); return args.auto ? "Ta session s'ouvrira toute seule au démarrage. Le mot de passe reste demandé pour administrer." : "Le mot de passe sera demandé à chaque démarrage.";
+      case "mdp_etat": return { nom: "Léa", adresse: "lea@grenos", auto: true, protege: false };
+      case "mdp_creer":
+        await attendre(500);
+        if (location.search.includes("echec")) throw "Le mot de passe n'a pas pu être créé. Le système a refusé.";
+        if (!args.mot) throw "Tape un mot de passe.";
+        if (args.mot !== args.confirme) throw "Les deux mots de passe ne sont pas identiques.";
+        return null;
+      case "mdp_plus_tard": case "mdp_fermer": window.APERCU_MDP_FERME = true; return null;
       case "reglages_parcourir_fond": return "/usr/share/backgrounds/aurore.png";
       case "maj_mode": case "maj_verifier": await attendre(300); return null;
       case "reglages_dpi_lire": return 96;

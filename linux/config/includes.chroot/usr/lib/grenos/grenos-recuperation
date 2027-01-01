@@ -188,11 +188,18 @@ mdp)
     compte=${3:-}
     case "$compte" in [a-z_][a-z0-9_-]*) ;; *) echo "compte refuse" >&2; exit 2 ;; esac
     monter_rw "$dev" || exit 1
-    # Comme grenOS à l'installation : une session qui s'ouvre sans mot de
-    # passe. La personne en reposera un dans les Réglages.
+    # Un mot de passe oublié : on le retire, et grenOS en demande un nouveau dès
+    # l'ouverture de la session (grenos-exiger-mdp, 1er janvier 2027).
     dans passwd -d "$compte" || exit 1
+    # Sans mot de passe, rien ne pourrait donner le droit d'en créer un. Pour un
+    # administrateur de grenOS seulement, et jusqu'à ce qu'il soit créé :
+    # grenos-compte remet la règle normale en même temps.
+    regle="$P/etc/sudoers.d/grenos-identite"
+    if [ -f "$regle" ] && [ ! -L "$regle" ] && dans id -nG "$compte" | tr ' ' '\n' | grep -qx sudo; then
+        printf '%s ALL=(ALL) NOPASSWD: ALL\n' "$compte" > "$regle" && chmod 0440 "$regle"
+    fi
     dire "mot de passe retire pour un compte"
-    echo "Le mot de passe de « $compte » est retiré : la session s'ouvrira sans. Remets-en un dans Réglages › Compte."
+    echo "Le mot de passe de « $compte » est retiré. grenOS t'en demandera un nouveau à l'ouverture de la session."
     exit 0
     ;;
 noyau)

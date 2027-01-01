@@ -35,7 +35,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Version
@@ -50,7 +50,7 @@ jobs:
           for f in serveur/paquet/*.sh serveur/garage/*.sh serveur/paquet/os.p* serveur/paquet/app.* serveur/systeme/os/heure serveur/systeme/os/profil.sh serveur/image/*.sh; do sh -n "$f"; done
           bash -n serveur/image/installateur
           python3 -m py_compile serveur/image/*.py
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             serveur/outils/target
@@ -76,7 +76,7 @@ jobs:
           cp serveur/outils/target/release/grenserveur dist/
           sh serveur/garage/construire.sh dist
           for f in dist/*.deb; do echo "== $f"; dpkg-deb --info "$f"; dpkg-deb --contents "$f"; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: paquets
           path: dist/
@@ -88,10 +88,10 @@ jobs:
     env:
       VERSION: ${{ needs.paquets.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: paquets
           path: dist
@@ -128,7 +128,7 @@ jobs:
           exit $bien
       - name: Un stockage commun à trois serveurs, dont un qu'on débranche
         run: python3 serveur/image/essai.py "images/grenos-serveur-$VERSION-amd64.iso" dist/grenserveur --commun dist/grenos-garage_*_amd64.deb
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: images
           path: images/
@@ -139,10 +139,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             serveur\outils\target
@@ -165,17 +165,17 @@ jobs:
       - name: Un vrai Windows devient un serveur, et se gere
         shell: pwsh
         run: ./serveur/windows/essai.ps1 serveur\outils\target\release\grenserveur.exe dist\GrenServeurs.exe "$PWD\fenetre.png" -Linux
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: windows-fenetre
           path: fenetre.png
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows
           path: dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-programme
           path: serveur\outils\target\release\grenserveur.exe
@@ -188,10 +188,10 @@ jobs:
     runs-on: windows-11-arm
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: windows-programme
           path: prog
@@ -204,6 +204,10 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Les clés vivent dans l'environnement « publication », que GitHub n'ouvre
+    # qu'à `main` (voir docs/PUBLICATION.md) : une branche ne peut pas les lire,
+    # même en réécrivant ce fichier.
+    environment: publication
     permissions:
       contents: write
     env:
@@ -211,7 +215,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ needs.paquets.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Cette version est-elle nouvelle ?
@@ -223,7 +227,7 @@ jobs:
           else
             echo "neuf=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: steps.neuf.outputs.neuf == 'true'
         with:
           path: recu

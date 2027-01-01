@@ -1,13 +1,17 @@
 //! GrenLink côté PC (16 décembre) : le compagnon de l'app iPhone GrenLink.
 //!
+//! ÉTEINT PAR DÉFAUT (1er janvier 2027) : aucun port ne s'ouvre avant que la
+//! personne l'allume dans la fenêtre GrenLink.
+//!
 //! Un service de la session (`grenos-grenlink`, lancé par grenos-session)
 //! écoute sur le port 53317, en https (certificat fabriqué sur la machine) et
 //! en http, selon ce que l'autre ouvre :
 //!
 //! - **recevoir des fichiers et des messages** : le protocole ouvert
-//!   LocalSend v2 (`/api/localsend/v2/…`). Les téléphones appairés envoient
-//!   sans qu'on demande ; les autres appareils seulement si « Recevoir de
-//!   tous » est coché. Les fichiers vont dans Téléchargements › GrenLink.
+//!   LocalSend v2 (`/api/localsend/v2/…`). Un téléphone appairé qui présente
+//!   son jeton envoie sans qu'on demande ; celui qui n'a que son empreinte, si
+//!   la personne accepte sur le PC ; les autres appareils seulement si
+//!   « Recevoir de tous » est coché. Dans Téléchargements › GrenLink.
 //! - **piloter le PC** (`/api/grenos/v1/…`, https et téléphone appairé
 //!   seulement) : l'état, la veille, le verrouillage, voir l'écran, et
 //!   Claude Code si la fenêtre l'a permis.
@@ -189,7 +193,18 @@ pub fn localsend_ouvert() -> bool {
 pub fn servir(etat: Arc<Etat>) -> io::Result<()> {
     let mut deja_dit = false;
     let places = Arc::new(AtomicUsize::new(0));
+    let mut eteint_dit = false;
     loop {
+        // Éteint : pas une écoute qui refuse, PAS d'écoute du tout.
+        if !lire_reglages().est_actif() {
+            if !eteint_dit {
+                dire("éteint : aucun port n'est ouvert");
+                eteint_dit = true;
+            }
+            std::thread::sleep(Duration::from_secs(1));
+            continue;
+        }
+        eteint_dit = false;
         if localsend_ouvert() {
             if !deja_dit {
                 dire(&format!("l'app LocalSend est ouverte : le port {PORT} est à elle"));
@@ -240,7 +255,7 @@ pub fn servir(etat: Arc<Etat>) -> io::Result<()> {
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                     if regarde.elapsed() >= Duration::from_millis(400) {
                         regarde = Instant::now();
-                        if localsend_ouvert() {
+                        if localsend_ouvert() || !lire_reglages().est_actif() {
                             break;
                         }
                     }
@@ -378,6 +393,76 @@ fn nom_affichable(nom: &str) -> String {
     if n.trim().is_empty() { "Un appareil".into() } else { n }
 }
 
+#[derive(Debug, PartialEq)]
+enum Envoi {
+    Permis,
+    ADemander,
+    Refuse,
+}
+
+/// Qui envoie, et avec quelle preuve (1er janvier 2027).
+///
+/// L'EMPREINTE N'EST PAS UNE PREUVE : un téléphone la dit lui-même, en clair, à
+/// tout le réseau. N'importe qui pouvait la recopier et déposer des fichiers
+/// sur ce PC sans que personne ne voie rien. Le jeton reçu à l'appairage, lui,
+/// ne se devine pas. L'app iPhone ne l'envoie pas encore avec ses fichiers : en
+/// attendant, le PC demande.
+fn qui_envoie(reg: &Reglages, empreinte: &str, jeton: Option<&str>) -> Envoi {
+    if reg.tous || jeton.is_some_and(|j| reglages::telephone_du_jeton(reg, j).is_some()) {
+        Envoi::Permis
+    } else if !empreinte.is_empty() && reg.telephones.iter().any(|t| t.empreinte == empreinte) {
+        Envoi::ADemander
+    } else {
+        Envoi::Refuse
+    }
+}
+
+/// Le jeton, seulement s'il est arrivé chiffré.
+fn jeton_presente(r: &Requete) -> Option<&str> {
+    r.entetes.get("authorization").filter(|_| r.tls).and_then(|a| a.strip_prefix("Bearer "))
+}
+
+enum Accord {
+    Oui,
+    Non,
+    Occupe,
+}
+
+/// Après un refus, le même appareil ne redemande pas avant ce délai : sinon il
+/// remplirait l'écran de questions jusqu'à ce qu'on clique par lassitude.
+const SILENCE: Duration = Duration::from_secs(300);
+
+static QUESTION: Mutex<()> = Mutex::new(());
+static REFUS: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+
+/// A-t-il été refusé il y a peu ? Les vieux refus s'oublient au passage.
+fn encore_refuse(refus: &mut HashMap<String, Instant>, ip: &str, maintenant: Instant) -> bool {
+    refus.retain(|_, quand| maintenant.duration_since(*quand) < SILENCE);
+    refus.contains_key(ip)
+}
+
+/// « Léa veut t'envoyer 3 fichiers » : un clic reçoit, le silence refuse. Une
+/// seule question à la fois.
+fn demander_accord(ip: &str, expediteur: &str, combien: usize) -> Accord {
+    let Ok(_une_seule) = QUESTION.try_lock() else { return Accord::Occupe };
+    if encore_refuse(prendre(&REFUS).get_or_insert_with(HashMap::new), ip, Instant::now()) {
+        return Accord::Non;
+    }
+    let quoi = if combien > 1 { format!("{combien} fichiers") } else { "un fichier".into() };
+    let sortie = Command::new("timeout")
+        .args(["40", "notify-send", "--app-name=GrenLink", "--icon=grenos-grenlink", "--urgency=critical", "--expire-time=30000",
+               "--action=recevoir=Recevoir", "--", &format!("{expediteur} veut t'envoyer {quoi}"),
+               "Clique ici pour recevoir. Si ce n'est pas toi, ne fais rien."])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output();
+    if sortie.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "recevoir") {
+        return Accord::Oui;
+    }
+    prendre(&REFUS).get_or_insert_with(HashMap::new).insert(ip.to_string(), Instant::now());
+    Accord::Non
+}
+
 fn preparer_envoi(r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()> {
     let corps = match Corps::new(l, r).tout(4 * 1024 * 1024) {
         Ok(c) => c,
@@ -390,14 +475,24 @@ fn preparer_envoi(r: &Requete, l: &mut Lecteur, etat: &Etat) -> io::Result<()> {
     let expediteur = nom_affichable(expediteur);
     let empreinte = demande.pointer("/info/fingerprint").and_then(Value::as_str).unwrap_or("");
     let reg = lire_reglages();
-    let connu = !empreinte.is_empty() && reg.telephones.iter().any(|t| t.empreinte == empreinte);
-    if !connu && !reg.tous {
-        dire(&format!("envoi de « {expediteur} » refusé : appareil non appairé"));
-        return http::json(l.get_mut(), 403, &json!({"message": "Appareil non appairé : appaire-le dans GrenLink sur le PC."}));
-    }
     let fichiers: Vec<Value> = demande.get("files").and_then(Value::as_object).map(|o| o.values().cloned().collect()).unwrap_or_default();
     if fichiers.is_empty() {
         return http::repondre(l.get_mut(), 400, "", b"");
+    }
+    match qui_envoie(&reg, empreinte, jeton_presente(r)) {
+        Envoi::Permis => {}
+        Envoi::ADemander => match demander_accord(&r.ip, &expediteur, fichiers.len()) {
+            Accord::Oui => {}
+            Accord::Non => {
+                dire(&format!("envoi de « {expediteur} » refusé sur le PC"));
+                return http::json(l.get_mut(), 403, &json!({"message": "Refusé sur le PC."}));
+            }
+            Accord::Occupe => return http::repondre(l.get_mut(), 409, "", b""),
+        },
+        Envoi::Refuse => {
+            dire(&format!("envoi de « {expediteur} » refusé : appareil non appairé"));
+            return http::json(l.get_mut(), 403, &json!({"message": "Appareil non appairé : appaire-le dans GrenLink sur le PC."}));
+        }
     }
     // Un message : une notification, et il est gardé dans un fichier texte.
     if fichiers.len() == 1 {
@@ -709,6 +804,7 @@ pub fn etat_fenetre() -> Value {
     let code = reglages::code_valide()
         .map(|c| json!({"code": c.code, "reste": c.expire.saturating_sub(reglages::maintenant())}));
     json!({
+        "actif": reg.est_actif(),
         "service": service_actif(),
         // Le port est alors à l'app LocalSend : le service attend qu'elle se ferme.
         "localsend": localsend_ouvert(),
@@ -736,6 +832,7 @@ pub fn regler(cle: &str, valeur: &str) -> Result<(), String> {
     let mut reg = lire_reglages();
     let oui = matches!(valeur, "oui" | "true" | "1");
     match cle {
+        "actif" => reg.actif = Some(oui),
         "tous" => reg.tous = oui,
         "claude" => reg.claude = oui,
         "claude_mode" => {
@@ -758,6 +855,39 @@ pub fn regler(cle: &str, valeur: &str) -> Result<(), String> {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn l_empreinte_ne_suffit_pas() {
+        let lea = reglages::Telephone { empreinte: "emp".into(), nom: "Léa".into(), jeton: "secret".into(), depuis: 0 };
+        let reg = Reglages { telephones: vec![lea], ..Reglages::default() };
+        assert_eq!(qui_envoie(&reg, "emp", Some("secret")), Envoi::Permis);
+        assert_eq!(qui_envoie(&reg, "emp", None), Envoi::ADemander, "une empreinte se recopie");
+        assert_eq!(qui_envoie(&reg, "emp", Some("faux")), Envoi::ADemander);
+        assert_eq!(qui_envoie(&reg, "autre", None), Envoi::Refuse);
+        assert_eq!(qui_envoie(&reg, "", Some("")), Envoi::Refuse);
+        assert_eq!(qui_envoie(&Reglages::default(), "", None), Envoi::Refuse);
+        assert_eq!(qui_envoie(&Reglages { tous: true, ..Reglages::default() }, "autre", None), Envoi::Permis);
+    }
+
+    #[test]
+    fn un_jeton_en_clair_ne_compte_pas() {
+        let demande = |tls| {
+            let brut = format!("POST {BASE_LS}/prepare-upload HTTP/1.1\r\nAuthorization: Bearer secret\r\n\r\n");
+            http::lire_tete(&mut io::Cursor::new(brut.into_bytes()), "10.0.0.2".into(), tls).unwrap()
+        };
+        assert_eq!(jeton_presente(&demande(true)), Some("secret"));
+        assert_eq!(jeton_presente(&demande(false)), None);
+    }
+
+    #[test]
+    fn un_refus_se_tait_cinq_minutes() {
+        let t = Instant::now();
+        let mut refus = HashMap::from([("10.0.0.2".to_string(), t)]);
+        assert!(encore_refuse(&mut refus, "10.0.0.2", t + Duration::from_secs(60)));
+        assert!(!encore_refuse(&mut refus, "10.0.0.3", t + Duration::from_secs(60)));
+        assert!(!encore_refuse(&mut refus, "10.0.0.2", t + SILENCE));
+        assert!(refus.is_empty(), "les vieux refus ne s'accumulent pas");
+    }
 
     #[test]
     fn reconnait_l_app_localsend() {
