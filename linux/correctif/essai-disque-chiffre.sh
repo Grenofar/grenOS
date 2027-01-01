@@ -35,19 +35,24 @@ BOUCLE=""
 
 etape() { echo; echo "=== $* ==="; }
 faute() { echo "::error::$*"; echo "CHIFFREMENT : ECHEC — $*" >> "$OUT/verdict.txt"; exit 1; }
+# Le code de sortie est celui de l'essai : un ménage qui n'a rien à faire (QEMU
+# déjà éteint) rendait l'essai rouge, et perdait les captures.
 ranger() {
-    [ -n "$QEMU" ] && kill "$QEMU" 2>/dev/null
-    cp /var/log/grenos-installation.log "$OUT/moteur-journal.log" 2>/dev/null || true
-    umount -R "$VU" 2>/dev/null || true
-    cryptsetup close essai-coffre 2>/dev/null || true
-    [ -n "$BOUCLE" ] && losetup -d "$BOUCLE" 2>/dev/null
+    local code=$?
+    set +e
+    if [ -n "$QEMU" ]; then kill "$QEMU" 2>/dev/null; wait "$QEMU" 2>/dev/null; fi
+    cp /var/log/grenos-installation.log "$OUT/moteur-journal.log" 2>/dev/null
+    umount -R "$VU" 2>/dev/null
+    cryptsetup close essai-coffre 2>/dev/null
+    if [ -n "$BOUCLE" ]; then losetup -d "$BOUCLE" 2>/dev/null; fi
     for f in "$OUT"/*.ppm; do
         [ -f "$f" ] || continue
-        python3 "$ECRAN" judge "$f" "${f%.ppm}.png" > "${f%.ppm}.txt" 2>&1 || true
+        python3 "$ECRAN" judge "$f" "${f%.ppm}.png" > "${f%.ppm}.txt" 2>&1
         rm -f "$f"
     done
     rm -f "$OUT/fs.sq" "$DISQUE" "$OUT/vars.fd" "$MON"
-    chmod -R a+rX "$OUT" 2>/dev/null || true
+    chmod -R a+rX "$OUT" 2>/dev/null
+    exit "$code"
 }
 trap ranger EXIT
 touche() { python3 "$ECRAN" send "$MON" "sendkey $1" > /dev/null 2>&1 || true; sleep "${2:-0.4}"; }
